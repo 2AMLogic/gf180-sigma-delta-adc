@@ -7,6 +7,22 @@ import unittest
 import proposal_check as proposal
 
 
+def reference_words(bits, taps):
+    """Direct causal boxcars and frame-start convolution for one reset epoch."""
+    filtered = [int(bit > 0) for bit in bits]
+    for _ in range(4):
+        filtered = [sum(filtered[max(0, i - 31):i + 1]) for i in range(len(bits))]
+    cic = [filtered[edge - 4] - (1 << 19) for edge in range(31, len(bits), 32)]
+    history = [0] * len(taps) + cic
+    expected = []
+    for edge in range(len(taps) - 1, len(bits), proposal.model.DECIM):
+        start = edge // proposal.model.DECIM * 8
+        samples = reversed(history[start:start + len(taps)])
+        mac = sum(h * x for h, x in zip(taps, samples))
+        expected.append(proposal.rounded_pcm(mac))
+    return expected
+
+
 class FoldedNoise(unittest.TestCase):
     def test_reinforcing_and_cancelling_aliases_from_one_bit_loop(self):
         cases = {name: (independent, coherent)
@@ -37,20 +53,39 @@ class FoldedNoise(unittest.TestCase):
         # RTL. The FIR takes the history before each output frame starts.
         rng = random.Random(1234)
         bits = [rng.choice((-1, 1)) for _ in range(64 * proposal.model.DECIM - 1)]
-        filtered = [int(bit > 0) for bit in bits]
-        for _ in range(4):
-            filtered = [sum(filtered[max(0, i - 31):i + 1]) for i in range(len(bits))]
-        cic = [filtered[edge - 4] - (1 << 19) for edge in range(31, len(bits), 32)]
-        history = [0] * len(proposal.TAPS) + cic
-        expected = []
-        for edge in range(len(proposal.TAPS) - 1, len(bits), proposal.model.DECIM):
-            start = edge // proposal.model.DECIM * 8
-            samples = reversed(history[start:start + len(proposal.TAPS)])
-            mac = sum(h * x for h, x in zip(proposal.TAPS, samples))
-            expected.append(proposal.rounded_pcm(mac))
+        expected = reference_words(bits, proposal.TAPS)
         self.assertEqual(proposal.pcm_words(bits), expected)
         # A partial frame emits only once its last-tap edge is reached.
         self.assertEqual(proposal.pcm_words(bits[:-1]), expected[:-1])
+
+    def test_256_tap_serial_mac_restarts_on_second_reset(self):
+        # Symmetric unity-sum Q18 timing fixture. Taps 249 and 255 have
+        # large weights to expose an 8-bit history address or a lost final MAC.
+        taps = [32768 if k in (0, 1, 6, 7, 248, 249, 254, 255) else 0
+                for k in range(256)]
+        rng = random.Random(256)
+        # The second reset preempts the would-be 35th strobe at edge 8959.
+        epoch = [rng.choice((-1, 1)) for _ in range(35 * 256 - 1)]
+        clocks = [1] + epoch + [1] + epoch
+        second_reset = 1 + len(epoch)
+        trace = list(proposal.pcm_edges(clocks, taps, reset_edges={0, second_reset}))
+        expected = reference_words(epoch, taps)
+        self.assertEqual(len(expected), 34)
+        # Word 34 must discriminate against dropping the final product, even
+        # after the signed MAC is rounded to 16 bits.
+        self.assertNotEqual(expected[33], reference_words(epoch, taps[:-1] + [0])[33])
+        for reset in (0, second_reset):
+            with self.subTest(reset=reset):
+                self.assertEqual(trace[reset], (0, False))
+                active = trace[reset + 1:reset + 1 + len(epoch)]
+                strobes = [(edge, word) for edge, (word, valid) in enumerate(active) if valid]
+                self.assertEqual(strobes, list(zip(range(255, len(epoch), 256), expected)))
+                self.assertEqual(strobes[33], (8703, expected[33]))
+                held = 0
+                for word, valid in active:
+                    if valid:
+                        held = word
+                    self.assertEqual(word, held)
 
     def test_cross_band_aliases_at_output_dc_and_nyquist(self):
         # One kHz input bins. A unity response isolates the alias bookkeeping.

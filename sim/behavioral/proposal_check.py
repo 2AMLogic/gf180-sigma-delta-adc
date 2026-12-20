@@ -218,8 +218,12 @@ def sampled_spectral_check():
     worst_q = (0.0, None)
     worst_fold = (0.0, None, 0.0, 0.0)
     nominal = None
+    first_differences = []
+    tone_period = round(model.FS_HZ / model.F_TONE_HZ)
     for amp in (0.8, 10 ** (-3 / 20)):
-        drive = model.tone(amp, tone_bin, N_CLOCKS)
+        # Continue the same oscillator and states for one extra tone period.
+        # A differing decision disproves repetition of the captured block.
+        drive = model.tone(amp, tone_bin + 1, N_CLOCKS + tone_period)
         for g in MATCH_GAIN:
             for r in R_GRID:
                 # x1/a1 and x2/a2 make the bitstream depend only on g and r.
@@ -227,7 +231,12 @@ def sampled_spectral_check():
                 # test in modulator_check.py exercises the physical ratios.
                 coef = dict(model.COEF, b1=model.COEF['a1'] * g,
                             c1=r * model.COEF['a2'] / model.COEF['a1'])
-                bits = model.loop(drive, coef)[0]
+                stream = model.loop(drive, coef)[0]
+                bits = stream[:N_CLOCKS]
+                for offset, decision in enumerate(stream[N_CLOCKS:]):
+                    if decision != bits[offset]:
+                        first_differences.append(offset)
+                        break
                 bins = windowed_bins(bits)
                 psd = [2 * abs(value) ** 2 for value in bins]
                 psd[0] *= 0.5
@@ -248,32 +257,42 @@ def sampled_spectral_check():
                 worst_fold = max(worst_fold, (folded, key, transition, stop))
                 if amp == 0.8 and g == 1.0 and r == R_NOM:
                     nominal = (folded, transition, stop)
-    return worst_sqnr, worst_q, worst_fold, nominal
+    return worst_sqnr, worst_q, worst_fold, nominal, first_differences
 
 
 def rounded_pcm(mac):
     return max(-32768, min(32767, (mac + (1 << 21)) >> 22))
 
 
-def pcm_words(bits):
-    """PCM via a direct frame-start FIR and the pinned registered CIC.
+def pcm_edges(bits, taps=TAPS, reset_edges=()):
+    """Yield (dout, dout_valid) after each rising edge of the serial FIR/CIC.
 
-    The FIR calculation snapshots the history at frame start. Emit that
-    result on the last-tap edge; #2 verifies the serial MAC and addressing.
+    Start in the reset state. At indices in reset_edges the synchronous
+    reset takes priority over the input, MAC and output strobe.
     """
+    if not 1 <= len(taps) <= model.DECIM:
+        raise ValueError("the FIR must fit in one output frame")
+    last_tap = len(taps) - 1
     modulus_mask = (1 << 21) - 1
-    i1 = i2 = i3 = i4 = 0
-    history = [0] * len(TAPS)
-    comb_delays = [0] * 4
-    words = []
     for edge, bit in enumerate(bits):
-        fc = edge % model.DECIM
-        if fc == 0:
-            mac = sum(h * x for h, x in zip(TAPS, history))
-        if fc == len(TAPS) - 1:
-            words.append(rounded_pcm(mac))
-        if edge % CIC_R == CIC_R - 1:
-            # All registers read their pre-edge values, including the comb.
+        reset = edge in reset_edges
+        if edge == 0 or reset:
+            fc = mac = dout = 0
+            i1 = i2 = i3 = i4 = 0
+            comb_delays = [0] * 4
+            history = [0] * (len(taps) + last_tap // CIC_R)
+        if reset:
+            yield dout, False
+            continue
+
+        if fc <= last_tap:
+            # Read the frame-start sample before this edge's CIC shift.
+            product = taps[fc] * history[fc + fc // CIC_R]
+            mac = product if fc == 0 else mac + product
+        valid = fc == last_tap
+        if valid:
+            dout = rounded_pcm(mac)
+        if fc % CIC_R == CIC_R - 1:
             value = i4
             for stage in range(4):
                 value, comb_delays[stage] = (value - comb_delays[stage]) & modulus_mask, value
@@ -284,7 +303,13 @@ def pcm_words(bits):
             (i3 + i2) & modulus_mask,
             (i4 + i3) & modulus_mask,
         )
-    return words
+        fc = (fc + 1) % model.DECIM
+        yield dout, valid
+
+
+def pcm_words(bits):
+    return [word for word, valid in pcm_edges(bits) if valid]
+
 
 def peak_amplitude(samples, rate, frequency):
     w = 2 * math.pi * frequency / rate
@@ -318,12 +343,10 @@ def main():
     print('\nCommand: `python3 -B sim/behavioral/proposal_check.py`')
     for path in (Path(__file__), Path(model.__file__)):
         print(f'\nSHA-256 `{path.name}`: `{hashlib.sha256(path.read_bytes()).hexdigest()}`')
-    print('\nSupersedes the [previous periodic-replay run](20261220-125848-4a2fbfd.md): '
-          'the pinned CIC register order adds four input clocks of delay. '
-          'Both the complex fold and the direct PCM calculation now preserve this '
-          'phase, and the PCM calculation uses the frame-start history and last-tap strobe. '
-          'Free-running loop grades remain PENDING without a demonstrated periodic '
-          'record or conservative bound. The Hann estimator remains in use for SQNR.')
+    print('\nSupersedes the [registered CIC replay run](20261220-131452-c949d8b.md). '
+          'The matching sweep now checks whether the captured bitstream continues '
+          'as replayed. A serial behavioral FIR computes the PCM at the last tap. '
+          'Free-running folded power still requires periodicity or a conservative bound.')
     print('\nAll results are behavioral. For the filter, the committed integers are a feasibility witness.')
     pb_min, pb_max, (margin, f) = response_check()
     print(f'\nCandidate: {len(TAPS)} taps, sum {sum(TAPS)}, coefficient extrema {min(TAPS)} to {max(TAPS)}.')
@@ -332,8 +355,8 @@ def main():
           f'15 kHz attenuation {-gain_db(cic_gain(15000) * fir_gain(15000)):.6f} dB.', flush=True)
     print(f'\nMatching sweep: {len(MATCH_GAIN)} gain values {MATCH_GAIN}; '
           f'{len(R_GRID)} r values {[round(r, 8) for r in R_GRID]}; '
-          f'two drives (0.8 and -3 dBFS), {N_CLOCKS} clocks per run.', flush=True)
-    sqnr, q, folded, nominal = sampled_spectral_check()
+          f'two drives (0.8 and -3 dBFS), {N_CLOCKS} clocks per capture.', flush=True)
+    sqnr, q, folded, nominal, first_differences = sampled_spectral_check()
     print(f'\nWorst ideal SQNR {sqnr[0]:.4f} dB at (amplitude, g, r) = {sqnr[1]}.')
     print(f'Worst input-referred in-band quantization noise {q[0]:.6e} V² at {q[1]} '
           f'(allocation {Q_LIMIT:.6e} V²).')
@@ -344,9 +367,15 @@ def main():
     ):
         print(f'{label}: total {total:.6e}, transition alone {transition:.6e}, '
               f'stopband alone {stop:.6e}, cross term {total - transition - stop:+.6e} V².')
+    case_count = 2 * len(MATCH_GAIN) * len(R_GRID)
     print(f'Matching periodic replays: {folded_verdict(folded[0], periodic_record=True)}; '
-          f'free-running matching cases (all {2 * len(MATCH_GAIN) * len(R_GRID)}): '
+          f'free-running matching cases (all {case_count}): '
           f'{folded_verdict(folded[0], periodic_record=False)}.')
+    print(f'Of the {case_count} free-running matching streams, {len(first_differences)} differ '
+          f'from the replay within the next 1 kHz tone period (4096 clocks).')
+    if first_differences:
+        print(f'First differing bit, zero-based from the end of the capture: '
+              f'{min(first_differences)} to {max(first_differences)} clocks.')
     print('\nCoherent 15 and 17 kHz aliases on the nominal 1 kHz drive '
           '(periodic replay, pre-rounding):')
     alias_verdicts = {}
