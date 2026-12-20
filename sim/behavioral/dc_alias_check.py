@@ -271,13 +271,16 @@ def main():
         for dc, prefix, period, power in failures:
             print(f'  {dc!s:>8}, prefix {prefix:4}, period {period:4}, '
                   f'{power:.9e} V² FAIL')
-        for dc in (DC, Fraction(37, 169), Fraction(90, 127), Fraction(-90, 127)):
-            if r == NOMINAL_R:
-                _, _, _, total = folded_dc_powers(dc=dc, r=r)
-                circular = next(row[-1] for row in rows if row[0] == dc)
-                if not math.isclose(total, circular, rel_tol=1e-8, abs_tol=1e-18):
-                    raise ValueError("circular and serial DC power disagree")
-                print(f'  Serial and spectral cross-check {dc}: {total:.9e} V²')
+        # Cross-check all observed failures, and retain the original passing
+        # control, with serial PCM and signed spectral reconstruction.
+        checks = [row for row in rows if row[-1] > proposal.FOLD_LIMIT
+                  or (r == NOMINAL_R and row[0] == DC)]
+        for dc, _, _, circular in checks:
+            transition, stop, cross, total = folded_dc_powers(dc=dc, r=r)
+            if not math.isclose(total, circular, rel_tol=1e-8, abs_tol=1e-18):
+                raise ValueError("circular and serial DC power disagree")
+            print(f'  Serial and spectral cross-check {dc}: transition {transition:.9e}, '
+                  f'stopband {stop:.9e}, cross {cross:+.9e}, total {total:.9e} V²')
         if rows:
             worst = max(rows, key=lambda row: row[-1])
             print(f'  Worst: {worst[0]} V_REF, {worst[-1]:.9e} V².', flush=True)
