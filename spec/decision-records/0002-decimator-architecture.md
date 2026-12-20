@@ -7,7 +7,7 @@
 - **Evidence**: the ideal-loop bitstream noise spectrum of behavioral record
   [`sim/behavioral/records/20261220-125601-4a2fbfd.md`](../../sim/behavioral/records/20261220-125601-4a2fbfd.md)
   and analytic filter responses. The supplemental [integer-filter
-  feasibility record](../../sim/behavioral/records/20261220-131452-c949d8b.md)
+  feasibility record](../../sim/behavioral/records/20261220-144128-8766d7d.md)
   exercises a concrete 255-tap candidate and settled PCM arithmetic in
   Python. RTL and circuit qualification are pending.
 - **Spec lines affected**: `spec/target-spec.md` §3, rows 3.1–3.8 (all new;
@@ -95,25 +95,28 @@ the wanted signal must also stay within row 2.7.
 
 DR-0001 §2 gives the DC gain range `b1/a1 = 0.8182…1.2222` in the
 ratio sweep. Its maximum corresponds to `20·log10(1.1/0.9) = +1.7430 dB`.
-Use a provisional `G_max = +1.75 dB` throughout the alias bands for
-planning, rounded up from that DC gain. The actual AC fundamental
-gain can depend on frequency, amplitude, ratio mismatch and PVT, so
-these figures are conditional on the gain assumption.
+The table uses +1.75 dB as an illustrative gain, rounded up from DC.
+The [single-blocker sweep](../../sim/behavioral/records/20261220-144452-56b1118.md)
+rules it out as a broadband upper bound even in the ideal model. At
+150 kHz and ±1.60 V, the `(1.1, 1.1, 1.1, 0.9)` ratio multipliers give
+`b1/a1 = 1` at DC and **+3.53066 dB** fundamental gain at the blocker.
+Reducing the drive by 1 dB gives +0.53621 dB at the same corner.
+Both PCM records pass the alias limit at this frequency. Each frequency
+and drive needs its own evidence before the pin limit can be published.
 
-| Blocker | Folded frequency | Minimum digital attenuation | Planning external attenuation for a 0 dBFS source (rounded up to 0.01 dB) |
+| Blocker | Folded frequency | Minimum digital attenuation | Conditional external attenuation for a 0 dBFS source at +1.75 dB gain (rounded up to 0.01 dB) |
 |---|---|---|---|
 | Just above 8 kHz | Just below 8 kHz | approaches −0.1 dB | approaches 79.85 dB |
 | 15 kHz | 1 kHz | 34.94375 dB | ≥ 44.81 dB |
 | 20 kHz | 4 kHz | 59.975 dB | ≥ 19.78 dB |
 | 24 kHz | 8 kHz | 80 dB | 0 dB for the alias limit |
 
-At 15 kHz the provisional maximum pin level is −44.80625 dBFS:
+At 15 kHz the example pin level is −44.80625 dBFS:
 `−44.80625 + 1.75 − 34.94375 = −78` dBFS. The wide-transition
 planning filter gives 35.79 dB at 15 kHz, which would require
 43.97 dB externally under the same gain assumption (rounded up from
-the unrounded response). Use the mask-derived 44.81 dB planning
-allowance until both the modulator gain and the digital response are
-verified. A unity-gain estimate would understate the required
+the unrounded response). The mask-derived 44.81 dB is a planning
+value for this blocker. A unity-gain estimate would understate the required
 attenuation at a positive-gain corner.
 
 Issue #3 must characterize the blocker fundamental gain from the
@@ -129,14 +132,18 @@ method throughout the first alias band and the stopband; a
 frequency with no established gain bound has a pending pin-level
 check.
 
-The [supplemental behavioral check](../../sim/behavioral/records/20261220-131452-c949d8b.md)
+The [supplemental behavioral check](../../sim/behavioral/records/20261220-144128-8766d7d.md)
 uses a coherent 15 kHz tone at −44.81 dBFS from reset for 2¹⁸ clocks
 at nominal and all 24 wide-stress ratio sets. The largest settled
 analog-input-to-ideal-bitstream gain is +1.7431 dB. With the integer FIR
 candidate of §3 and rounded 16-bit PCM, its largest simulated
 alias fundamental is **−84.47 dBFS**. This passes the sampled blocker case
-with 6.47 dB of margin. The +1.75 dB planning bound remains provisional
-across other frequencies, drives, wanted signals and physical mismatch.
+with 6.47 dB of margin. Near the passband edge the conditional mask can
+miss the PCM limit. At 8062.5 Hz, the example pin limit is −79.537109 dBFS.
+The wide-stress corner gives **−77.98325 dBFS** in 512 retained words and
+**−77.98819 dBFS** in 2048 retained words. An extra 1 dB of input
+attenuation gives −78.95024 and −78.99667 dBFS in those runs.
+This is a sampled recovery at that frequency and corner.
 #3 and #2 still have to establish the frequency-dependent pin limits and
 verify rounded PCM using the actual implementation.
 
@@ -146,7 +153,17 @@ cannot reject an arbitrary full-scale blocker immediately above it.
 An application using the full passband must supply the specified input
 spectrum. An application that relies on an external low-pass filter
 for blocker protection needs a guard band between its wanted signals
-and blockers. Row 3.5 separately budgets broadband modulator noise.
+and blockers. For example, suppose the external filter passes the wanted
+band through 8 kHz and provides at least 40 dB attenuation at and above
+the first full-scale blocker. Its pin level is then at most −40 dBFS.
+If gain is bounded by +1.75 dB at that blocker, the digital mask must supply at
+least 39.75 dB to reach −78 dBFS before rounding. Inverting D3 gives
+`f ≥ 8 + 16·(39.75 + 0.1)/80.1` kHz. Rounding up to 15.97 kHz leaves
+a 7.97 kHz guard band. A 15 kHz blocker allows only 7 kHz and needs
+44.81 dB externally. Both examples assume the combined input stays in
+row 2.7's linear range. The verified guard band for an application
+depends on its source spectrum, external filter and the rounded PCM
+check with #3's gain bound. Row 3.5 budgets broadband modulator noise.
 
 **D4. Folded noise (row 3.5): total out-of-band content folded into
 `0–8 kHz` `≤ 2 %` of the dynamic-range budget, `≤ 6.34e-10 V²`,
@@ -374,7 +391,7 @@ limit in D3.
 ### Quantized feasibility candidate
 
 The earlier envelope describes a design trade-off. The supplemental
-[behavioral record](../../sim/behavioral/records/20261220-131452-c949d8b.md)
+[behavioral record](../../sim/behavioral/records/20261220-144128-8766d7d.md)
 and [`proposal_check.py`](../../sim/behavioral/proposal_check.py) exercise
 an actual symmetric 255-tap, signed 17-bit FIR at 128 kS/s, with integer
 sum 262144 and scale 2⁻¹⁸. A linear programming design (SciPy 1.18.1,
@@ -404,6 +421,14 @@ of pin- and PCM-referred powers. The nominal 0.8-reference replay gives
 3.850780e-11 V². The worst of the 100 matching replays has 8.32 dB of margin to the
 6.339573e-10 V² limit.
 
+To test the replay assumption, the same loop continues from its final
+state for one more 1 kHz tone period (4096 clocks). Every matching case
+differs from the start of its 262,144-clock capture. Across all 100
+cases the first differing bit is at offset 0 through 833, counting the
+next clock as zero. That capture length therefore cannot certify the
+free-running fold from reset. A different steady-state period or a
+conservative bound could still qualify the stream.
+
 The coherent regression adds 15 and 17 kHz components to the nominal
 1 kHz drive, retains 262,144 clocks after discarding 32,768, and repeats
 with the 17 kHz component inverted. The periodic replay of the reinforcing
@@ -421,17 +446,19 @@ of the grader alongside the passing matching replays. The original free-running
 matching and two-tone cases remain pending because their bitstream periodicity
 or a conservative bound on their fold has yet to be established.
 
-The direct CIC/FIR behavioral calculation updates the CIC from
-pre-edge states, computes the FIR from the frame-start history and emits
-on the last-tap edge. An independent regression compares it against
-four causal moving averages delayed by four clocks, checking PCM
-values from reset and the partial-frame strobe boundary. It reproduces
-the four settled DC output codes and rounding ties from D6, and the
-rounded blocker result from D3. The 255-tap candidate fits the D7 timing
-limit and the 17-bit coefficient representation. The sampled response
-and PCM results demonstrate design feasibility. Final coefficient
-regeneration, bit-exact serial timing, digital gate-level implementation
-and the non-ideal spectral checks are qualification work in #2 and #4.
+The serial behavioral FIR reads the pre-edge CIC history at the D7
+address on each clock and includes the last product before rounding.
+The [timing regression](../../sim/behavioral/test_proposal_check.py)
+compares every strobe with four delayed moving averages and an
+independent frame-start convolution. It covers the 255-tap candidate
+and a 256-tap timing fixture with nonzero taps 249 and 255. In the
+fixture, a second synchronous reset takes priority on the would-be 35th
+strobe, clears the output and restarts the frame. After each reset the
+first 33 strobes are discarded. Word 34 is **+17 at active edge 8703**
+and omitting tap 255 would give +45 for the same input. The fixture
+exercises addressing and timing only. The 255-tap candidate supplies
+the frequency response, DC codes and rounded blocker evidence.
+Issue #2 must repeat the reset and final-tap checks on the retargeted RTL.
 
 ## 4. What issue #2 inherits
 
@@ -455,7 +482,9 @@ and the non-ideal spectral checks are qualification work in #2 and #4.
   against four causal moving averages delayed by four input clocks. Establish periodicity
   or a conservative bound for the free-running cases before grading. Combine
   the verified digital response with #3's characterized gain bound and
-  verify the folded PCM tone as in D3.
+  verify the folded PCM tone as in D3. Replay the recorded 8062.5 Hz
+  pin-level miss and the 150 kHz unity-DC-gain corner on the implemented
+  filter as controls when deriving the qualified mask.
 - Verify the RTL against the bit-exact `Decimator` model with the
   behavioral bitstream and D6's known DC codes. At 256 taps compare every
   MAC input against the frame's starting sample history, including taps

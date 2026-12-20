@@ -48,21 +48,34 @@ steady DC codes and half-LSB rounding ties. These are Python feasibility
 checks. Circuit model, mismatch, final RTL timing and routed results
 remain qualification tests in #2, #3 and #4.
 
-The [supplemental record](records/20261220-131452-c949d8b.md) includes
+The [supplemental record](records/20261220-144128-8766d7d.md) includes
 the hashes of both scripts and exact periodic-replay row 3.5 results.
 In the regression, 15 and 17 kHz fold onto the same 1 kHz output bin.
 The reinforcing replay exceeds the allocation and the cancelling replay
 passes. Both would pass if their aliases were added as powers. The
 97-clock right rotation of the reinforcing replay also fails with the
-pinned four-clock CIC register delay and fixed strobes. The direct PCM
-calculation uses pre-edge CIC states and the frame-start FIR history;
-the time-domain regression checks it against four delayed moving
-averages including the last-tap strobe of a partial frame. The
-free-running matching and alias cases remain pending: a finite window
-or a replay alone cannot establish their folded power. The phase +2 rad
+pinned four-clock CIC register delay and fixed strobes. The serial PCM model reads the pre-edge CIC history on each MAC
+clock. A direct moving-average and convolution reference checks the
+255-tap candidate and a 256-tap timing fixture. The fixture resets on a
+would-be strobe and checks every output edge through word 34 (active
+edge 8703) after both resets. For the 100 matching streams, the first
+4096 clocks beyond each capture are compared with the start of the
+replay. All 100 diverge. The free-running fold remains pending. The phase +2 rad
 band-edge regression reproduces the former Hann false pass and checks the
 exact periodic FAIL. The command above reproduces the record with the
 Python standard library.
+
+## Single-blocker sweep
+
+`python3 -B sim/behavioral/blocker_sweep.py` reproduces the
+[blocker record](records/20261220-144452-56b1118.md). It measures bitstream
+gain and rounded PCM at five coherent frequencies, two drives and three
+sets of ratios. The −6000 dBFS display floor denotes zero estimated PCM
+amplitude. The 8062.5 Hz case exceeds the −78 dBFS limit at the
+conditional pin level in two record lengths at the wide-stress corner.
+At 150 kHz a corner with unity DC gain exceeds the +1.75 dB allowance.
+Individual PASS and FAIL entries grade the sampled PCM. The script records
+both outcomes and leaves the physical pin mask pending.
 
 ## Spectral qualification regression
 
