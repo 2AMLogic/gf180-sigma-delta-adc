@@ -362,17 +362,17 @@ mask margin of **+0.01885 dB** near 8.0972 kHz and 41.88086 dB of
 digital attenuation at 15 kHz. The supplemental grader keeps the complex
 bins for both drives across all 50 sampled matching settings from DR-0001
 §5. The matching sweep applies the periodic Hann to the original records
-from reset. Worst folded power is **1.00125e-10 V²**, with
-9.99902e-11 V² from the transition alone, 8.53849e-15 V² from the stopband
-alone, and a +1.26554e-13 V² cross term. These are the larger of pin- and
-PCM-referred powers. The nominal 0.8-reference case gives 3.93948e-11 V².
+from reset. Worst folded power in this windowed sweep is **1.006807e-10 V²**, with
+1.005405e-10 V² from the transition alone, 8.53849e-15 V² from the stopband
+alone, and a +1.316547e-13 V² cross term. These are the larger of pin- and
+PCM-referred powers. The nominal 0.8-reference case gives 3.948116e-11 V².
 The worst sampled case has 8.0 dB of margin to the 6.34e-10 V² limit.
 
 The coherent regression adds 15 and 17 kHz components to the nominal
 1 kHz drive, keeps 262,144 clocks after discarding 32,768, and repeats
 with the 17 kHz component inverted. The reinforcing case fails row 3.5
-at 9.19632e-10 V² and the cancelling case passes at 5.97254e-11 V².
-An independent-bin estimate gives 4.75414e-10 V² and 5.06033e-10 V²,
+at 9.215216e-10 V² and the cancelling case passes at 6.272624e-11 V².
+An independent-bin estimate gives 4.763679e-10 V² and 5.075724e-10 V²,
 respectively, which would pass both cases.
 
 The direct CIC/FIR behavioral calculation reproduces the four settled
