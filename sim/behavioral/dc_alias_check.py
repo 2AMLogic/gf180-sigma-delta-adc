@@ -2,6 +2,8 @@
 """Grade rows 3.4 and 3.5 on the integer FIR candidate with a DC input."""
 import argparse
 import cmath
+import hashlib
+from pathlib import Path
 from concurrent.futures import ProcessPoolExecutor
 from fractions import Fraction
 import math
@@ -13,6 +15,10 @@ import proposal_check as proposal
 
 DC = Fraction(12, 125)
 PERIOD = 500
+NOMINAL_R = Fraction(proposal.R_NOM)
+DC_DENOMINATORS = (113, 116, 127, 169)
+DC_RATIO_STRESS = Fraction(3, 10)
+CYCLE_SEARCH_CLOCKS = 1025
 FREQUENCY = model.FS_HZ / PERIOD
 PLANNING_DBFS = proposal.mask_db(FREQUENCY) - 78 - 1.75
 CLOCKS = (256000, 1024000)
@@ -28,49 +34,82 @@ SETTINGS = (
 )
 
 
-def dc_cycle():
-    """Prove recurrence of the nominal ideal loop under exact DC excitation."""
-    b1, a1, c1, a2 = (Fraction(model.COEF[key]) for key in model.RATIO_NAMES)
-    x1 = x2 = Fraction(0)
+def exact_cycle(dc, r=NOMINAL_R):
+    """Return the transient and exact repeating decisions, or None at the search bound.
+
+    With unity input/DAC gain, normalize x1 by a1 and x2 by a2.
+    Multiply those states by dc.denominator and dc.denominator*r.denominator
+    respectively so the recurrence and comparator tie rule use integers.
+    """
+    x1 = x2 = 0
+    seen = {}
     bits = []
-    for _ in range(PERIOD):
+    d = dc.denominator
+    while (x1, x2) not in seen:
+        if len(bits) == CYCLE_SEARCH_CLOCKS:
+            return None
+        seen[x1, x2] = len(bits)
         y = 1 if x2 >= 0 else -1
         bits.append(y)
-        x1, x2 = x1 + b1 * DC - a1 * y, x2 + c1 * x1 - a2 * y
-    if (x1, x2) != (0, 0) or Fraction(sum(bits), PERIOD) != DC:
-        raise ValueError("the DC period or its mean has changed")
+        x1, x2 = (x1 + dc.numerator - d * y,
+                  x2 + r.numerator * x1 - r.denominator * d * y)
+    start = seen[x1, x2]
+    cycle = bits[start:]
+    if Fraction(sum(cycle), len(cycle)) != dc:
+        raise ValueError("the exact cycle does not have the requested mean")
+    return bits[:start], cycle
+
+
+def dc_cycle():
+    """Prove recurrence of the original nominal DC control from reset."""
+    prefix, bits = exact_cycle(DC)
+    if prefix or len(bits) != PERIOD:
+        raise ValueError("the original DC cycle has changed")
     return bits
 
 
-def folded_dc_powers(taps=proposal.TAPS):
-    """Return transition, stopband, signed cross term and serial total in V²."""
-    bits = dc_cycle()
-    if model.FS_HZ / PERIOD <= model.BW_HZ:
-        raise ValueError("the DC subtraction requires every AC line to lie above the band")
-    period_words = math.lcm(PERIOD, model.DECIM) // model.DECIM
+def settled_dc_cycle(dc, r=NOMINAL_R):
+    result = exact_cycle(dc, r)
+    if result is None or model.FS_HZ / len(result[1]) <= model.BW_HZ:
+        raise ValueError("DC subtraction requires a demonstrated cycle with every AC line above the band")
+    return result
+
+
+def settled_word_index(taps, prefix_length):
+    # First retained frame must read only decisions in the proven period.
     discard = math.ceil(len(taps) / (model.DECIM // proposal.CIC_R)) + 1
+    history_span = (len(taps) - 1) * proposal.CIC_R + 4 * (proposal.CIC_R - 1)
+    history_span += proposal.CIC_REGISTER_DELAY
+    return max(discard, math.ceil((prefix_length + history_span + 1) / model.DECIM))
+
+
+def folded_dc_powers(taps=proposal.TAPS, dc=DC, r=NOMINAL_R):
+    """Return transition, stopband, signed cross term and serial total in V²."""
+    prefix, bits = settled_dc_cycle(dc, r)
+    period = len(bits)
+    period_words = period // math.gcd(period, model.DECIM)
+    discard = settled_word_index(taps, len(prefix))
     clocks = (discard + period_words) * model.DECIM
-    stream = (bits * math.ceil(clocks / PERIOD))[:clocks]
+    stream = (prefix + bits * math.ceil(clocks / period))[:clocks]
     words = proposal.pcm_words(stream, taps, rounded=False)[discard:]
-    # The first AC line is at 8192 Hz. All AC content comes from out of band.
-    output = [(word / 32768 - float(DC)) * model.V_REF_V for word in words]
+    output = [(word / 32768 - float(dc)) * model.V_REF_V for word in words]
 
     # Independently synthesize the two bands at the same registered strobes.
     # Word j reads the CIC history ending at input edge j*DECIM - 1.
     transition = [0.0] * period_words
     stop = [0.0] * period_words
     cic_delay = 2 * (proposal.CIC_R - 1) + proposal.CIC_REGISTER_DELAY
-    for k in range(1, PERIOD // 2 + 1):
-        frequency = k * model.FS_HZ / PERIOD
-        omega = math.tau * k / PERIOD
-        line = sum(y * cmath.exp(-1j * omega * i) for i, y in enumerate(bits)) / PERIOD
+    for k in range(1, period // 2 + 1):
+        frequency = k * model.FS_HZ / period
+        omega = math.tau * k / period
+        line = sum(y * cmath.exp(-1j * omega * i) for i, y in enumerate(bits)) / period
         fir = sum(tap * cmath.exp(-1j * omega * proposal.CIC_R * i)
                   for i, tap in enumerate(taps)) / proposal.FIR_SCALE
         gain = proposal.cic_gain(frequency) * fir
-        scale = model.V_REF_V if k == PERIOD // 2 else 2 * model.V_REF_V
+        scale = model.V_REF_V if 2 * k == period else 2 * model.V_REF_V
         band = transition if frequency < 24000 else stop
         for i in range(period_words):
-            edge = (discard + i) * model.DECIM - 1 - cic_delay
+            edge = (discard + i) * model.DECIM - 1 - cic_delay - len(prefix)
             band[i] += scale * (line * gain * cmath.exp(1j * omega * edge)).real
     if max(abs(t + s - y) for t, s, y in zip(transition, stop, output)) > 1e-12:
         raise ValueError("signed spectral sum disagrees with the serial PCM output")
@@ -78,6 +117,70 @@ def folded_dc_powers(taps=proposal.TAPS):
             sum(s * s for s in stop) / period_words,
             2 * sum(t * s for t, s in zip(transition, stop)) / period_words,
             sum(y * y for y in output) / period_words)
+
+
+def circular_cic(bits):
+    """Four causal, unnormalized boxcars on an exact periodic bipolar stream."""
+    period = len(bits)
+    filtered = bits
+    for _ in range(4):
+        rolling = sum(filtered[-i % period] for i in range(proposal.CIC_R))
+        result = [rolling]
+        for i in range(1, period):
+            rolling += filtered[i] - filtered[(i - proposal.CIC_R) % period]
+            result.append(rolling)
+        filtered = result
+    return filtered
+
+
+def circular_dc_power(taps, dc, prefix, bits):
+    """Independent circular CIC/FIR convolution, at the fixed registered phase."""
+    period = len(bits)
+    words = period // math.gcd(period, model.DECIM)
+    discard = settled_word_index(taps, len(prefix))
+    cic = circular_cic(bits)
+    scale = proposal.CIC_R**4 * proposal.FIR_SCALE
+    coefficients = [0] * period
+    for i, tap in enumerate(taps):
+        coefficients[(i * proposal.CIC_R) % period] += tap
+    coefficients = [(i, tap) for i, tap in enumerate(coefficients) if tap]
+    squares = []
+    for j in range(discard, discard + words):
+        edge = j * model.DECIM - 1 - proposal.CIC_REGISTER_DELAY - len(prefix)
+        mac = sum(tap * cic[(edge - i) % period] for i, tap in coefficients)
+        error = (mac / scale - float(dc)) * model.V_REF_V
+        squares.append(error * error)
+    return sum(squares) / words
+
+
+def dc_families():
+    """Review denominators, the original control, and the r=0.30 swing grid."""
+    levels = {DC}
+    for denominator in DC_DENOMINATORS:
+        levels.update(Fraction(n, denominator) for n in range(-denominator, denominator + 1)
+                      if abs(Fraction(n, denominator)) <= Fraction(4, 5)
+                      and math.gcd(n, denominator) == 1)
+    yield NOMINAL_R, sorted(levels)
+    yield DC_RATIO_STRESS, [Fraction(n, 80) for n in range(-64, 65)]
+
+
+def grade_dc_family(taps=proposal.TAPS):
+    """Return graded cases and ungraded counts per ratio setting."""
+    for r, levels in dc_families():
+        rows = []
+        no_cycle = in_band = 0
+        for dc in levels:
+            result = exact_cycle(dc, r)
+            if result is None:
+                no_cycle += 1
+                continue
+            prefix, bits = result
+            if model.FS_HZ / len(bits) <= model.BW_HZ:
+                in_band += 1
+                continue
+            power = circular_dc_power(taps, dc, prefix, bits)
+            rows.append((dc, len(prefix), len(bits), power))
+        yield r, rows, no_cycle, in_band
 
 
 def blocker_cases(taps=proposal.TAPS):
@@ -144,6 +247,9 @@ def main():
     if args.workers < 1:
         parser.error("--workers must be positive")
 
+    for path in (Path(__file__), Path(model.__file__), Path(proposal.__file__),
+                 Path(__file__).with_name("fir_taps.py"), Path(alias_grade.__file__)):
+        print(f'SHA-256 `{path.name}`: `{hashlib.sha256(path.read_bytes()).hexdigest()}`')
     print(f'Row 3.5 at DC = {DC} V_REF, nominal ratios, {PERIOD} clocks per period')
     failed = False
     for label, taps, expected_pass in (('original', proposal.ORIGINAL_TAPS, False),
@@ -154,6 +260,27 @@ def main():
         print(f'{label}: transition {transition:.9e}, stopband {stop:.9e}, cross {cross:+.9e} V²')
         print(f'{label}: folded {total:.9e} V², limit {proposal.FOLD_LIMIT:.9e} V², '
               f'{"PASS" if passes else "FAIL"}', flush=True)
+
+    print('\nExact periodic DC family (unity input/DAC gain, candidate FIR):')
+    for r, rows, no_cycle, in_band in grade_dc_family():
+        failures = [row for row in rows if row[-1] > proposal.FOLD_LIMIT]
+        failed |= bool(failures)
+        print(f'r = {r}: {len(rows)} graded, {len(failures)} FAIL, '
+              f'{no_cycle} no repeat within {CYCLE_SEARCH_CLOCKS} clocks, '
+              f'{in_band} with AC at or below 8 kHz (both ungraded).', flush=True)
+        for dc, prefix, period, power in failures:
+            print(f'  {dc!s:>8}, prefix {prefix:4}, period {period:4}, '
+                  f'{power:.9e} V² FAIL')
+        for dc in (DC, Fraction(37, 169), Fraction(90, 127), Fraction(-90, 127)):
+            if r == NOMINAL_R:
+                _, _, _, total = folded_dc_powers(dc=dc, r=r)
+                circular = next(row[-1] for row in rows if row[0] == dc)
+                if not math.isclose(total, circular, rel_tol=1e-8, abs_tol=1e-18):
+                    raise ValueError("circular and serial DC power disagree")
+                print(f'  Serial and spectral cross-check {dc}: {total:.9e} V²')
+        if rows:
+            worst = max(rows, key=lambda row: row[-1])
+            print(f'  Worst: {worst[0]} V_REF, {worst[-1]:.9e} V².', flush=True)
 
     print('Row 3.4 at 8192 Hz, g = 1.05, nominal r, DC = (12/125)/g V_REF, phase π/6')
     print('FIR        Words   Pin dBFS   Before dBFS  Rounded dBFS   Grade', flush=True)

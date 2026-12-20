@@ -1,5 +1,6 @@
 """Regression checks for blocker aliases and folded noise in rows 3.4–3.5."""
 import cmath
+from fractions import Fraction
 import math
 import random
 import unittest
@@ -41,6 +42,43 @@ class FoldedNoise(unittest.TestCase):
         transition, stop, cross, total = dc_alias_check.folded_dc_powers()
         self.assertAlmostEqual((transition + stop + cross) / total, 1.0, places=8)
         self.assertLess(total, proposal.FOLD_LIMIT)
+
+    def test_exact_dc_odd_even_periods_and_transients(self):
+        # Odd period 507 has no Nyquist singleton. The 508-clock cycle
+        # has one and starts after a transient at either polarity.
+        cases = (
+            (Fraction(37, 169), 0, 507, 6.579643693e-10),
+            (Fraction(90, 127), 2, 508, 1.144222375e-9),
+            (Fraction(-90, 127), 12, 508, 1.144222375e-9),
+        )
+        for dc, start, period, expected in cases:
+            with self.subTest(dc=dc):
+                prefix, bits = dc_alias_check.settled_dc_cycle(dc)
+                self.assertEqual((len(prefix), len(bits)), (start, period))
+                transition, stop, cross, total = dc_alias_check.folded_dc_powers(dc=dc)
+                circular = dc_alias_check.circular_dc_power(proposal.TAPS, dc, prefix, bits)
+                self.assertAlmostEqual(total / expected, 1.0, places=7)
+                self.assertAlmostEqual((transition + stop + cross) / total, 1.0, places=8)
+                self.assertAlmostEqual(circular / total, 1.0, places=8)
+                self.assertGreater(total, proposal.FOLD_LIMIT)
+
+    def test_reported_periodic_dc_family_failures(self):
+        cases = {
+            dc_alias_check.NOMINAL_R: [
+                Fraction(-48, 127),
+                *(sign * Fraction(n, 127) for sign in (-1, 1) for n in (66, 84, 90)),
+                *(sign * Fraction(n, 169) for sign in (-1, 1) for n in (37, 109, 119, 125)),
+                *(sign * Fraction(84, 113) for sign in (-1, 1)),
+                *(sign * Fraction(69, 116) for sign in (-1, 1)),
+            ],
+            dc_alias_check.DC_RATIO_STRESS: [Fraction(-7, 40), Fraction(7, 40)],
+        }
+        for r, levels in cases.items():
+            for dc in levels:
+                with self.subTest(r=r, dc=dc):
+                    prefix, cycle = dc_alias_check.settled_dc_cycle(dc, r)
+                    power = dc_alias_check.circular_dc_power(proposal.TAPS, dc, prefix, cycle)
+                    self.assertGreater(power, proposal.FOLD_LIMIT)
 
     def test_reinforcing_and_cancelling_aliases_from_one_bit_loop(self):
         cases = {name: (independent, coherent)

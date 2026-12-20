@@ -354,7 +354,8 @@ def main():
         print(f'\nSHA-256 `{path.name}`: `{hashlib.sha256(path.read_bytes()).hexdigest()}`')
     print('\nThis run revises the FIR from the [255-tap matching run](20261220-162357-7df4599.md). '
           'Free-running folded power still requires periodicity or a conservative bound.')
-    print('\nAll results are behavioral. For the filter, the committed integers are a feasibility witness.')
+    print('\nAll results are behavioral. The filter results below cover sampled response and tone cases. '
+          'The exact periodic DC family is graded separately by dc_alias_check.py.')
     pb_min, pb_max, (margin, f) = response_check()
     print(f'\nCandidate: {len(TAPS)} taps, sum {sum(TAPS)}, coefficient extrema {min(TAPS)} to {max(TAPS)}.')
     print(f'Passband {pb_min:+.6f} to {pb_max:+.6f} dB, ripple {pb_max - pb_min:.6f} dB.')
