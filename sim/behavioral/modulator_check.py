@@ -15,6 +15,7 @@ Gates (exit status 1 when any fails):
   swing  2*max|x|*V_REF / VDD <= 0.70 for both integrators at a -2 dBFS
          1 kHz tone, in every +-10 % single-coefficient corner, and at
          every DC level in [-0.8, +0.8] (steady state)
+  OTA    max|x|*V_REF / assumed per-node linear range <= 0.70 in the same cases
   SQNR   brick-wall in-band quantization-limited SQNR over 0..8 kHz
          (coherent 1 kHz tone, Hann window) > 82 dB at -3 dBFS and -2 dBFS
   selftest  the SQNR estimator reproduces a synthetic tone-in-white-noise
@@ -50,6 +51,7 @@ F_TONE_HZ = 1e3
 V_REF_V = 2.0
 VDD_V = 3.3
 VDD_MIN_V = 2.97
+OTA_LINEAR_VPP = 1.4  # assumed symmetric, single-ended range about VCM (DR-0001)
 FS_VDD = V_REF_V * V_REF_V / 2
 COEF = {"b1": 1 / 8, "a1": 1 / 8, "c1": 3 / 8, "a2": 1 / 8}
 SWING_MAX = 0.70
@@ -178,19 +180,26 @@ def rfft_mag2(x):
 
 
 def spectrum(x):
-    """Hann-windowed power per bin (DAC units^2) and the tone main lobe."""
+    """One-sided Hann-windowed power per bin (DAC units^2)."""
     n = len(x)
     w = [0.5 - 0.5 * math.cos(2 * math.pi * i / n) for i in range(n)]
     s2 = sum(v * v for v in w)
     mag = rfft_mag2([x[i] * w[i] for i in range(n)])
+    # Only interior bins have a negative-frequency partner.
+    mag[0] *= 0.5
+    mag[-1] *= 0.5
     norm = 2 / (n * s2)
     return [m * norm for m in mag]
 
 
+def bin_width(psd):
+    return FS_HZ / (2 * (len(psd) - 1))
+
+
 def sqnr(psd, k0):
-    n_band = len(psd) * 2 // 512
+    last_in_band = math.floor(BW_HZ / bin_width(psd))
     sig = psd[k0 - 1] + psd[k0] + psd[k0 + 1]
-    noise = sum(psd[2:k0 - 1]) + sum(psd[k0 + 2:n_band])
+    noise = sum(psd[2:k0 - 1]) + sum(psd[k0 + 2:last_in_band + 1])
     return sig, noise
 
 
@@ -212,7 +221,9 @@ def scaled(coef, name, factor):
 
 
 def selftest(n):
-    expected = (0.5 ** 2 / 2) / (1e-6 * (n // 512 - 5) / n * 2)
+    # Bins 0..edge inclusive, less DC and its neighbor and three tone bins.
+    noise_bins = math.floor(BW_HZ * n / FS_HZ) + 1 - 2 - 3
+    expected = (0.5 ** 2 / 2) / (1e-6 * noise_bins / n * 2)
     got = []
     for seed in range(4):
         rng = random.Random(seed)
@@ -274,14 +285,14 @@ def chain_gain(f, kind, att_db):
 
 
 def folded_noise(psd, kind, att_db):
-    n = len(psd) * 2
-    df = FS_HZ / n
-    k0 = len(psd) * 2 // 512 + 2
-    k_stop = round(kind.get("f_stop", BW_HZ) / df)
+    df = bin_width(psd)
+    first_folded = math.floor(BW_HZ / df) + 1
+    f_stop = kind.get("f_stop", BW_HZ)
     trans = stop = 0.0
-    for k in range(k0, n // 2):
-        p = psd[k] * chain_gain(k * df, kind, att_db) ** 2
-        if k < k_stop:
+    for k in range(first_folded, len(psd)):
+        freq = k * df
+        p = psd[k] * chain_gain(freq, kind, att_db) ** 2
+        if freq < f_stop:
             trans += p
         else:
             stop += p
@@ -289,14 +300,14 @@ def folded_noise(psd, kind, att_db):
 
 
 def psd_table(psd, freqs):
-    n = len(psd) * 2
-    df = FS_HZ / n
+    df = bin_width(psd)
     out = {}
     for f in freqs:
         k = round(f / df)
         half = max(20, round(0.02 * k))
         lo = max(2, k - half)
-        out[f] = sum(psd[lo:k + half + 1]) / (k + half + 1 - lo) * V_REF_V * V_REF_V / df
+        hi = min(len(psd), k + half + 1)
+        out[f] = sum(psd[lo:hi]) / (hi - lo) * V_REF_V * V_REF_V / df
     return out
 
 
@@ -344,6 +355,15 @@ def main():
     beyond = [(lv, dc_steady_state(lv, COEF, n_dc)) for lv in (0.85, 0.9, 0.95, 1.0)]
     sw = lambda x: 2 * x * V_REF_V / VDD_V
     sw_min = lambda x: 2 * x * V_REF_V / VDD_MIN_V
+    # x is differential. With balanced outputs each node's symmetric
+    # peak-to-peak envelope is half the differential peak-to-peak envelope.
+    ota_cases = {
+        "tone": (m2["max_x1"], m2["max_x2"]),
+        "coefficient corners": (max(r["max_x1"] for r in sens), max(r["max_x2"] for r in sens)),
+        "DC levels": (dc_rows[dc_w1][0], dc_rows[dc_w2][1]),
+    }
+    ota_fractions = {case: [x * V_REF_V / OTA_LINEAR_VPP for x in maxima]
+                     for case, maxima in ota_cases.items()}
     peak = max(sweep, key=lambda r: r["sqnr_db"])
     up = {"b1": 0.5, "a1": 0.5, "c1": 0.5, "a2": 0.5}
     dn = {"b1": 1 / 8, "a1": 1 / 8, "c1": 1 / 2, "a2": 1 / 8}
@@ -355,6 +375,7 @@ def main():
     gates = {
         "selftest": st["pass"],
         "invariance": invariant,
+        "swing_ota": all(max(pair) <= SWING_MAX for pair in ota_fractions.values()),
         "swing_m2": max(sw(m2["max_x1"]), sw(m2["max_x2"])) <= SWING_MAX,
         "swing_sens": max(max(sw(r["max_x1"]), sw(r["max_x2"])) for r in sens) <= SWING_MAX,
         "swing_dc": max(sw(dc_rows[dc_w1][0]), sw(dc_rows[dc_w2][1])) <= SWING_MAX,
@@ -381,12 +402,13 @@ def main():
         "python": platform.python_version(),
         "platform": platform.platform(),
         "params": {"fs_hz": FS_HZ, "bw_hz": BW_HZ, "f_out_hz": F_OUT_HZ, "decim": DECIM, "v_ref_v": V_REF_V,
-                   "vdd_v": VDD_V, "vdd_min_v": VDD_MIN_V, "coef": COEF, "loop_ratio_r": COEF["a1"] * COEF["c1"] / COEF["a2"],
+                   "vdd_v": VDD_V, "vdd_min_v": VDD_MIN_V, "ota_linear_vpp_per_node": OTA_LINEAR_VPP, "coef": COEF, "loop_ratio_r": COEF["a1"] * COEF["c1"] / COEF["a2"],
                    "swing_max": SWING_MAX, "sqnr_min_db": SQNR_MIN_DB, "window": "Hann",
                    "n_main": n_main, "n_sweep": n_sweep, "n_dc": n_dc, "quick": args.quick},
         "selftest": st,
         "invariance": {"bitstreams_identical": invariant, "upstream_max": [xa1, xa2], "scaled_max": [xb1, xb2], "clocks": n_inv},
         "minus2dbfs": {k: v for k, v in m2.items() if k != "psd"},
+        "swing_frac_ota": ota_fractions,
         "minus2dbfs_swing_frac_vdd": [sw(m2["max_x1"]), sw(m2["max_x2"])],
         "minus2dbfs_swing_frac_vddmin": [sw_min(m2["max_x1"]), sw_min(m2["max_x2"])],
         "minus3dbfs": {k: v for k, v in m3.items() if k != "psd"},
@@ -416,20 +438,23 @@ def main():
     say(f"| Estimator self-test (tone in white noise) | {st['sqnr_db']:.2f} dB | {st['expected_db']:.2f} dB ± 1.0 | {'PASS' if st['pass'] else 'FAIL'} |")
     say(f"| Loop invariance: upstream 0.5/0.5/0.5/0.5 and 1/8/1/8/1/2/1/8 (both r = 1/2) give the same bitstream over {n_inv} clocks | {'identical' if invariant else 'DIFFERENT'}, max\\|x\\| ratio {xa1 / xb1:.3f} : {xa2 / xb2:.3f} | identical, 4 : 4 | {'PASS' if invariant else 'FAIL'} |")
     say(f"| Swing at −2 dBFS, 1 kHz: integrator 1 / 2 | {sw(m2['max_x1']) * 100:.1f} % / {sw(m2['max_x2']) * 100:.1f} % of VDD | ≤ {SWING_MAX * 100:.0f} % | {'PASS' if gates['swing_m2'] else 'FAIL'} |")
+    for case, (first, second) in ota_fractions.items():
+        verdict = "PASS" if max(first, second) <= SWING_MAX else "FAIL"
+        say(f"| OTA swing, {case}, integrator 1 / 2 | {first:.1%} / {second:.1%} of {OTA_LINEAR_VPP:.2f} Vpp per node | ≤ {SWING_MAX:.0%} | {verdict} |")
     w_s = max(sens, key=lambda r: max(sw(r["max_x1"]), sw(r["max_x2"])))
     say(f"| Swing, worst ±10 % coefficient corner ({w_s['coef']} × {w_s['factor']:.1f}) | integrator 1 / 2 {sw(w_s['max_x1']) * 100:.1f} % / {sw(w_s['max_x2']) * 100:.1f} % | ≤ {SWING_MAX * 100:.0f} % | {'PASS' if gates['swing_sens'] else 'FAIL'} |")
     say(f"| Swing, worst DC level in [−0.8, 0.8], steady state | {sw(dc_rows[dc_w1][0]) * 100:.1f} % at u = {levels[dc_w1]:+.4f} / {sw(dc_rows[dc_w2][1]) * 100:.1f} % at u = {levels[dc_w2]:+.4f} | ≤ {SWING_MAX * 100:.0f} % | {'PASS' if gates['swing_dc'] else 'FAIL'} |")
     say(f"| Ideal quantization-limited SQNR, 0–8 kHz, −3 dBFS | {m3['sqnr_db']:.2f} dB | > {SQNR_MIN_DB:.0f} dB | {'PASS' if gates['sqnr_m3'] else 'FAIL'} |")
     say(f"| Ideal quantization-limited SQNR, 0–8 kHz, −2 dBFS | {m2['sqnr_db']:.2f} dB | > {SQNR_MIN_DB:.0f} dB | {'PASS' if gates['sqnr_m2'] else 'FAIL'} |")
     say("")
-    say(f"Swing fraction = 2·max|x|·V_REF / VDD with V_REF = {V_REF_V} V, VDD = {VDD_V} V: the integrator's differential peak-to-peak output over the rail, which equals each OTA output node's peak-to-peak excursion about VCM over the rail. At VDD,min = {VDD_MIN_V} V the −2 dBFS figures read {sw_min(m2['max_x1']) * 100:.1f} % / {sw_min(m2['max_x2']) * 100:.1f} %.")
+    say(f"Swing fraction = 2·max|x|·V_REF / VDD with V_REF = {V_REF_V} V, VDD = {VDD_V} V: the differential peak-to-peak envelope over the rail. Each balanced output node requires half that voltage. At −2 dBFS the two integrators require {m2['max_x1'] * V_REF_V:.3f} and {m2['max_x2'] * V_REF_V:.3f} Vpp per node. At VDD,min = {VDD_MIN_V} V the −2 dBFS figures read {sw_min(m2['max_x1']) * 100:.1f} % / {sw_min(m2['max_x2']) * 100:.1f} %.")
     say("")
     say(f"**Overall: {'PASS' if res['pass'] else 'FAIL'}** — exit status {0 if res['pass'] else 1}.")
     say("")
     say("## Conditions")
     say("")
     say(f"- Loop coefficients b1 = {COEF['b1']:.6f}, a1 = {COEF['a1']:.6f}, c1 = {COEF['c1']:.6f}, a2 = {COEF['a2']:.6f}; loop ratio r = a1·c1/a2 = {res['params']['loop_ratio_r']:.6f}.")
-    say(f"- Coherent 1 kHz tone, Hann window, {n_main} clocks ({n_main * 1e3 // 4096 // 1000} tone cycles, {FS_HZ / n_main:.6f} Hz per bin), {n_main // 512} bins in 0–8 kHz; DC bins 0–1 and tone ±2 bins excluded from noise. Tone main lobe recovers the signal power to {abs(m2['p_sig'] - 0.32) / 0.32 * 100:.3f} % of A²/2.")
+    say(f"- Coherent 1 kHz tone, Hann window, {n_main} clocks ({m2['k0']} tone cycles, {FS_HZ / n_main:.6f} Hz per bin), bins 0 through {math.floor(BW_HZ * n_main / FS_HZ)} in 0–8 kHz inclusive. Noise excludes bins 0–1 and the tone bin ±1. Folded power starts at the next bin above 8 kHz and includes Nyquist. Tone main lobe recovers the signal power to {abs(m2['p_sig'] - 0.32) / 0.32 * 100:.3f} % of A²/2.")
     say(f"- −2 dBFS is the ±1.60 V differential row (A = 0.8·V_REF); −3 dBFS is A = 10^(−3/20)·V_REF = 1.416 V. 1 LSB at the output is V_REF/32768 = {V_REF_V / 32768 * 1e6:.2f} µV.")
     say(f"- Sensitivity: {len(sens)} runs (each coefficient × 0.9 and × 1.1), {n_sweep} clocks each. DC: {len(levels)} levels, step {DC_STEP}, {n_dc} clocks each, second half measured. Amplitude sweep: {len(sweep)} amplitudes, {n_sweep} clocks each.")
     say("")
