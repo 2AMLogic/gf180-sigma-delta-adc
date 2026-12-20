@@ -17,7 +17,7 @@ LIMIT_DBFS = -78.0
 
 def folded_hz(frequency):
     """Output-rate alias of a blocker, in [0, F_OUT/2]."""
-    return abs((frequency + model.F_OUT_HZ / 2) % model.F_OUT_HZ - model.F_OUT_HZ / 2)
+    return abs(math.remainder(frequency, model.F_OUT_HZ))
 
 
 def component_dbfs(words, frequency):
@@ -25,12 +25,26 @@ def component_dbfs(words, frequency):
 
     DC and output Nyquist have a phase-dependent signed value, so grade the
     mean or alternating mean; callers sweep input phase and keep the worst.
+    Raise ValueError for empty captures or a fractional number of alias cycles.
     """
+    count = len(words)
+    if count == 0:
+        raise ValueError("alias grading requires a nonempty PCM record")
+
     alias = folded_hz(frequency)
+    nyquist = model.F_OUT_HZ / 2
+    cycles = alias * count / model.F_OUT_HZ
+    bin_index = round(cycles)
+    # Allow floating-point roundoff without admitting an interior alias
+    # that falls in a DC or Nyquist bin.
+    if (not math.isclose(cycles, bin_index, rel_tol=0.0, abs_tol=4 * math.ulp(cycles))
+            or (0 < alias < nyquist and not 0 < 2 * bin_index < count)):
+        raise ValueError("the PCM record must contain an integer number of alias cycles")
+
     if alias == 0:
-        peak = abs(sum(words) / len(words))
-    elif alias == model.F_OUT_HZ / 2:
-        peak = abs(sum(w if i % 2 == 0 else -w for i, w in enumerate(words)) / len(words))
+        peak = abs(sum(words) / count)
+    elif alias == nyquist:
+        peak = abs(sum(w if i % 2 == 0 else -w for i, w in enumerate(words)) / count)
     else:
         peak = proposal.peak_amplitude(words, model.F_OUT_HZ, alias)
     return proposal.gain_db(peak / 32768)

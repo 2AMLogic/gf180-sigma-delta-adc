@@ -1,9 +1,10 @@
-"""Regression checks for coherent folded-noise accounting in row 3.5."""
+"""Regression checks for blocker aliases and folded noise in rows 3.4–3.5."""
 import cmath
 import math
 import random
 import unittest
 
+import alias_grade
 import proposal_check as proposal
 
 
@@ -155,7 +156,6 @@ class CompleteBlockerAlias(unittest.TestCase):
     """DR-0002 D3: the pin limit is graded on the complete PCM alias."""
 
     def test_isolated_line_passes_while_complete_alias_exceeds_limit(self):
-        import alias_grade
         frequency, level, phase, clocks = 8093.75, -77.6406640625, 13 / 3, 1 << 18
         bits = alias_grade.blocker_bits(frequency, level, phase, clocks)
         isolated = alias_grade.isolated_line_dbfs(bits, frequency, level)
@@ -168,8 +168,45 @@ class CompleteBlockerAlias(unittest.TestCase):
         self.assertGreater(after, alias_grade.LIMIT_DBFS)
         self.assertAlmostEqual(after, -77.77446, places=3)
 
+    def test_isolated_line_and_rounding_can_change_the_verdict(self):
+        frequency, clocks = 8093.75, 1 << 18
+        for level, phase, expected in (
+            (-77.6200, 2, (-77.99779, -78.01816, -78.02900)),
+            (-77.6707, 4, (-78.04108, -77.93423, -78.00483)),
+        ):
+            with self.subTest(level=level, phase=phase):
+                bits = alias_grade.blocker_bits(frequency, level, phase, clocks)
+                observed = (
+                    alias_grade.isolated_line_dbfs(bits, frequency, level),
+                    alias_grade.complete_alias_dbfs(bits, frequency, rounded=False),
+                    alias_grade.complete_alias_dbfs(bits, frequency, rounded=True),
+                )
+                for actual, reference in zip(observed, expected):
+                    self.assertAlmostEqual(actual, reference, places=4)
+
+    def test_near_endpoint_aliases_require_coherent_records(self):
+        rate = proposal.model.F_OUT_HZ
+        for frequency, bin_index in ((16003.90625, 1), (23996.09375, 2047)):
+            with self.subTest(frequency=frequency):
+                levels = []
+                for k in range(32):
+                    phase = k * math.tau / 32
+                    words = [round(4 * math.cos(math.tau * bin_index * i / 4096 + phase))
+                             for i in range(4096)]
+                    with self.assertRaisesRegex(ValueError, "integer number of alias cycles"):
+                        alias_grade.component_dbfs(words[:512], frequency)
+                    levels.append(alias_grade.component_dbfs(words, frequency))
+                self.assertEqual(alias_grade.folded_hz(frequency), rate * bin_index / 4096)
+                self.assertAlmostEqual(max(levels), -78.15208, places=4)
+                self.assertLess(max(levels), alias_grade.LIMIT_DBFS)
+
+    def test_endpoint_grading_requires_a_nonempty_record_and_even_nyquist_length(self):
+        with self.assertRaisesRegex(ValueError, "nonempty"):
+            alias_grade.component_dbfs([], 16000)
+        with self.assertRaisesRegex(ValueError, "integer number of alias cycles"):
+            alias_grade.component_dbfs([1, -1, 1], 24000)
+
     def test_dc_and_output_nyquist_blockers_are_graded_by_signed_mean(self):
-        import alias_grade
         self.assertEqual(alias_grade.folded_hz(16000), 0)
         self.assertEqual(alias_grade.folded_hz(24000), 8000)
         peak = 3276.8  # -20 dBFS

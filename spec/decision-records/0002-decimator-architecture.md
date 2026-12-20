@@ -68,8 +68,8 @@ a factor of 1.0116. Grade the endpoint with the filter response;
 samples of a Nyquist-frequency sine depend on its phase.
 
 **D3. External tones and the first alias band (row 3.4).** A tone at
-15 kHz folds to 1 kHz. The −78 dBFS limit is for the folded fundamental
-of one blocker at the **16-bit PCM output** (0 dBFS is a sine with
+15 kHz folds to 1 kHz. The −78 dBFS limit is for the complete alias of
+one blocker at the **16-bit PCM output** (0 dBFS is a sine with
 32768 counts peak before saturation). At the ADC pins, 0 dBFS is
 `V_REF` differential peak. Let `L_pin` be the blocker level there in dBFS,
 `G(f)` the analog-to-bitstream fundamental gain in dB (normalized bipolar
@@ -82,16 +82,14 @@ rounding and saturation, is
 L_line = L_pin + G(f) − A(f)
 ```
 
-`L_line` counts only the blocker's own bitstream fundamental. The one-bit
-stream has other components that fold into the same output bin with their own
-phase, so `L_line` is not the folded level and passing it does not meet the
-limit. The row 3.4 verdict and any verified pin limit use the **complete PCM
-alias**: the amplitude of the output bin at the folded frequency, measured
-from the PCM words (or from a phase-preserving sum of every folding
-component), over the stated drive, phase and PVT conditions, with rounding
-included. Grade the unrounded and rounded words; both must meet −78 dBFS.
-One record is not a general bound: sweep input phase and use records long
-enough that the result does not change on extension.
+`L_line` is an isolated-line planning quantity. The one-bit stream has
+other components that fold into the same output bin and can reinforce or
+cancel the blocker's fundamental. Row 3.4 grades the **complete PCM alias**
+at the folded frequency. Grade the output bin both before rounding and
+saturation and in the final 16-bit PCM words. For the unrounded output, a
+phase-preserving sum of every folding component can also give the bin value.
+Both levels must be at or below −78 dBFS across the admitted drive, phase
+and corner conditions.
 
 Counterexample at the committed 255-tap coefficients (ideal loop from reset,
 second half of 262,144 clocks, 8,093.75 Hz, −77.6406640625 dBFS, phase 13/3
@@ -103,26 +101,40 @@ decisions gives −77.94116 dBFS before rounding. The regression
 (`sim/behavioral/test_proposal_check.py`, helpers in
 `sim/behavioral/alias_grade.py`) pins this case.
 
+Two further runs at the same frequency and length show how cancellation
+and rounding affect the verdict. At −77.6200 dBFS and phase 2 rad, the
+isolated line is −77.99779 dBFS and the complete alias passes both before
+rounding (−78.01816 dBFS) and after (−78.02900 dBFS). At −77.6707 dBFS and
+phase 4 rad, the isolated line passes (−78.04108 dBFS) and so does the rounded
+alias (−78.00483 dBFS). The unrounded alias fails at −77.93423 dBFS.
+
 Blockers that fold to output DC (16 kHz and its multiples) or output Nyquist
 (8 kHz + k·16 kHz, e.g. 24 kHz) have a phase-dependent signed output
 component. Grade the mean of the PCM series at DC and the alternating mean
 `mean(w[i]·(−1)^i)` at Nyquist, sweep the input phase, and take the worst
 absolute value as a peak, using the row's convention (0 dBFS = 32768 counts
 peak). Interior bins use the peak estimate `2·|Σ w[i]·e^(−jωi)|/N`.
+After discarding startup and settling, retain a nonempty record of `N`
+output words with an integer number of alias cycles (`N·f_alias/f_out`).
+DC permits any positive length, and Nyquist needs an even length. The
+grader rejects incoherent captures. Check that the verdict holds with
+longer coherent captures. Leave qualification pending where suitable
+captures or bounds on the complete alias are missing.
 
 Use the following minimum digital attenuation. For `8 < f < 24` kHz,
 `A_min(f) = −0.1 + 80.1·(f−8)/16` dB with `f` in kHz. From 24 kHz to
 the modulator Nyquist (2.048 MHz), require at least 80 dB. The allowance
 of 0.1 dB gain at the lower edge accommodates row 3.3's ripple.
 
-If `G_max(f)` is a verified upper bound on `G(f)`, the pin level at which
-the isolated fundamental `L_line` meets the alias limit is a necessary
-condition only; the verified pin limit is the lower of it and the level at
-which the complete alias (above) meets the limit. The isolated-line level is
-`min(0, A_min(f) − 78 − G_max(f))` dBFS. For a source at `L_src` dBFS,
-the required external attenuation is
-`max(0, L_src − min(0, A_min(f) − 78 − G_max(f)))` dB. The input including
-the wanted signal must also stay within row 2.7.
+Use `min(0, A_min(f) − 78 − G_max(f))` dBFS as an isolated-line planning
+allocation, with `G_max(f)` an upper bound on `G(f)` for the conditions
+assumed in the calculation. The qualified limit `L_pin,max(f)` is the
+highest pin level for which the worst complete alias meets −78 dBFS both
+before and after rounding throughout the admitted drive range up to that
+level, over input phases, wanted-signal conditions, ratio mismatch and PVT.
+For a source at `L_src` dBFS, the required external attenuation is
+`max(0, L_src − L_pin,max(f))` dB once that limit is qualified. The total
+input including the wanted signal must also stay within row 2.7.
 
 DR-0001 §2 gives the DC gain range `b1/a1 = 0.8182…1.2222` in the
 ratio sweep. Its maximum corresponds to `20·log10(1.1/0.9) = +1.7430 dB`.
@@ -135,14 +147,14 @@ Reducing the drive by 1 dB gives +0.53621 dB at the same corner.
 Both PCM records pass the alias limit at this frequency. Each frequency
 and drive needs its own evidence before the pin limit can be published.
 
-| Blocker | Folded frequency | Minimum digital attenuation | Conditional external attenuation for a 0 dBFS source at +1.75 dB gain (rounded up to 0.01 dB) |
+| Blocker | Folded frequency | Minimum digital attenuation | Isolated-line planning attenuation for a 0 dBFS source at +1.75 dB gain (rounded up to 0.01 dB) |
 |---|---|---|---|
 | Just above 8 kHz | Just below 8 kHz | approaches −0.1 dB | approaches 79.85 dB |
 | 15 kHz | 1 kHz | 34.94375 dB | ≥ 44.81 dB |
 | 20 kHz | 4 kHz | 59.975 dB | ≥ 19.78 dB |
-| 24 kHz | 8 kHz | 80 dB | 0 dB for the alias limit |
+| 24 kHz | 8 kHz | 80 dB | 0 dB |
 
-At 15 kHz the example pin level is −44.80625 dBFS:
+At 15 kHz the planning allocation is −44.80625 dBFS at the pin:
 `−44.80625 + 1.75 − 34.94375 = −78` dBFS. The wide-transition
 planning filter gives 35.79 dB at 15 kHz, which would require
 43.97 dB externally under the same gain assumption (rounded up from
@@ -150,18 +162,17 @@ the unrounded response). The mask-derived 44.81 dB is a planning
 value for this blocker. A unity-gain estimate would understate the required
 attenuation at a positive-gain corner.
 
-Issue #3 must characterize the blocker fundamental gain from the
-ADC pins to the bitstream and establish `G_max(f)` over the applicable
-frequencies, amplitudes, wanted-signal conditions, ratio mismatch
-and PVT. Issue #2 verifies the digital attenuation `A(f)` using the
-actual quantized chain, then combines its verified lower bound with
-#3's upper bound to grade the pin limit via the equation above.
-Include the 15 kHz blocker at the resulting maximum pin level and
-check the 1 kHz fundamental in the rounded PCM output. Include any
-additional attenuation needed to meet the PCM limit after rounding. Apply this
-method throughout the first alias band and the stopband; a
-frequency with no established gain bound has a pending pin-level
-check.
+Issue #3 characterizes the blocker fundamental gain and supplies
+bitstreams or conservative bounds covering the complete alias over the
+applicable frequencies, drives, phases, wanted-signal conditions,
+ratio mismatch and PVT. Issue #2 verifies `A(f)` against the digital mask
+on the actual quantized chain and uses that chain with #3's evidence
+to establish `L_pin,max(f)` from both complete output levels. Include
+the 15 kHz blocker at the qualified maximum pin level and grade its
+1 kHz alias before and after rounding. Apply the same procedure throughout
+the first alias band and the stopband, including aliases at DC and
+Nyquist. Pin levels beyond the coverage of the complete-alias evidence
+remain pending.
 
 The [supplemental behavioral check](../../sim/behavioral/records/20261220-144128-8766d7d.md)
 uses a coherent 15 kHz tone at −44.81 dBFS from reset for 2¹⁸ clocks
@@ -169,14 +180,14 @@ at nominal and all 24 wide-stress ratio sets. The largest settled
 analog-input-to-ideal-bitstream gain is +1.7431 dB. With the integer FIR
 candidate of §3 and rounded 16-bit PCM, its largest simulated
 alias fundamental is **−84.47 dBFS**. This passes the sampled blocker case
-with 6.47 dB of margin. Near the passband edge the conditional mask can
-miss the PCM limit. At 8062.5 Hz, the example pin limit is −79.537109 dBFS.
+with 6.47 dB of margin. Near the passband edge a planning level can
+miss the PCM limit. At 8062.5 Hz, the planning level is −79.537109 dBFS.
 The wide-stress corner gives **−77.98325 dBFS** in 512 retained words and
 **−77.98819 dBFS** in 2048 retained words. An extra 1 dB of input
 attenuation gives −78.95024 and −78.99667 dBFS in those runs.
 This is a sampled recovery at that frequency and corner.
-#3 and #2 still have to establish the frequency-dependent pin limits and
-verify rounded PCM using the actual implementation.
+#3 and #2 still have to establish the frequency-dependent pin limits
+using the complete alias in the actual implementation.
 
 **Integration limitation for ratification.** The 8 kHz passband ends at
 the 16 kS/s Nyquist frequency. A finite filter passing the band edge
@@ -184,17 +195,19 @@ cannot reject an arbitrary full-scale blocker immediately above it.
 An application using the full passband must supply the specified input
 spectrum. An application that relies on an external low-pass filter
 for blocker protection needs a guard band between its wanted signals
-and blockers. For example, suppose the external filter passes the wanted
-band through 8 kHz and provides at least 40 dB attenuation at and above
-the first full-scale blocker. Its pin level is then at most −40 dBFS.
-If gain is bounded by +1.75 dB at that blocker, the digital mask must supply at
-least 39.75 dB to reach −78 dBFS before rounding. Inverting D3 gives
+and blockers. As a planning example, suppose the external filter passes
+the wanted band through 8 kHz and provides at least 40 dB attenuation at
+and above the first full-scale blocker. Its pin level is then at most −40 dBFS.
+If gain is bounded by +1.75 dB at that blocker, the isolated-line
+allocation calls for at least 39.75 dB of digital attenuation. Inverting
+the digital mask gives
 `f ≥ 8 + 16·(39.75 + 0.1)/80.1` kHz. Rounding up to 15.97 kHz leaves
-a 7.97 kHz guard band. A 15 kHz blocker allows only 7 kHz and needs
-44.81 dB externally. Both examples assume the combined input stays in
-row 2.7's linear range. The verified guard band for an application
-depends on its source spectrum, external filter and the rounded PCM
-check with #3's gain bound. Row 3.5 budgets broadband modulator noise.
+a 7.97 kHz planning guard band. A 15 kHz blocker gives a 7 kHz guard
+band and an external attenuation allocation of 44.81 dB. Both examples
+assume the combined input stays in row 2.7's linear range. The verified
+guard band for an application depends on its source spectrum, external
+filter and the complete-alias pin mask from #2 and #3. Row 3.5 budgets
+broadband modulator noise.
 
 **D4. Folded noise (row 3.5): total out-of-band content folded into
 `0–8 kHz` `≤ 2 %` of the dynamic-range budget, `≤ 6.34e-10 V²`,
@@ -503,7 +516,7 @@ Issue #2 must repeat the reset and final-tap checks on the retargeted RTL.
   at 128 kS/s and the CIC response at the original frequency. Check both
   ends of each band and the 15 kHz blocker explicitly. Refine local
   minima of attenuation minus the mask between grid points. Report digital
-  attenuation and the conditional external attenuation using D3, then grade
+  attenuation and D3's isolated-line planning allocation, then grade
   folded noise with the phase-preserving procedure in §3. Reproduce the
   periodic replays of the reinforcing and cancelling 15/17 kHz cases,
   including the 97-clock right rotation of the reinforcing replay with
@@ -511,9 +524,10 @@ Issue #2 must repeat the reset and final-tap checks on the retargeted RTL.
   Use D7's registered CIC sample phase in the analytic and direct
   time-domain graders. Check the registered CIC impulse response
   against four causal moving averages delayed by four input clocks. Establish periodicity
-  or a conservative bound for the free-running cases before grading. Combine
-  the verified digital response with #3's characterized gain bound and
-  verify the folded PCM tone as in D3. Replay the recorded 8062.5 Hz
+  or a conservative bound for the free-running cases before grading folded
+  noise. Derive D3's qualified pin mask and the corresponding external
+  attenuation from the worst complete aliases before and after rounding,
+  using #3's evidence and coherent captures. Replay the recorded 8062.5 Hz
   pin-level miss and the 150 kHz unity-DC-gain corner on the implemented
   filter as controls when deriving the qualified mask.
 - Verify the RTL against the bit-exact `Decimator` model with the
