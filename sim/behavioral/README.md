@@ -76,7 +76,7 @@ overwrites an existing record; a later record supersedes an earlier one by
 saying why, never by editing it. The current record grades DC from reset
 and adds tones starting at either peak with the revised second-stage
 coefficients. The spec cites
-[`records/20261220-095510-72d674e.md`](records/20261220-095510-72d674e.md).
+[`records/20261220-121209-34e2257.md`](records/20261220-121209-34e2257.md).
 
 When the script changes, commit it first and then run with
 `--write-record`, so the id's short SHA names a commit that contains the

@@ -5,9 +5,9 @@
 - **Date**: 2026-12-20
 - **Decided by**: Loom Builder agent, issue #1
 - **Evidence**: the ideal-loop bitstream noise spectrum of behavioral record
-  [`sim/behavioral/records/20261220-095510-72d674e.md`](../../sim/behavioral/records/20261220-095510-72d674e.md)
+  [`sim/behavioral/records/20261220-121209-34e2257.md`](../../sim/behavioral/records/20261220-121209-34e2257.md)
   and analytic filter responses. The supplemental [integer-filter
-  feasibility record](../../sim/behavioral/records/20261220-115455-1dfd9eb.md)
+  feasibility record](../../sim/behavioral/records/20261220-121050-34e2257.md)
   exercises a concrete 255-tap candidate and settled PCM arithmetic in
   Python. RTL and circuit qualification are pending.
 - **Spec lines affected**: `spec/target-spec.md` §3, rows 3.1–3.8 (all new;
@@ -128,7 +128,7 @@ method throughout the first alias band and the stopband; a
 frequency with no established gain bound has a pending pin-level
 check.
 
-The [supplemental behavioral check](../../sim/behavioral/records/20261220-115455-1dfd9eb.md)
+The [supplemental behavioral check](../../sim/behavioral/records/20261220-121050-34e2257.md)
 uses a coherent 15 kHz tone at −44.81 dBFS from reset for 2¹⁸ clocks
 at nominal and all 24 wide-stress ratio sets. The largest settled
 analog-input-to-ideal-bitstream gain is +1.7431 dB. With the integer FIR
@@ -340,7 +340,7 @@ limit in D3.
 ### Quantized feasibility candidate
 
 The earlier envelope describes a design trade-off. The supplemental
-[behavioral record](../../sim/behavioral/records/20261220-115455-1dfd9eb.md)
+[behavioral record](../../sim/behavioral/records/20261220-121050-34e2257.md)
 and [`proposal_check.py`](../../sim/behavioral/proposal_check.py) exercise
 an actual symmetric 255-tap, signed 17-bit FIR at 128 kS/s, with integer
 sum 262144 and scale 2⁻¹⁸. A linear programming design (SciPy 1.18.1,

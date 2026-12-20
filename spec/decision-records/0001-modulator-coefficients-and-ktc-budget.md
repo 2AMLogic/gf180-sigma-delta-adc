@@ -5,10 +5,10 @@
 - **Date**: 2026-12-20
 - **Decided by**: Loom Builder agent, issue #1
 - **Evidence**: behavioral model B only, record
-  [`sim/behavioral/records/20261220-095510-72d674e.md`](../../sim/behavioral/records/20261220-095510-72d674e.md),
+  [`sim/behavioral/records/20261220-121209-34e2257.md`](../../sim/behavioral/records/20261220-121209-34e2257.md),
   script [`sim/behavioral/modulator_check.py`](../../sim/behavioral/modulator_check.py)
-  (sha256 `9d8df8fb…75eb01`, printed in the record). The supplemental
-  [matching and quantized-filter feasibility record](../../sim/behavioral/records/20261220-115455-1dfd9eb.md)
+  (sha256 `d7ff8e3f…cca99e8`, printed in the record). The supplemental
+  [matching and quantized-filter feasibility record](../../sim/behavioral/records/20261220-121050-34e2257.md)
   uses the same ideal loop and adds a spectral matching study. Circuit and
   silicon evidence is pending.
 - **Spec lines affected**: `spec/target-spec.md` rows 2.4–2.7, 2.9
@@ -588,7 +588,7 @@ as its nominal value. This caps the effective feedback-range drive at
 coordinates `x1/a1`, `x2/a2` the loop depends on `g` and
 `r = a1·c1/a2`; keep the full stressed `r` interval
 `[(3/8)·0.9²/1.1, (3/8)·1.1²/0.9] = [0.276136…, 0.504167…]`.
-The [supplemental record](../../sim/behavioral/records/20261220-115455-1dfd9eb.md)
+The [supplemental record](../../sim/behavioral/records/20261220-121050-34e2257.md)
 samples five gain values across the proposed matching interval and ten
 `r` values covering both endpoints, intermediate values and nominal.
 At 0.8 reference and −3 dBFS, each of the 100 cases uses a coherent 1 kHz tone

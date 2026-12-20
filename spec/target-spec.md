@@ -33,7 +33,7 @@
   B results distinguish the ideal loop from the circuit-calibrated,
   cross-checked model defined in DR-0001 §4. The
   current behavioral evidence is record
-  [`20261220-095510-72d674e`](../sim/behavioral/records/20261220-095510-72d674e.md).
+  [`20261220-121209-34e2257`](../sim/behavioral/records/20261220-121209-34e2257.md).
   The supplemental [matching and integer-filter feasibility run](../sim/behavioral/records/20261220-121050-34e2257.md)
   adds sampled spectral and rounded PCM evidence under B.
 - **Quantization-only numbers are not SNDR.** An ideal-loop SQNR excludes
@@ -148,7 +148,7 @@ differences, each deliberate:
   loop coefficients, swing definition and result, kT/C floor, noise budget.
 - [`spec/decision-records/0002-decimator-architecture.md`](decision-records/0002-decimator-architecture.md):
   decimator architecture, rates, passband, stopband, folded noise.
-- [`sim/behavioral/records/20261220-095510-72d674e.md`](../sim/behavioral/records/20261220-095510-72d674e.md):
+- [`sim/behavioral/records/20261220-121209-34e2257.md`](../sim/behavioral/records/20261220-121209-34e2257.md):
   ideal-loop evidence for rows 2.4, 2.5 and 2.9 and the folded-noise planning estimate.
 - [`sim/behavioral/records/20261220-121050-34e2257.md`](../sim/behavioral/records/20261220-121050-34e2257.md):
   sampled matching envelope, integer-filter response, coherent folded-noise grading and rounded PCM feasibility.
