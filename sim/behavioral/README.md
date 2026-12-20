@@ -48,7 +48,7 @@ steady DC codes and half-LSB rounding ties. These are Python feasibility
 checks. Circuit model, mismatch, final RTL timing and routed results
 remain qualification tests in #2, #3 and #4.
 
-The [supplemental record](records/20261220-115455-1dfd9eb.md) includes
+The [supplemental record](records/20261220-121050-34e2257.md) includes
 the hashes of both scripts and the phase-preserving row 3.5 results.
 In the regression, 15 and 17 kHz fold onto the same 1 kHz output bin.
 The reinforcing case exceeds the allocation and the cancelling case
