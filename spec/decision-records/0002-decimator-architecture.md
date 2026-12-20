@@ -6,8 +6,10 @@
 - **Decided by**: Loom Builder agent, issue #1
 - **Evidence**: the ideal-loop bitstream noise spectrum of behavioral record
   [`sim/behavioral/records/20261220-095510-72d674e.md`](../../sim/behavioral/records/20261220-095510-72d674e.md)
-  and analytic filter responses. No decimator RTL exists in this repository
-  yet; nothing here is simulated RTL and nothing is measured.
+  and analytic filter responses. The supplemental [integer-filter
+  feasibility record](../../sim/behavioral/records/20261220-101638-cc9661f.md)
+  exercises a concrete 255-tap candidate and settled PCM arithmetic in
+  Python. RTL and circuit qualification are pending.
 - **Spec lines affected**: `spec/target-spec.md` §3, rows 3.1–3.8 (all new;
   this record originates them). RTL adaptation, cocotb verification and pin
   enforcement belong to issue #2; this PR adds no RTL, no `reuse.lock.json`
@@ -126,6 +128,17 @@ method throughout the first alias band and the stopband; a
 frequency with no established gain bound has a pending pin-level
 check.
 
+The [supplemental behavioral check](../../sim/behavioral/records/20261220-101638-cc9661f.md)
+uses a coherent 15 kHz tone at −44.81 dBFS from reset for 2¹⁸ clocks
+at nominal and all 24 wide-stress ratio sets. The largest settled
+analog-input-to-ideal-bitstream gain is +1.7431 dB. With the integer FIR
+candidate of §3 and rounded 16-bit PCM, its largest simulated
+alias fundamental is **−84.43 dBFS**. This passes the sampled blocker case
+with 6.43 dB of margin. The +1.75 dB planning bound remains provisional
+across other frequencies, drives, wanted signals and physical mismatch.
+#3 and #2 still have to establish the frequency-dependent pin limits and
+verify rounded PCM using the actual implementation.
+
 **Integration limitation for ratification.** The 8 kHz passband ends at
 the 16 kS/s Nyquist frequency. A finite filter passing the band edge
 cannot reject an arbitrary full-scale blocker immediately above it.
@@ -136,7 +149,8 @@ and blockers. Row 3.5 separately budgets broadband modulator noise.
 
 **D4. Folded noise (row 3.5): total out-of-band noise folded into `0–8 kHz`
 `≤ 2 %` of the dynamic-range budget, `≤ 6.34e-10 V²`, computed with the
-record's spectrum.** The chosen chain (D1, D3, transition to 24 kHz) folds
+record's spectrum.** The planning envelope for the chosen chain (D1, D3,
+transition to 24 kHz) folds
 **7.205e-11 V²** = 0.23 % of the budget = 0.39·`P_q`.
 
 **D5. The transition band is where the decimator's cost is paid, and it is
@@ -146,8 +160,9 @@ is 7.205e-11 V², of which 7.204e-11 comes from the transition band and
 `-2 dBFS` in-band quantization noise. Adding it to that noise lowers
 the estimated ideal SQNR from 98.37 to 97.0 dB. A transition ending at
 8.5 kHz gives 1.430e-12 V² folded power and a 0.03 dB SQNR penalty.
-Both analytic envelopes fit the allocation. Issue #2 grades its actual
-quantized response under row 3.5.
+Both analytic envelopes fit the allocation. Section 3 also grades one
+integer feasibility candidate. Issue #2 grades its implemented response
+under row 3.5.
 
 **D6. 1-bit encoding and full scale (rows 2.11, 3.6).** `din = 1` ⇔
 `y = +1` ⇔ the modulator comparator decides the second integrator's
@@ -274,6 +289,45 @@ idealized response to meet row 3.5. Row 3.4 also protects the converter
 from single-tone interferers, which sets the mask and external input
 limit in D3.
 
+### Quantized feasibility candidate
+
+The earlier envelope describes a design trade-off. The supplemental
+[behavioral record](../../sim/behavioral/records/20261220-101638-cc9661f.md)
+and [`proposal_check.py`](../../sim/behavioral/proposal_check.py) exercise
+an actual symmetric 255-tap, signed 17-bit FIR at 128 kS/s, with integer
+sum 262144 and scale 2⁻¹⁸. A linear programming design (SciPy 1.18.1,
+HiGHS) constrained the analytic CIC times the real symmetric FIR response
+on a 25 Hz grid from DC to 64 kHz. The passband design bounds were
+−0.082 to +0.013 dB, with an equality for unity DC gain. In the transition
+band the magnitude envelope used `A_min(f)` plus at least 0.02 dB and up to
+3 dB of extra attenuation; the stopband requested 90 dB. A common
+nonnegative slack was minimized, scaled by the allowable magnitude in the
+stopband and transition. Symmetric pairs were rounded to the Q18 integer
+scale and the center tap was adjusted to make the sum exact. The
+committed tap witness and its grader require only the Python standard
+library.
+
+The quantized chain, graded on a 5 Hz grid through 2.048 MHz with
+0.1 Hz refinement around sampled extrema and band boundaries, gives
+**0.09616 dB** peak-to-peak ripple (−0.08214 to +0.01402 dB), a minimum
+mask margin of **+0.01885 dB** near 8.0972 kHz and 41.88086 dB of
+digital attenuation at 15 kHz. The record integrates the actual
+quantized chain's squared gain over every out-of-band FFT bin for both
+drives in all 50 sampled matching cases from DR-0001 §5. Worst folded
+noise is **1.00004e-10 V²**
+(9.99954e-11 V² transition, 8.02589e-15 V² stopband), using the larger
+of pin- and PCM-referred power. Nominal 0.8-reference folded noise is
+3.92937e-11 V². Both are below the 6.34e-10 V² limit, with 8.0 dB of
+margin at the worst sampled case.
+
+The direct CIC/FIR behavioral calculation reproduces the four settled
+DC output codes and rounding ties from D6, and the rounded blocker
+result from D3. The 255-tap candidate fits the D7 timing
+limit and the 17-bit coefficient representation. The sampled response
+and PCM results demonstrate design feasibility. Final coefficient
+regeneration, bit-exact serial timing, digital gate-level implementation
+and the non-ideal spectral checks are qualification work in #2 and #4.
+
 ## 4. What issue #2 inherits
 
 - Retarget `rtl/decimator.v` (`CIC_LOG2R = 5`, `FIR_LOG2D = 3`, up to 256
@@ -294,15 +348,20 @@ limit in D3.
   MAC input against the frame's starting sample history, including taps
   249 and 255. Check the last product participates, every strobe from
   reset matches D7, and a second reset restarts the same discard count.
-  Enforce the pins in `reuse.lock.json`.
+  Apply MAC values immediately below and at each half-LSB tie (`−2²¹−1`,
+  `−2²¹`, `2²¹−1`, `2²¹`), expecting −1, 0, 0, +1 respectively, and
+  explicitly test both saturation rails. Enforce the pins in `reuse.lock.json`.
+  Issue #4 then records the placed digital activity power and routed
+  physical signoff that feed converter rows 2.8 and 2.10.
 - Keep the decimator's 16-bit output rounding (3.10e-10 V², 0.98 % of the
   budget) inside the "other" line of [DR-0001](0001-modulator-coefficients-and-ktc-budget.md).
 
 ## 5. What this record does not decide
 
-The FIR tap count, coefficient width and scale (beyond the rules carried
-over in §1), the transition shape within the D3 mask (D5), the
-synthesis and place-and-route results, and any measured value.
+The final FIR tap count, coefficients, transition shape within the D3
+mask and synthesis and place-and-route results are determined during
+implementation. The feasibility candidate gives one passing sampled
+response within the allowed tap count, width and scale.
 
 Issue #2 grades row 3.5 with the ideal-loop spectrum through the actual
 quantized chain response, then repeats the complete sum with each available

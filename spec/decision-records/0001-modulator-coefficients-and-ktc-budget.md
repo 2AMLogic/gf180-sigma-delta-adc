@@ -7,8 +7,10 @@
 - **Evidence**: behavioral model B only, record
   [`sim/behavioral/records/20261220-095510-72d674e.md`](../../sim/behavioral/records/20261220-095510-72d674e.md),
   script [`sim/behavioral/modulator_check.py`](../../sim/behavioral/modulator_check.py)
-  (sha256 `9d8df8fb…75eb01`, printed in the record). Nothing here is
-  transistor-level or measured.
+  (sha256 `9d8df8fb…75eb01`, printed in the record). The supplemental
+  [matching and quantized-filter feasibility record](../../sim/behavioral/records/20261220-101638-cc9661f.md)
+  uses the same ideal loop and adds a spectral matching study. Circuit and
+  silicon evidence is pending.
 - **Spec lines affected**: `spec/target-spec.md` rows 2.4, 2.5, 2.7, 2.9
   (all new; this record originates them).
 
@@ -69,6 +71,10 @@ can realize each of the 16 joint sign combinations. The 10% is an
 engineering tolerance on ratios, independent of the absolute MIM process
 corner. The record also retains the eight one-at-a-time changes.
 Estimating mismatch correlations and yield requires #3's device models.
+The wide ±10% ratio sweep establishes the headroom stress cases. For
+converter spectral performance the design also needs matched input and DAC
+sampling ratios; §5 derives an additional matching requirement from the
+noise allocation and the observed spectral failure.
 
 At nominal and each of the 24 variations, start both integrators at zero.
 Apply a 1 kHz, 0.8-reference tone starting at a rising zero crossing, a
@@ -167,7 +173,8 @@ the first integrator under the rail.
 
 **Sampled noise of the first integrator.** In one clock the first
 integrator samples four capacitors of `C_S` each: input and DAC, p side and
-n side. Each contributes `kT/C_S` of noise charge variance. All four
+n side. Each has sampled voltage variance `kT/C_S` (V²) and corresponding
+charge variance `kT·C_S` (C²). All four
 transfer to the integrating capacitors in the same phase, the p-side pair
 to one output and the n-side pair to the other, so the differential output
 step carries `4·kT·C_S/C_I1²` of noise variance. Divided by the input gain
@@ -218,12 +225,12 @@ MIM noise case for row 2.5.
 **Budget.** `P_0dBFS = 2.0 V²`; `DR ≥ 78 dB` allows `P_N = 3.170e-8 V²`
 (178.0 µV rms) of input-referred in-band noise. Allocations are ceilings a
 later record may re-cut, not measurements; planning values are the
-ideal-loop quantization noise measured above and first-order estimates for
+ideal-loop quantization noise simulated above and first-order estimates for
 the rest.
 
 | Term | Allocation | Planning value | Basis of the planning value |
 |---|---|---|---|
-| Quantization, ideal loop at `-2 dBFS` | 10 % = 3.17e-9 V² | 1.861e-10 V² (0.59 %) | measured, record |
+| Quantization, ideal loop at `-2 dBFS` | 10 % = 3.17e-9 V² | 1.861e-10 V² (0.59 %) | simulated, record |
 | `kT/C`, first-integrator sampling (`4kT/C_S`) | 5 % = 1.585e-9 V² | 8.589e-11 V² (0.27 %) | §3, `C_S = 1 pF` |
 | OTA thermal noise, first integrator | 25 % = 7.92e-9 V² | 5.457e-9 V² (17.21 %) | `(4/3)·kT/C_L,eff·(1/a1 + 2)²/N` with `C_L,eff = 1.7 pF`: a single-pole OTA settled to 9.2 time constants in half a clock has noise bandwidth `1/(4τ)` and `g_m·τ = C_L,eff`, input noise `16kT/(3g_m)`; `1/a1 + 2` is the ratio of total integrating-node capacitance to `C_S` |
 | OTA flicker noise, first integrator | 10 % = 3.17e-9 V² | allocation taken as the value | unshaped; needs the OTA's device sizes (#3) |
@@ -249,15 +256,38 @@ non-idealities of #3 have to live on against the 74 dB row.
   use twice the smaller linear excursion from VCM as the available
   per-node range. Check the two swing fractions and use mismatch Monte
   Carlo to establish the joint distribution of the four physical ratios.
+  Grade the effective gain `g = b1/a1` against the matching requirement in §5
+  using the PDK mismatch models, including sampling switch and extracted
+  routing parasitics.
 - **Planning capacitor sizes per side.** First stage: two 1 pF sampling
   capacitors and `C_I1 = 16 pF`. Second stage: use a 0.125 pF unit,
   `C_S,dac2 = 0.125 pF`, `C_S,x1 = 0.75 pF`, `C_I2 = 8 pF`.
   Both sides total 53.75 pF, or about 0.027 mm² of active MIM plate at
   2 fF/µm². Switches, OTAs, routing, capacitor spacing and the digital
-  block still need layout before grading area. The nominal noise budget
+  block still need layout before grading area. The plate estimate leaves
+  0.373 mm² of the 0.40 mm² macro limit for all additional area. Use
+  matched unit MIM capacitors for the first-stage input and DAC, with
+  symmetric placement, dummies and matched routing, then extract the
+  effective ratios. Report the integrated bounding-box dimensions and area
+  based on DRC and LVS evidence. The nominal noise budget
   uses the planning load `C_L,eff = 1.7 pF` and the revised noise gain
   `1/a1 + 2 = 18`. Verify the load, settling and input-referred noise
-  with the sized circuit in #3.
+  with the sized circuit in #3. The single-pole planning model needs
+  9.2 time constants in the available integrate phase. Half a clock is
+  122.07 ns, so the corresponding upper limit on `τ` is 13.27 ns before
+  subtracting clock dead time. Characterize the settled error under the
+  actual non-overlapping phase timing and loaded swing at every PVT point.
+- **Power planning.** At 3.3 V the combined limit corresponds to
+  1.061 mA of average supply current. Provisionally allocate 2.0 mW
+  (606 µA) to the analog modulator, 1.0 mW (303 µA equivalent) to the
+  digital decimator, and 0.5 mW of integration margin. A switched-capacitor
+  charging estimate for the two sides of the four sampling capacitors,
+  `2·(1 + 1 + 0.125 + 0.75) pF · (2 V)² · 4.096 MHz`, is 0.094 mW
+  assuming a full reference-span charge on every clock. OTA bias and
+  drive, comparator, clocks, switches, parasitics and the actual digital
+  activity remain to be characterized. Use the simulated
+  analog supply current from #3 and placed digital activity power from #4 in
+  row 2.8. Grade the total against 3.5 mW.
 - **Comparator.** At the nominal tone the second integrator reaches
   0.0368·V_REF (0.074 V differential peak). Recheck comparator offset and
   hysteresis at this smaller signal level in #3.
@@ -265,7 +295,11 @@ non-idealities of #3 have to live on against the 74 dB row.
   45 PVT points in T and compared against the behavioral loop extended with
   the upstream model's non-ideality parameters (finite gain as a leaky pole,
   settling error, charge-injection offset and gain error, `kT/C` variance,
-  comparator offset and hysteresis, jitter).
+  comparator offset and hysteresis, jitter). Pin the model sections, device
+  netlists, bench and toolchain in the existing `sim/harness` framework.
+  Record the 45-point T grid with the worst result and its PVT identity
+  for each spectral, settling and swing metric; reproduce those anchors
+  and the typical point with extracted netlists (P).
 
 ## 5. Behavior at and beyond the input range
 
@@ -282,10 +316,38 @@ non-idealities of #3 have to live on against the 74 dB row.
   0.8-reference tone span 72.22–100.99 dB ideal SQNR. The lowest is at
   (1.1, 0.9, 0.9, 1.1), where the effective input is
   `0.8·1.1/0.9 = 0.978` of the feedback range. This drive puts the simulated ideal SQNR below the 74 dB target even before
-  accounting for thermal noise. Passing the swing test and the
-  nominal SQNR gates leaves spectral performance at such mismatch open:
-  #3 must establish achievable input/DAC matching and verify rows 2.4,
-  2.6 and 2.7 at the specified drive with circuit noise and decimation.
+  accounting for thermal noise. This stress case fails the spectral design
+  requirement even though the headroom check passes.
+
+**Input/DAC matching requirement.** Constrain the effective ratio
+`g = b1/a1` to `0.95 ≤ g ≤ 1.05` through PVT and mismatch, keeping unity
+as its nominal value. This caps the effective feedback-range drive at
+`0.8·1.05 = 0.84` at the specified ±1.60 V input. In normalized state
+coordinates `x1/a1`, `x2/a2` the loop depends on `g` and
+`r = a1·c1/a2`; keep the full stressed `r` interval
+`[(3/8)·0.9²/1.1, (3/8)·1.1²/0.9] = [0.276136…, 0.504167…]`.
+The [supplemental record](../../sim/behavioral/records/20261220-101638-cc9661f.md)
+samples five gain values across the proposed matching interval and ten
+`r` values covering both endpoints, intermediate values and nominal.
+At 0.8 reference and −3 dBFS, each of the 100 cases uses a coherent 1 kHz tone
+of 2¹⁸ clocks. Worst ideal SQNR is **95.28 dB**, and the maximum
+input-referred in-band quantization noise is **3.795e-10 V²** against the
+3.170e-9 V² allocation (dividing bitstream voltage noise by `g²`).
+This gives a feasible sampled design envelope with more than 9 dB of
+margin on the quantization allocation. The existing wide-tolerance swing
+stress tests and the 72.22 dB failure remain part of the evidence.
+
+The ±5% gain constraint is a circuit design requirement derived from
+behavioral feasibility. #3 must demonstrate it on effective ratios from
+its pinned PDK netlists, at each of the 45 PVT points and with mismatch
+Monte Carlo. Record the sample count, seeds, model settings, joint
+`(g,r)` distribution and any violations. Include parasitics in the
+extracted case. Check the actual ratio population and decimated SNDR and
+SFDR at both specified amplitudes, with circuit noise included. A grid of
+ideal-loop samples establishes feasibility at those samples; physical
+matching, behavior between samples and spectral qualification remain open.
+If the circuit cannot meet the matching constraint or the converter rows,
+record the failed evidence and revisit the design in a decision record.
 
 ## 6. Alternatives considered
 

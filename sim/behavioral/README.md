@@ -12,6 +12,7 @@ python3 -IB -m unittest discover -s sim/behavioral      # FFT and ratio-sweep re
 python3 -I sim/behavioral/modulator_check.py            # full run
 python3 -I sim/behavioral/modulator_check.py --quick    # short records, smoke only
 python3 -I sim/behavioral/modulator_check.py --write-record sim/behavioral/records
+python3 -B sim/behavioral/proposal_check.py           # supplemental feasibility checks
 ```
 
 Exit status 0 when every gate passes, 1 otherwise. The report printed on
@@ -33,6 +34,23 @@ arithmetic of decision record 0002, so every number in those records is
 reproduced by one command. The SQNR figures are quantization-only: the
 loop is ideal, has no thermal noise and no non-ideality, and they are never
 to be quoted as SNDR.
+
+## Supplemental feasibility checks
+
+`proposal_check.py` uses the same ideal loop. It scans 100 spectral cases
+at the proposed 0.95–1.05 input/DAC gain range and the full range of
+`r = a1·c1/a2` derived from the wide ±10% ratio stress. The existing swing
+check and its spectral failure at unrestricted mismatch remain part of
+the evidence. The supplemental script also checks a concrete symmetric
+255-tap Q18 FIR, the quantized CIC/FIR mask and ripple, folded noise,
+the rounded 15 kHz to 1 kHz PCM alias at all 25 wide-stress ratio sets,
+steady DC codes and half-LSB rounding ties. These are Python feasibility
+checks. Circuit model, mismatch, final RTL timing and routed results
+remain qualification tests in #2, #3 and #4.
+
+The [supplemental record](records/20261220-101638-cc9661f.md) records
+all eight gates and the hashes of both scripts. It can be reproduced using
+the command above, with no Python packages required.
 
 ## Records
 
