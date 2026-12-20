@@ -8,7 +8,7 @@ runs in a fresh agent container with no third-party package.
 ## What it checks
 
 ```
-python3 -IB -m unittest discover -s sim/behavioral      # FFT, spectral qualification and ratio-sweep regressions
+python3 -IB -m unittest discover -s sim/behavioral      # spectral, coherent-folding and ratio-sweep regressions
 python3 -I sim/behavioral/modulator_check.py            # full run
 python3 -I sim/behavioral/modulator_check.py --quick    # short records, smoke only
 python3 -I sim/behavioral/modulator_check.py --write-record sim/behavioral/records
@@ -48,9 +48,12 @@ steady DC codes and half-LSB rounding ties. These are Python feasibility
 checks. Circuit model, mismatch, final RTL timing and routed results
 remain qualification tests in #2, #3 and #4.
 
-The [supplemental record](records/20261220-101638-cc9661f.md) records
-all eight gates and the hashes of both scripts. It can be reproduced using
-the command above, with no Python packages required.
+The [supplemental record](records/20261220-115455-1dfd9eb.md) includes
+the hashes of both scripts and the phase-preserving row 3.5 results.
+In the regression, 15 and 17 kHz fold onto the same 1 kHz output bin.
+The reinforcing case exceeds the allocation and the cancelling case
+passes. Both would pass if their aliases were added as powers. The
+command above reproduces the record with the Python standard library.
 
 ## Spectral qualification regression
 

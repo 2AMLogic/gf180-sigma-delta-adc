@@ -34,7 +34,7 @@
   cross-checked model defined in DR-0001 §4. The
   current behavioral evidence is record
   [`20261220-095510-72d674e`](../sim/behavioral/records/20261220-095510-72d674e.md).
-  The supplemental [matching and integer-filter feasibility run](../sim/behavioral/records/20261220-101638-cc9661f.md)
+  The supplemental [matching and integer-filter feasibility run](../sim/behavioral/records/20261220-115455-1dfd9eb.md)
   adds sampled spectral and rounded PCM evidence under B.
 - **Quantization-only numbers are not SNDR.** An ideal-loop SQNR excludes
   thermal noise. Total in-band noise is the budget of
@@ -82,7 +82,7 @@ verification and pin enforcement belong to issue #2; this section specifies.
 | 3.2 | Stage rates | **`4.096 MHz → 128 kS/s` after the CIC, `→ 16 kS/s` after the FIR**; decimator clock = modulator clock `f_s`; one `dout_valid` strobe per output word (`f_s/256`) | cycle-accurate RTL simulation against the model, CIC sample every 7.8125 µs (32 clocks), first output strobe at zero-based post-reset edge `N_taps − 1`, then every 62.5 µs (256 clocks) |
 | 3.3 | Passband | **`0–8 kHz`, ripple `≤ 0.1 dB` peak-to-peak, unity DC gain** (the CIC droop of `−0.223 dB` at 8 kHz is compensated by the FIR) | response on a `≤ 50 Hz` grid, 8 kHz included. The DR-0002 §3 integer feasibility candidate gives 0.09616 dB ripple under B |
 | 3.4 | Single-tone alias rejection | **Whole-chain digital attenuation ≥ `A_min(f) = −0.1 + 80.1·(f−8)/16` dB for `8 < f < 24` (f in kHz), then ≥ 80 dB to 2.048 MHz. Folded tone ≤ −78 dBFS at the PCM output.** For one blocker the conditional ADC pin limit is `min(0, A_min(f)−78−G_max(f))` dBFS, where `G_max(f)` bounds analog-to-bitstream fundamental gain in dB. Plan with +1.75 dB based on the ratio sweep, pending #3's frequency-dependent bound (DR-0002 D3) | #2 grades the analytic CIC × quantized FIR on a ≤ 50 Hz grid including the band edges and 15 kHz. Refine local minima of attenuation minus the mask. Report the worst margin and combine the digital attenuation with #3's modulator gain bound to verify the pin limit and 15 kHz → 1 kHz PCM alias. Until that bound is established, the pin-level check is pending |
-| 3.5 | Folded noise | **out-of-band noise folded into `0–8 kHz` by the decimator `≤ 2 %` of the dynamic-range budget (`≤ 6.34e-10 V²`)**, graded first with the ideal-loop noise PSD of record [`20261220-095510-72d674e`](../sim/behavioral/records/20261220-095510-72d674e.md) and the matching spectra of the [supplemental run](../sim/behavioral/records/20261220-101638-cc9661f.md) | sum one-sided bin power (PSD × bin width) times squared gain of the actual quantized chain over `8 kHz < f ≤ f_s/2`. Repeat with each available non-ideal spectrum from #3. Report transition, stopband and total power |
+| 3.5 | Folded noise | **out-of-band content folded into `0–8 kHz` by the decimator `≤ 2 %` of the dynamic-range budget (`≤ 6.34e-10 V²`)**, graded with the ideal-loop bitstreams and matching cases of the [supplemental run](../sim/behavioral/records/20261220-115455-1dfd9eb.md) | Apply the actual quantized chain to the content above 8 kHz and grade total power before PCM rounding. Sum filtered complex amplitudes at each output bin, or decimate the isolated out-of-band waveform directly. Sum bin powers times squared gain only for components established as uncorrelated (DR-0002 §3). Repeat with the available non-ideal data from #3. Report transition-only, stopband-only, cross term and total power |
 | 3.6 | 1-bit input encoding | **`din = 1` ⇔ `y = +1` ⇔ the modulator comparator decides the second integrator's differential output is `≥ 0`; `din = 0` ⇔ `y = -1`.** With `y = +1` the DAC feeds back `-V_REF` (`V_REFN` on the p side, `V_REFP` on the n side) in the following integrate phase. The behavioral check emits the same mapping | RTL simulation with the behavioral bitstream; pin-level check in issue #2 |
 | 3.7 | Reset and start-up | **synchronous, active-high reset clears every register** (`dout = 0`, `dout_valid = 0`, frame counter restarted). The first `⌈N_taps/8⌉ + 1` output words after reset are start-up transient and are discarded: **33 words at the 256-tap maximum**. `dout_valid` is not held off during them | check every strobe after reset, including the 33 discarded words and first retained word 34 at 256 taps, on edge 8703 (2.125 ms counting from the start of the first active clock period, DR-0002 D7) |
 | 3.8 | Output format | as row 2.11: round-half-up to 16 bits, **saturating, never wrapping**; the FIR accumulator width is the no-overflow bound for any CIC output | after the discard interval, check constant ones and zeros for +32767 and −32768. Repeated 16-bit patterns with nine or seven ones must give +4096 or −4096 respectively, and grade both half-LSB ties with the pre-rounding MAC values in DR-0002 §4 |
@@ -112,7 +112,7 @@ need their applicable reviews.
 | 1.1–1.4, 2.9 | Pinned GF180 netlists, model sections and bench, 45-point loaded linear range about VCM, swing from reset and settling with actual phase timing; worst PVT per metric (DR-0001 §4) | #3 |
 | 2.4–2.7 | Row 2.7 matching evidence per the DR-0001 §5 acceptance rule (worst-case bound, or local pair-mismatch model with yield and confidence; the PDK global-only MIM Monte Carlo does not count) with extracted effective gain ratios, noise-inclusive SNDR and SFDR at −3 dBFS and ±1.60 V, DR at −60 dBFS; 45-point calibrated model with passing short T spectral cross-checks, circuit-derived excluded-band and remaining-band error bounds, and post-layout anchors (DR-0001 §§4–5) | #3, with decimator from #2 |
 | 2.8, 2.10 | Analog nominal current, placed digital activity power, combined channel power and integrated DRC-clean/LVS-matched macro dimensions | #3 and #4, integration |
-| 3.1, 3.3–3.5 | Implemented integer coefficients, quantized response and all non-ideal spectral sums, frequency-dependent maximum pin level and actual rounded PCM blocker results | #2 with #3 |
+| 3.1, 3.3–3.5 | Implemented integer coefficients, quantized response and non-ideal folded-power results, frequency-dependent maximum pin level and actual rounded PCM blocker results | #2 with #3 |
 | 2.1–2.3, 2.11, 3.2, 3.6–3.8 | Bit-exact RTL from reset, actual clock/strobe periods, last-tap inclusion and addressing, first usable word 34 at edge 8703 for 256 taps, polarity, DC codes, rounding ties and saturation | #2 |
 
 If circuit or RTL evidence exposes a failed target, record the result
@@ -149,9 +149,9 @@ differences, each deliberate:
 - [`spec/decision-records/0002-decimator-architecture.md`](decision-records/0002-decimator-architecture.md):
   decimator architecture, rates, passband, stopband, folded noise.
 - [`sim/behavioral/records/20261220-095510-72d674e.md`](../sim/behavioral/records/20261220-095510-72d674e.md):
-  the behavioral evidence behind rows 2.4, 2.5, 2.9 and 3.5.
-- [`sim/behavioral/records/20261220-101638-cc9661f.md`](../sim/behavioral/records/20261220-101638-cc9661f.md):
-  sampled matching envelope, concrete integer-filter response and rounded PCM feasibility.
+  ideal-loop evidence for rows 2.4, 2.5 and 2.9 and the folded-noise planning estimate.
+- [`sim/behavioral/records/20261220-115455-1dfd9eb.md`](../sim/behavioral/records/20261220-115455-1dfd9eb.md):
+  sampled matching envelope, integer-filter response, coherent folded-noise grading and rounded PCM feasibility.
 - [`2AMLogic/sky130-sigma-delta-adc` @ `6185d49a`](https://github.com/2AMLogic/sky130-sigma-delta-adc/blob/6185d49a3e84e7877945826710365d2f6a8f8e50/spec/modulator-adc.md):
   the architecture being ported; its spec and records `DR-006`, `DR-007`.
 - [`2AMLogic/gf180-opamp` @ `bd4455bb`](https://github.com/2AMLogic/gf180-opamp/blob/bd4455bb45629341e95e8c4ed5ee2705a023248b/spec/target-spec.md):

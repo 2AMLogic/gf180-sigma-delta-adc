@@ -8,7 +8,7 @@
   [`sim/behavioral/records/20261220-095510-72d674e.md`](../../sim/behavioral/records/20261220-095510-72d674e.md),
   script [`sim/behavioral/modulator_check.py`](../../sim/behavioral/modulator_check.py)
   (sha256 `9d8df8fb…75eb01`, printed in the record). The supplemental
-  [matching and quantized-filter feasibility record](../../sim/behavioral/records/20261220-101638-cc9661f.md)
+  [matching and quantized-filter feasibility record](../../sim/behavioral/records/20261220-115455-1dfd9eb.md)
   uses the same ideal loop and adds a spectral matching study. Circuit and
   silicon evidence is pending.
 - **Spec lines affected**: `spec/target-spec.md` rows 2.4–2.7, 2.9
@@ -359,8 +359,9 @@ decimator from #2.
    and decimator (0.24414 Hz bins, 4096 coherent 1 kHz cycles at exactly
    2^16 words). Grade SNDR/ENOB and SFDR at −3 dBFS and 0.8 reference,
    and DR at −60 dBFS with noise included. Retain the short T and long
-   calibrated B bitstream spectra before decimation for DR-0002 §3's
-   folded-noise check, along with the corresponding rounded PCM spectra.
+   calibrated B bitstreams or phase-preserving complex spectra before
+   decimation for DR-0002 §3's folded-noise check, along with the
+   corresponding rounded PCM spectra.
    Report cross-check discrepancies, full-band bounds and long-record
    margins to the spec rows. Missing or failing cross-check or bound
    evidence leaves the associated spectral claim pending until the model
@@ -570,7 +571,7 @@ as its nominal value. This caps the effective feedback-range drive at
 coordinates `x1/a1`, `x2/a2` the loop depends on `g` and
 `r = a1·c1/a2`; keep the full stressed `r` interval
 `[(3/8)·0.9²/1.1, (3/8)·1.1²/0.9] = [0.276136…, 0.504167…]`.
-The [supplemental record](../../sim/behavioral/records/20261220-101638-cc9661f.md)
+The [supplemental record](../../sim/behavioral/records/20261220-115455-1dfd9eb.md)
 samples five gain values across the proposed matching interval and ten
 `r` values covering both endpoints, intermediate values and nominal.
 At 0.8 reference and −3 dBFS, each of the 100 cases uses a coherent 1 kHz tone

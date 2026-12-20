@@ -7,7 +7,7 @@
 - **Evidence**: the ideal-loop bitstream noise spectrum of behavioral record
   [`sim/behavioral/records/20261220-095510-72d674e.md`](../../sim/behavioral/records/20261220-095510-72d674e.md)
   and analytic filter responses. The supplemental [integer-filter
-  feasibility record](../../sim/behavioral/records/20261220-101638-cc9661f.md)
+  feasibility record](../../sim/behavioral/records/20261220-115455-1dfd9eb.md)
   exercises a concrete 255-tap candidate and settled PCM arithmetic in
   Python. RTL and circuit qualification are pending.
 - **Spec lines affected**: `spec/target-spec.md` §3, rows 3.1–3.8 (all new;
@@ -128,7 +128,7 @@ method throughout the first alias band and the stopband; a
 frequency with no established gain bound has a pending pin-level
 check.
 
-The [supplemental behavioral check](../../sim/behavioral/records/20261220-101638-cc9661f.md)
+The [supplemental behavioral check](../../sim/behavioral/records/20261220-115455-1dfd9eb.md)
 uses a coherent 15 kHz tone at −44.81 dBFS from reset for 2¹⁸ clocks
 at nominal and all 24 wide-stress ratio sets. The largest settled
 analog-input-to-ideal-bitstream gain is +1.7431 dB. With the integer FIR
@@ -147,11 +147,12 @@ spectrum. An application that relies on an external low-pass filter
 for blocker protection needs a guard band between its wanted signals
 and blockers. Row 3.5 separately budgets broadband modulator noise.
 
-**D4. Folded noise (row 3.5): total out-of-band noise folded into `0–8 kHz`
-`≤ 2 %` of the dynamic-range budget, `≤ 6.34e-10 V²`, computed with the
-record's spectrum.** The planning envelope for the chosen chain (D1, D3,
-transition to 24 kHz) folds
-**7.205e-11 V²** = 0.23 % of the budget = 0.39·`P_q`.
+**D4. Folded noise (row 3.5): total out-of-band content folded into
+`0–8 kHz` `≤ 2 %` of the dynamic-range budget, `≤ 6.34e-10 V²`,
+graded with the phase-preserving method in §3.** Under the uncorrelated
+noise assumption, the planning envelope for the chosen chain (D1, D3,
+transition to 24 kHz) gives **7.205e-11 V²**, or 0.23 % of the budget
+and 0.39·`P_q`.
 
 **D5. The transition band is where the decimator's cost is paid, and it is
 bounded.** With the transition allowed to run 8 → 24 kHz, the folded noise
@@ -258,9 +259,43 @@ filter group delay is `62 + 16·(N_taps − 1)` input clocks (2094 clocks,
 
 ## 3. Folded-noise arithmetic
 
-For each decimator model `H(f)` the record sums, over every FFT bin above
-8 kHz of the `-2 dBFS` run (3.906 Hz bins), the bin's power times
-`|H(f)|²`, because every such bin folds into `0–8 kHz`. Models: the `sinc³`
+### Row 3.5 grading
+
+Use a steady-state, clock-aligned bitstream or its phase-preserving complex
+FFT. Use a whole number of decimation frames and a consistent window with
+unit RMS gain (the feasibility run uses a periodic Hann). Keep both signs
+of the bins strictly above 8 kHz in absolute frequency. For a record of
+`L` modulator clocks, there are `M = L/256` output words. Multiply each
+retained input coefficient at signed bin `k` by the complex CIC and
+quantized FIR response, including the phase at the retained output strobe.
+Sum those products at `k mod M` before squaring magnitudes. Count input
+Nyquist once and keep both members of each conjugate pair, including
+when they fold to the same output DC or Nyquist bin.
+
+Equivalently, reconstruct the isolated out-of-band waveform and pass it
+through the normalized CIC and quantized FIR using the same decimation
+phases. For the periodic FFT record use circular filtering and retain
+input sample indices 31, 63, … at the CIC and CIC sample indices 7, 15, …
+at the FIR, both zero-based. Compare the mean-square voltage before PCM
+rounding to the limit, reporting the larger of pin- and PCM-referred
+power. Report the transition contribution (above 8 kHz and below 24 kHz)
+and stopband contribution (24 kHz through input Nyquist) when each band
+is filtered alone. Also report the signed cross term, the combined power
+minus those two contributions.
+
+For components established as uncorrelated at the alias bins, the expected
+cross terms are zero. Their expected folded power can be estimated by
+summing one-sided bin power (PSD × bin width) times `|H(f)|²`. State the
+independence assumption and apply phase-preserving grading to any coherent
+content. When coherence is unknown, a PSD alone leaves verification
+pending. At 16 kS/s, for example, 15 and 17 kHz both fold to 1 kHz and
+can reinforce or cancel.
+
+### Planning estimates for uncorrelated noise
+
+For each analytic decimator model `H(f)` the table below sums the
+one-sided bin power from the `-2 dBFS` run above 8 kHz (3.906 Hz
+bins), weighted by `|H(f)|²`. The models are the `sinc³`
 alternative in §2; CIC order 4 (`|sin(πRf/f_s)/(R·sin(πf/f_s))|⁴`) times an
 FIR that is unity to 8 kHz, falls linearly in dB to `A` at `f_stop` and
 holds `A` to the CIC output rate's Nyquist, repeating every CIC output rate.
@@ -280,7 +315,7 @@ mask requires the quantized, compensated response in #2.
 Row 3.5's bound is 6.34e-10 V². With the wide-transition envelope, a
 uniform rise in out-of-band PSD of 10 dB gives 7.205e-10 V² and fails.
 The uniform-rise margin is only `10·log10(6.34e-10/7.205e-11) = 9.44 dB`.
-For spectra of different shapes, integrate the bin powers as above.
+For a different uncorrelated spectrum, integrate the bin powers as above.
 
 Using the same full-run spectrum and 8–24 kHz transition, evaluating
 `folded_noise` at 30 and 31 dB gives totals of 6.851e-10 and 5.935e-10 V²,
@@ -292,7 +327,7 @@ limit in D3.
 ### Quantized feasibility candidate
 
 The earlier envelope describes a design trade-off. The supplemental
-[behavioral record](../../sim/behavioral/records/20261220-101638-cc9661f.md)
+[behavioral record](../../sim/behavioral/records/20261220-115455-1dfd9eb.md)
 and [`proposal_check.py`](../../sim/behavioral/proposal_check.py) exercise
 an actual symmetric 255-tap, signed 17-bit FIR at 128 kS/s, with integer
 sum 262144 and scale 2⁻¹⁸. A linear programming design (SciPy 1.18.1,
@@ -311,14 +346,21 @@ The quantized chain, graded on a 5 Hz grid through 2.048 MHz with
 0.1 Hz refinement around sampled extrema and band boundaries, gives
 **0.09616 dB** peak-to-peak ripple (−0.08214 to +0.01402 dB), a minimum
 mask margin of **+0.01885 dB** near 8.0972 kHz and 41.88086 dB of
-digital attenuation at 15 kHz. The record integrates the actual
-quantized chain's squared gain over every out-of-band FFT bin for both
-drives in all 50 sampled matching cases from DR-0001 §5. Worst folded
-noise is **1.00004e-10 V²**
-(9.99954e-11 V² transition, 8.02589e-15 V² stopband), using the larger
-of pin- and PCM-referred power. Nominal 0.8-reference folded noise is
-3.92937e-11 V². Both are below the 6.34e-10 V² limit, with 8.0 dB of
-margin at the worst sampled case.
+digital attenuation at 15 kHz. The supplemental grader keeps the complex
+bins for both drives across all 50 sampled matching settings from DR-0001
+§5. The matching sweep applies the periodic Hann to the original records
+from reset. Worst folded power is **1.00125e-10 V²**, with
+9.99902e-11 V² from the transition alone, 8.53849e-15 V² from the stopband
+alone, and a +1.26554e-13 V² cross term. These are the larger of pin- and
+PCM-referred powers. The nominal 0.8-reference case gives 3.93948e-11 V².
+The worst sampled case has 8.0 dB of margin to the 6.34e-10 V² limit.
+
+The coherent regression adds 15 and 17 kHz components to the nominal
+1 kHz drive, keeps 262,144 clocks after discarding 32,768, and repeats
+with the 17 kHz component inverted. The reinforcing case fails row 3.5
+at 9.19632e-10 V² and the cancelling case passes at 5.97254e-11 V².
+An independent-bin estimate gives 4.75414e-10 V² and 5.06033e-10 V²,
+respectively, which would pass both cases.
 
 The direct CIC/FIR behavioral calculation reproduces the four settled
 DC output codes and rounding ties from D6, and the rounded blocker
@@ -341,7 +383,9 @@ and the non-ideal spectral checks are qualification work in #2 and #4.
   ends of each band and the 15 kHz blocker explicitly. Refine local
   minima of attenuation minus the mask between grid points. Report digital
   attenuation and the conditional external attenuation using D3, then grade
-  broadband noise with the sum in §3. Combine the verified digital response
+  folded noise with the phase-preserving procedure in §3. Reproduce the
+  reinforcing and cancelling 15/17 kHz cases with the feasibility witness
+  as a grader regression. Combine the verified digital response
   with #3's characterized gain bound and verify the folded PCM tone as in D3.
 - Verify the RTL against the bit-exact `Decimator` model with the
   behavioral bitstream and D6's known DC codes. At 256 taps compare every
@@ -363,8 +407,8 @@ mask and synthesis and place-and-route results are determined during
 implementation. The feasibility candidate gives one passing sampled
 response within the allowed tap count, width and scale.
 
-Issue #2 grades row 3.5 with the ideal-loop spectrum through the actual
-quantized chain response, then repeats the complete sum with each available
-non-ideal spectrum from #3, including all transition-band bins. Report the
-spectrum and response used, the two contributions and their sum against
-6.34e-10 V². Until a non-ideal spectrum is available, that check is pending.
+Issue #2 grades row 3.5 with the ideal-loop bitstream through the actual
+quantized chain, then repeats the procedure with each available non-ideal
+bitstream or qualifying spectral record from #3, including all
+transition-band bins. The non-ideal check remains pending until the
+required data are available.
