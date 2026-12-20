@@ -60,28 +60,66 @@ a factor of 1.0116. Grade the endpoint with the filter response;
 samples of a Nyquist-frequency sine depend on its phase.
 
 **D3. External tones and the first alias band (row 3.4).** A tone at
-15 kHz folds to 1 kHz. For one blocker at the ADC pins, its level in dBFS
-plus the digital chain gain in dB gives its folded level. To keep this
-component at or below −78 dBFS, use the following minimum digital
-attenuation, referred to unity DC gain. For `8 < f < 24` kHz,
+15 kHz folds to 1 kHz. The −78 dBFS limit is for the folded fundamental
+of one blocker at the **16-bit PCM output** (0 dBFS is a sine with
+32768 counts peak before saturation). At the ADC pins, 0 dBFS is
+`V_REF` differential peak. Let `L_pin` be the blocker level there in dBFS,
+`G(f)` the analog-to-bitstream fundamental gain in dB (normalized bipolar
+bitstream peak relative to pin amplitude in units of `V_REF`), and
+`A(f)` the digital chain's attenuation in dB relative to unity DC gain.
+The folded output level before rounding and saturation is
+
+```
+L_PCM = L_pin + G(f) − A(f)
+```
+
+Use the following minimum digital attenuation. For `8 < f < 24` kHz,
 `A_min(f) = −0.1 + 80.1·(f−8)/16` dB with `f` in kHz. From 24 kHz to
 the modulator Nyquist (2.048 MHz), require at least 80 dB. The allowance
 of 0.1 dB gain at the lower edge accommodates row 3.3's ripple.
 
-| Blocker | Folded frequency | Minimum digital attenuation | External attenuation needed for a 0 dBFS source |
+If `G_max(f)` is a verified upper bound on `G(f)`, the maximum pin
+level for the unrounded folded fundamental to meet the alias limit is
+`min(0, A_min(f) − 78 − G_max(f))` dBFS. For a source at `L_src` dBFS,
+the required external attenuation is
+`max(0, L_src − min(0, A_min(f) − 78 − G_max(f)))` dB. The input including
+the wanted signal must also stay within row 2.7.
+
+DR-0001 §2 gives the DC gain range `b1/a1 = 0.8182…1.2222` in the
+ratio sweep. Its maximum corresponds to `20·log10(1.1/0.9) = +1.7430 dB`.
+Use a provisional `G_max = +1.75 dB` throughout the alias bands for
+planning, rounded up from that DC gain. The actual AC fundamental
+gain can depend on frequency, amplitude, ratio mismatch and PVT, so
+these figures are conditional on the gain assumption.
+
+| Blocker | Folded frequency | Minimum digital attenuation | Planning external attenuation for a 0 dBFS source (rounded up to 0.01 dB) |
 |---|---|---|---|
-| Just above 8 kHz | Just below 8 kHz | approaches −0.1 dB | approaches 78.1 dB |
-| 15 kHz | 1 kHz | 34.94375 dB | ≥ 43.05625 dB |
-| 20 kHz | 4 kHz | 59.975 dB | ≥ 18.025 dB |
+| Just above 8 kHz | Just below 8 kHz | approaches −0.1 dB | approaches 79.85 dB |
+| 15 kHz | 1 kHz | 34.94375 dB | ≥ 44.81 dB |
+| 20 kHz | 4 kHz | 59.975 dB | ≥ 19.78 dB |
 | 24 kHz | 8 kHz | 80 dB | 0 dB for the alias limit |
 
-The guaranteed maximum pin level for one blocker is
-`min(0, A_min(f) − 78)` dBFS. For a weaker source subtract its existing
-attenuation from the external requirement, flooring the result at zero.
-The input including the wanted signal must also stay within row 2.7.
-The wide-transition planning model gives 35.79 dB at 15 kHz, requiring
-42.21 dB externally for that particular response. Use the 43.06 dB
-design allowance until the implemented response is verified.
+At 15 kHz the provisional maximum pin level is −44.80625 dBFS:
+`−44.80625 + 1.75 − 34.94375 = −78` dBFS. The wide-transition
+planning filter gives 35.79 dB at 15 kHz, which would require
+43.97 dB externally under the same gain assumption (rounded up from
+the unrounded response). Use the mask-derived 44.81 dB planning
+allowance until both the modulator gain and the digital response are
+verified. A unity-gain estimate would understate the required
+attenuation at a positive-gain corner.
+
+Issue #3 must characterize the blocker fundamental gain from the
+ADC pins to the bitstream and establish `G_max(f)` over the applicable
+frequencies, amplitudes, wanted-signal conditions, ratio mismatch
+and PVT. Issue #2 verifies the digital attenuation `A(f)` using the
+actual quantized chain, then combines its verified lower bound with
+#3's upper bound to grade the pin limit via the equation above.
+Include the 15 kHz blocker at the resulting maximum pin level and
+check the 1 kHz fundamental in the rounded PCM output. Include any
+additional attenuation needed to meet the PCM limit after rounding. Apply this
+method throughout the first alias band and the stopband; a
+frequency with no established gain bound has a pending pin-level
+check.
 
 **Integration limitation for ratification.** The 8 kHz passband ends at
 the 16 kS/s Nyquist frequency. A finite filter passing the band edge
@@ -242,8 +280,10 @@ limit in D3.
   against rows 3.3, 3.4 and 3.5. For D3, use the folded FIR frequency
   at 128 kS/s and the CIC response at the original frequency. Check both
   ends of each band and the 15 kHz blocker explicitly. Refine local
-  minima of attenuation minus the mask between grid points. Report digital attenuation and the required
-  external attenuation, then grade broadband noise with the sum in §3.
+  minima of attenuation minus the mask between grid points. Report digital
+  attenuation and the conditional external attenuation using D3, then grade
+  broadband noise with the sum in §3. Combine the verified digital response
+  with #3's characterized gain bound and verify the folded PCM tone as in D3.
 - Verify the RTL against the bit-exact `Decimator` model with the
   behavioral bitstream and D6's known DC codes. At 256 taps compare every
   MAC input against the frame's starting sample history, including taps
