@@ -66,6 +66,10 @@ K_B = 1.380649e-23
 T_K = 398.15
 CS_F = 1e-12
 CL_EFF_F = 1.7e-12
+# Second stage planning capacitors per side (DR-0001 D2 and section 4).
+CS_X1_F = 0.75e-12
+CS_DAC2_F = 0.125e-12
+CI2_F = 8e-12
 DR_MIN_DB = 78.0
 SNDR_MIN_DB = 74.0
 P_N_TOTAL = FS_VDD / 10 ** (DR_MIN_DB / 10)
@@ -238,6 +242,20 @@ def budget(sqnr_m2_db):
     p_sig_m2 = (0.8 * V_REF_V) ** 2 / 2
     p_q = p_sig_m2 / 10 ** (sqnr_m2_db / 10)
     p_lsb = (V_REF_V / 32768) ** 2 / 12
+    # Second-integrator noise referred to the input pins. Eliminating x1 from
+    # the loop updates gives an input amplitude |z-1|/(b1*c1) times an additive
+    # step at the x2 update. For white per-clock step variance s2 (V^2), the
+    # in-band input-referred power is mult * s2.
+    bc = COEF["b1"] * COEF["c1"]
+    xx = math.pi / osr_n
+    st2_mult = 2 * (1 - math.sin(xx) / xx) / (osr_n * bc ** 2)
+    st2_alloc = SHARE["stage2"] * P_N_TOTAL
+    st2_sigma_allow = math.sqrt(st2_alloc / st2_mult)
+    # Sampling kT/C of the two second-stage sampling capacitors, both sides,
+    # transferred to the C_I2 output by (Cs/C_I2)^2 (same 4kT/C convention).
+    st2_var_samp = 4 * kt * (CS_X1_F + CS_DAC2_F) / CI2_F ** 2
+    st2_sigma_samp = math.sqrt(st2_var_samp)
+    st2_sigma_ota = math.sqrt(max(st2_sigma_allow ** 2 - st2_var_samp, 0.0))
     alloc = {k: SHARE[k] * P_N_TOTAL for k in SHARE}
     est = {"quantization": p_q, "ktc": p_ktc, "ota_thermal": p_ota, "flicker": alloc["flicker"],
            "stage2": alloc["stage2"], "other": alloc["other"]}
@@ -249,6 +267,10 @@ def budget(sqnr_m2_db):
             "ktc_snr_db": 10 * math.log10(FS_VDD / p_ktc),
             "cs_min_f": cs_min, "ota_thermal_plan_v2": p_ota,
             "ota_thermal_plan_rms_uv": math.sqrt(p_ota) * 1e6,
+            "st2_mult": st2_mult, "st2_mult_db": 10 * math.log10(st2_mult),
+            "st2_sigma_allow_v": st2_sigma_allow, "st2_sigma_samp_v": st2_sigma_samp,
+            "st2_sigma_ota_v": st2_sigma_ota,
+            "st2_inband_samp_v2": st2_mult * st2_var_samp,
             "p_q_m2_v2": p_q, "p_lsb_v2": p_lsb,
             "alloc_v2": alloc, "est_v2": est, "p_est_v2": p_est,
             "dr_est_db": 10 * math.log10(FS_VDD / p_est),
@@ -522,11 +544,13 @@ def main():
     say("")
     say(f"- kT = {sci(bud['kt_j'])} J. First-integrator sampled noise per clock, input-referred differential, two sides × (input + DAC) sampling capacitors: 4kT/Cs = {sci(bud['ktc_per_sample_v2'])} V² at Cs = {CS_F * 1e12:.1f} pF. In-band over 0–8 kHz: ÷ (fs/2/BW) = ÷ {bud['osr_n']:.0f} → {sci(bud['ktc_inband_v2'])} V² ({bud['ktc_inband_rms_uv']:.2f} µV rms), {bud['ktc_snr_db']:.1f} dB below the 0 dBFS sine power {bud['p_fs_v2']:.2f} V².")
     say(f"- kT/C floor for a {SHARE['ktc'] * 100:.0f} % share of the DR budget: Cs ≥ {bud['cs_min_f'] * 1e12:.4f} pF.")
+    say(f"- Second-integrator noise referral: an additive step at the x2 update reaches the input as |z−1|/(b1·c1) = {20 * math.log10(1 / (COEF['b1'] * COEF['c1'])):.2f} dB of gain times a differentiator. For white per-clock step variance, in-band input-referred power = {bud['st2_mult']:.8f} × step variance ({bud['st2_mult_db']:.2f} dB), at N = {bud['osr_n']:.0f}. The {SHARE['stage2'] * 100:.0f} % allocation {sci(bud['alloc_v2']['stage2'])} V² therefore allows {bud['st2_sigma_allow_v'] * 1e6:.1f} µV rms per clock, differential, at the C_I2 output step.")
+    say(f"- Second-stage sampling kT/C (C_S,x1 = {CS_X1_F * 1e12:.3f} pF, C_S,dac2 = {CS_DAC2_F * 1e12:.3f} pF, C_I2 = {CI2_F * 1e12:.0f} pF, two sides, 4kT/C): {bud['st2_sigma_samp_v'] * 1e6:.2f} µV rms per clock, {sci(bud['st2_inband_samp_v2'])} V² in band. Residual white OTA allowance at that step: {bud['st2_sigma_ota_v'] * 1e6:.1f} µV rms per clock, differential.")
     say(f"- Total in-band noise allowed for DR ≥ {DR_MIN_DB:.0f} dB: {sci(bud['p_n_total_v2'])} V² ({bud['n_total_rms_uv']:.1f} µV rms).")
     say("")
     say("| Term | Allocation (V²) | Share | Planning value (V²) | Planning share |")
     say("|---|---|---|---|---|")
-    names = {"quantization": "Quantization, ideal loop at −2 dBFS (measured above)", "ktc": "kT/C, first-integrator sampling (4kT/Cs)", "ota_thermal": "OTA thermal, first integrator ((4/3)·kT/C_L,eff·(1/a1+2)²/(fs/2/BW), C_L,eff = 1.7 pF)", "flicker": "OTA flicker, first integrator", "stage2": "Second-integrator sampling and OTA noise (first-order shaped)", "other": "Jitter, reference, charge injection, settling, decimator rounding and aliasing"}
+    names = {"quantization": "Quantization, ideal loop at −2 dBFS (measured above)", "ktc": "kT/C, first-integrator sampling (4kT/Cs)", "ota_thermal": "OTA thermal, first integrator ((4/3)·kT/C_L,eff·(1/a1+2)²/(fs/2/BW), C_L,eff = 1.7 pF)", "flicker": "OTA flicker, first integrator", "stage2": "Second-integrator sampling and OTA noise (ceiling; referral in the bullets above)", "other": "Jitter, reference, charge injection, settling, decimator rounding and aliasing"}
     for k in SHARE:
         say(f"| {names[k]} | {sci(bud['alloc_v2'][k])} | {SHARE[k] * 100:.0f} % | {sci(bud['est_v2'][k])} | {bud['est_v2'][k] / P_N_TOTAL * 100:.2f} % |")
     say(f"| **Total** | {sci(sum(bud['alloc_v2'].values()))} | {sum(SHARE.values()) * 100:.0f} % | {sci(bud['p_est_v2'])} | {bud['p_est_v2'] / P_N_TOTAL * 100:.2f} % |")

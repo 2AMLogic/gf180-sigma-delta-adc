@@ -118,6 +118,17 @@ def windowed_bins(samples):
     return [value * scale for value in bins[:n // 2 + 1]]
 
 
+def periodic_bins(samples):
+    """One-sided complex DFT bins of a periodic record, no window.
+
+    Exact for a record that is a whole number of periods of its content, so
+    a line at bin k lands only in bin k and the 8 kHz edge is unambiguous.
+    """
+    n = len(samples)
+    bins = model.fft_radix2([complex(sample) for sample in samples])
+    return [value / n for value in bins[:n // 2 + 1]]
+
+
 def fold_response(n):
     """Quantized chain response, including the phase of the output strobe."""
     size = n // CIC_R
@@ -130,11 +141,18 @@ def fold_response(n):
             for k in range(n // 2 + 1)]
 
 
-def folded_powers(bins, response):
-    """Return total, transition-only and stopband-only powers in DAC units²."""
+def folded_powers(bins, response, guard=0):
+    """Return total, transition-only and stopband-only powers in DAC units².
+
+    `guard=0` keeps bins strictly above 8 kHz: exact for `periodic_bins`.
+    For Hann-windowed bins use `guard=1`: a line just above the edge leaks
+    into the edge bin, so that bin is kept too. This never undercounts a
+    bin-centred line; it can overcount a line at or just below 8 kHz, so a
+    windowed FAIL within one bin of the edge is re-graded on a periodic record.
+    """
     n = 2 * (len(bins) - 1)
     output_size = n // model.DECIM
-    first_fold = math.floor(model.BW_HZ * n / model.FS_HZ) + 1
+    first_fold = math.floor(model.BW_HZ * n / model.FS_HZ) + 1 - guard
     first_stop = math.ceil(24000 * n / model.FS_HZ)
     transition = [0j] * output_size
     stop = [0j] * output_size
@@ -162,7 +180,7 @@ def coherent_alias_cases():
                    for i in range(period)]
     settle = 32768
     response = fold_response(N_CLOCKS)
-    first_fold = math.floor(model.BW_HZ * N_CLOCKS / model.FS_HZ) + 1
+    first_fold = math.floor(model.BW_HZ * N_CLOCKS / model.FS_HZ)
     for name, sign in (('reinforcing', 1), ('cancelling', -1)):
         drive = [a + b + sign * c for a, b, c in zip(wanted, blocker_15k, blocker_17k)]
         bits = model.loop(drive * ((settle + N_CLOCKS) // period), model.COEF)[0][settle:]
@@ -171,7 +189,7 @@ def coherent_alias_cases():
         independent = (abs(bins[-1] * response[-1]) ** 2 +
                        2 * sum(abs(bins[k] * response[k]) ** 2
                                for k in range(first_fold, len(bins) - 1)))
-        total, _, _ = folded_powers(bins, response)
+        total, _, _ = folded_powers(bins, response, guard=1)
         yield name, independent * model.V_REF_V ** 2, total * model.V_REF_V ** 2
 
 
@@ -203,7 +221,7 @@ def sampled_spectral_check():
                 # Grade the larger of pin-referred and PCM-referred noise
                 # so neither reference convention can hide a failed fold limit.
                 fold_scale = max(scale, model.V_REF_V ** 2)
-                folded, transition, stop = (p * fold_scale for p in folded_powers(bins, response))
+                folded, transition, stop = (p * fold_scale for p in folded_powers(bins, response, guard=1))
                 worst_sqnr = min(worst_sqnr, (10 * math.log10(signal / noise), key))
                 worst_q = max(worst_q, (q_power, key))
                 worst_fold = max(worst_fold, (folded, key, transition, stop))

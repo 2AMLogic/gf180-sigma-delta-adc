@@ -261,6 +261,18 @@ filter group delay is `62 + 16·(N_taps − 1)` input clocks (2094 clocks,
 
 ### Row 3.5 grading
 
+**Band-edge attribution.** At `L = 262144` clocks, bin 512 is exactly
+8 kHz and is in band. For a record that is a whole number of periods of its
+content, use the unwindowed DFT and keep bins strictly above 8 kHz: a
+coherent line at bin 513 then counts in full and a line at 8 kHz counts
+zero. For a record that needs a window, also keep the edge bin (one bin of
+guard), which bounds Hann leakage of a bin-centred line from above the
+edge; this can overcount a line at or just below 8 kHz, so a windowed FAIL
+within one bin of the edge is re-graded on a periodic record before it is
+reported. Leakage of non-bin-centred lines beyond one bin is not bounded by
+the guard: such content needs a periodic record. The regression tests cover
+38 µV at the first bin above the edge and 135 µV at the edge.
+
 Use a steady-state, clock-aligned bitstream or its phase-preserving complex
 FFT. Use a whole number of decimation frames and a consistent window with
 unit RMS gain (the feasibility run uses a periodic Hann). Keep both signs

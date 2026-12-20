@@ -235,9 +235,26 @@ the rest.
 | `kT/C`, first-integrator sampling (`4kT/C_S`) | 5 % = 1.585e-9 V² | 8.589e-11 V² (0.27 %) | §3, `C_S = 1 pF` |
 | OTA thermal noise, first integrator | 25 % = 7.92e-9 V² | 5.457e-9 V² (17.21 %) | `(4/3)·kT/C_L,eff·(1/a1 + 2)²/N` with `C_L,eff = 1.7 pF`: a single-pole OTA settled to 9.2 time constants in half a clock has noise bandwidth `1/(4τ)` and `g_m·τ = C_L,eff`, input noise `16kT/(3g_m)`; `1/a1 + 2` is the ratio of total integrating-node capacitance to `C_S` |
 | OTA flicker noise, first integrator | 10 % = 3.17e-9 V² | allocation taken as the value | unshaped; needs the OTA's device sizes (#3) |
-| Second-integrator sampling and OTA noise | 1 % = 3.17e-10 V² | allocation taken as the value | shaped by one differentiator at the bitstream, `π²/(3N²) = 5.0e-5` (−43 dB) of the same power unshaped |
+| Second-integrator sampling and OTA noise | 1 % = 3.17e-10 V² | allocation taken as the ceiling | referred to the input pins, not the bitstream: see the paragraph below the table. In-band power is `0.00571153` (−22.43 dB) times the white per-clock variance at the x2 update; the allocation allows 235.6 µV rms per clock |
 | Jitter, reference, charge injection, settling, decimator rounding and aliasing | 15 % = 4.75e-9 V² | allocation taken as the value | 16-bit rounding alone is 3.10e-10 V² (0.98 %); decimator folding 7.2e-11 V² ([DR-0002](0002-decimator-architecture.md)); 50 ps rms jitter at 8 kHz is −112 dB |
 | **Total** | **66 %** | **1.397e-8 V² (44.1 %)** | planning `DR ≈ 81.6 dB`, `SNDR ≈ 79.6 dB` at `-2 dBFS` before distortion |
+
+**Second-integrator referral.** Eliminating `x1` from the two loop updates
+of D1 gives an equivalent input amplitude of `|z−1|/(b1·c1)` times an
+additive differential step at the `x2` update; with `b1 = 1/16` and
+`c1 = 3/32` that gain is 44.64 dB, not the −43 dB differentiator factor
+alone. For white per-clock step variance `σ²`, the in-band (0–8 kHz)
+input-referred power is
+`2·(1 − sin(π/N)/(π/N)) / (N·(b1·c1)²) · σ² = 0.00571153·σ²` at `N = 256`.
+The 1 % allocation (3.17e-10 V²) therefore corresponds to `σ = 235.6 µV`
+rms per clock, differential, at the `C_I2` output step. The sampling
+capacitors map to that step by `(C_S/C_I2)²` under the same `4kT/C`
+convention as the first stage: `4kT·(0.75 + 0.125) pF / (8 pF)²` gives
+17.34 µV rms and 1.717e-12 V² in band, 0.54 % of the allocation. The
+residual allowance for the second OTA's own white noise, referred to that
+same step, is 234.9 µV rms per clock, differential. Issue #3 verifies the
+loaded second-stage circuit against that bound; coloured (flicker) noise
+there needs its own referral. The row stays a ceiling, not a measurement.
 
 The 10 % quantization ceiling corresponds to `SQNR ≥ 86.1 dB` at `-2 dBFS`;
 the nominal ideal loop has 12 dB of margin on it, which is the margin the circuit
