@@ -8,7 +8,7 @@ runs in a fresh agent container with no third-party package.
 ## What it checks
 
 ```
-python3 -IB -m unittest discover -s sim/behavioral      # FFT and ratio-sweep regressions
+python3 -IB -m unittest discover -s sim/behavioral      # FFT, spectral qualification and ratio-sweep regressions
 python3 -I sim/behavioral/modulator_check.py            # full run
 python3 -I sim/behavioral/modulator_check.py --quick    # short records, smoke only
 python3 -I sim/behavioral/modulator_check.py --write-record sim/behavioral/records
@@ -51,6 +51,17 @@ remain qualification tests in #2, #3 and #4.
 The [supplemental record](records/20261220-101638-cc9661f.md) records
 all eight gates and the hashes of both scripts. It can be reproduced using
 the command above, with no Python packages required.
+
+## Spectral qualification regression
+
+`test_spectral_qualification.py` exercises the PCM estimator and the
+excluded-band coverage rule of DR-0001 §4 with a 1 kHz tone, noise and
+injected low-frequency and close-in spurs. The short records agree
+within the cross-check tolerance even though the comparison's long
+record fails the converter targets. The coverage test leaves incomplete
+coverage pending and rejects the spur cases once the affected long-bin
+powers are accounted for. These synthetic streams validate the grading
+procedure. Circuit spectral evidence remains due in #3.
 
 ## Records
 

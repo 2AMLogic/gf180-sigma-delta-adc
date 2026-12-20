@@ -11,7 +11,7 @@
   [matching and quantized-filter feasibility record](../../sim/behavioral/records/20261220-101638-cc9661f.md)
   uses the same ideal loop and adds a spectral matching study. Circuit and
   silicon evidence is pending.
-- **Spec lines affected**: `spec/target-spec.md` rows 2.4, 2.5, 2.7, 2.9
+- **Spec lines affected**: `spec/target-spec.md` rows 2.4–2.7, 2.9
   (all new; this record originates them).
 
 ## Context
@@ -332,9 +332,8 @@ decimator from #2.
    reduces the per-drive T clock count by a factor of 62 relative to
    the long test. Batch the 45-point grid through `sim/harness`.
    Record elapsed time for the first T run to size the subsequent batch.
-3. **Compare on matched records.** Use the same four-term Blackman-Harris
-   window, coherent tone bin, DC and tone exclusions, power normalization
-   and frequency band in T and the model. Require absolute disagreement
+3. **Compare on matched records.** Use the FFT convention below for both
+   T and the model. Require absolute disagreement
    ≤ 3 dB in SNDR at each drive and in SFDR at the two large-signal
    drives. Compare the settled differential integrator waveforms at
    the same phase and report the equivalent per-node peak-to-peak envelopes.
@@ -351,27 +350,29 @@ decimator from #2.
    independent seeds, report the spread and require the same
    tolerances. A noise-free transient alone cannot cross-check
    noise-inclusive SNDR or DR.
-4. **Grade the long records.** Only a model that passes the short
-   cross-check at the corresponding PVT point and drive can supply its
-   long-record qualification metric. Run at least 2^16 retained PCM
-   words using the same circuit-derived parameters and decimator
-   (0.24414 Hz bins, 4096 coherent 1 kHz cycles at exactly 2^16 words).
-   Grade SNDR/ENOB and SFDR at −3 dBFS and 0.8 reference, and DR at
-   −60 dBFS with noise included. Retain the short T and long calibrated B
-   bitstream spectra before decimation for DR-0002 §3's folded-noise
-   check, along with the corresponding rounded PCM spectra. Report cross-check discrepancies
-   alongside the long-record margins to the spec rows. A failure or a
-   missing cross-check leaves the associated spectral claim pending
-   until the model is corrected and rechecked or a qualifying
-   long-record circuit run is available.
+4. **Grade the long records.** A model must pass the short cross-check
+   at the corresponding PVT point and drive **and** establish circuit-derived
+   coverage of the short FFT's excluded bands as specified below. Run at
+   least 2^16 retained PCM words using the same circuit-derived parameters
+   and decimator (0.24414 Hz bins, 4096 coherent 1 kHz cycles at exactly
+   2^16 words). Grade SNDR/ENOB and SFDR at −3 dBFS and 0.8 reference,
+   and DR at −60 dBFS with noise included. Retain the short T and long
+   calibrated B bitstream spectra before decimation for DR-0002 §3's
+   folded-noise check, along with the corresponding rounded PCM spectra.
+   Report cross-check discrepancies, coverage evidence and long-record
+   margins to the spec rows. Missing or failing cross-check or coverage
+   evidence leaves the associated spectral claim pending until the model
+   is corrected and rechecked or a qualifying long-record circuit run
+   is available. Record any simulated target failure.
 5. **Post-layout anchors and records.** Report each metric's worst
    schematic PVT identity and the typical point. At the union of those
-   points, repeat parameter extraction and the same short cross-check
-   on extracted netlists, then re-evaluate the long records using the
-   refreshed parameters. Keep append-only evidence with the netlist,
-   PDK/tool, bench and decimator pins, PVT identity, amplitude, clock,
-   noise method and seeds, record lengths, FFT conventions, T and
-   behavioral numbers, cross-check status and resulting row verdict.
+   points, repeat parameter extraction, the short cross-check and the
+   excluded-band coverage on extracted netlists, then re-evaluate the long
+   records using the refreshed parameters. Keep append-only evidence with
+   the netlist, PDK/tool, bench and decimator pins, PVT identity, amplitude,
+   clock, noise method and seeds, record lengths, FFT conventions, T and
+   behavioral numbers, cross-check and coverage status, covered frequencies,
+   signal and residual power bounds, resulting margins and row verdict.
    Identify these long results as circuit-calibrated behavioral
    simulations, including for the extracted-netlist case.
 
@@ -381,6 +382,103 @@ are proposed model-validation conditions for this port. Changes to
 those conditions require a decision record with supporting evidence.
 The 74 dB SNDR and other converter qualification limits are applied
 independently of the cross-check tolerances.
+
+#### PCM spectral estimator and excluded-band coverage
+
+For rows 2.4–2.7, use retained, rounded 16-bit PCM samples, a power-of-two
+record length `L`, `Δf = 16000/L` Hz and coherent 1 kHz tone bin
+`k₀ = L/16`. Apply the periodic four-term Blackman-Harris window
+`w[n] = 0.35875 − 0.48829 cos(2πn/L) + 0.14128 cos(4πn/L) − 0.01168 cos(6πn/L)`.
+With `X[k] = FFT(w[n]·x[n])`, one-sided bin power is
+`p[k] = d[k]·|X[k]|²/(L·Σw[n]²)`, where `d[k] = 1` at DC and Nyquist
+and `2` elsewhere. Use the same voltage or normalized PCM units throughout.
+Sum the nine tone bins `k₀−4 … k₀+4` for signal power `S`. Exclude
+DC bins 0–4 and those nine tone bins from the residual noise/distortion
+power `E`. Sum every other bin through Nyquist inclusive.
+`SNDR = 10·log10(S/E)` and row 2.5 uses `SNDR + 60 dB` at −60 dBFS.
+For SFDR, use the largest sum over a nine-bin window centered at any
+retained residual bin (clip at DC/Nyquist and omit excluded bins),
+so a spur's windowed power is included even when it spans several bins.
+Report the center frequency and the power relative to the signal.
+
+| Retained PCM words | Bin width | Excluded DC bins | Tone bin / excluded bins | First retained bin | Retained bins adjoining the tone |
+|---|---:|---|---|---:|---|
+| 1,024 | 15.625 Hz | 0–4 (0–62.5 Hz) | 64 / 60–68 (937.5–1062.5 Hz) | 5 (78.125 Hz) | 59, 69 (921.875, 1078.125 Hz) |
+| 65,536 | 0.244140625 Hz | 0–4 (0–0.9765625 Hz) | 4096 / 4092–4100 (999.0234375–1000.9765625 Hz) | 5 (1.220703125 Hz) | 4091, 4101 (998.779296875, 1001.220703125 Hz) |
+
+A passing short comparison alone leaves low-frequency noise, idle tones,
+slow settling and close-in tone sidebands unresolved. For each corner,
+drive, mismatch case requiring spectral qualification and extracted
+anchor, identify the long-record residual bins inside these short-record
+frequency intervals (endpoints inclusive):
+
+- DC through `8·Δf_short` (125 Hz for 1,024 words).
+- `f_in ± 8·Δf_short` (875–1125 Hz for 1,024 words).
+
+These intervals cover the short exclusions plus a four-bin guard for the
+Blackman-Harris main lobe. Intersect them with the long-record residual
+bins (exclude only the long FFT's DC and tone bins). At 65,536 words the
+required coverage is bins 5–512 and 3584–4091 / 4101–4608. Recalculate
+these intervals using the actual short and long record lengths if either
+is extended. Account for window sidelobes, off-bin tones, drift and any
+other leakage or unresolved power outside these intervals by extending
+the coverage as needed.
+
+Obtain circuit-derived upper bounds on the **long-window residual power**
+in those bins, including stochastic noise and deterministic spurs at the
+specified drive. A targeted longer T transient resolving the affected
+frequencies through the same decimator, or an independently validated
+circuit-derived bound on their power, can supply this evidence. The
+bound must apply to the actual long-record resolution, account for the
+noise uncertainty and leakage above, and be supported by pinned circuit
+benches at that PVT/drive. A noise-free short record, its FFT-bin powers,
+or extrapolation from the short-record agreement alone cannot supply
+these bounds. A qualifying full-length T (or extracted P) PCM record
+can instead be graded directly with the long estimator.
+
+To use the calibrated B result, retain its long-record signal and residual
+powers. For every covered residual bin, use the greater of its B power
+and the circuit-derived upper bound. Use the B residual powers in the
+remaining bins, whose frequencies are included in the short cross-check.
+Sum these powers for the conservative residual `E_upper` and use their
+largest nine-bin residual
+sum for the SFDR power bound, including sums straddling the coverage
+boundaries. Use a conservative lower bound `S_lower` on tone power
+consistent with both B and the circuit evidence (including gain uncertainty).
+Require `E_upper ≤ S_lower·10^(−74/10)` at each large-signal drive and
+`E_upper ≤ S_lower·10^(−18/10)` at −60 dBFS (78 dB DR). At each
+large-signal drive also require the largest residual sum to be
+`≤ S_lower·10^(−80/10)` for 80 dB SFDR. The long B metrics must also
+meet their targets. An independently established aggregate upper bound
+may be used if it bounds both the combined total residual and the
+largest spur, including contributions across the interval edges.
+If any required frequency coverage or the signal-power bound is missing,
+the associated spectral qualification stays pending. If the conservative
+bound exceeds a target's allowed power, the model cannot qualify that
+row until tighter circuit evidence or a qualifying long circuit record
+establishes a pass.
+
+**Synthetic qualification regression.** The [spectral qualification test](../../sim/behavioral/test_spectral_qualification.py)
+uses a −3 dBFS, 1 kHz sine and Gaussian white noise (RMS
+`10^(−82/20)/sqrt(2)` in full-scale units, seed 5), rounded to signed
+16-bit PCM. It adds a −75 dBFS sine to the comparison stream before
+rounding, using the opening 1,024 samples and all 65,536 samples of
+the same records. The short and long SNDR results in dB are:
+
+| Injected spur | Short model | Short comparison | Long model | Long comparison |
+|---|---:|---:|---:|---:|
+| 15.625 Hz | 79.865 | 79.571 | 78.863 | 71.180 |
+| 984.375 Hz | 79.865 | 79.723 | 78.863 | 71.171 |
+| 1015.625 Hz | 79.865 | 79.775 | 78.863 | 71.182 |
+
+Each short SNDR and SFDR difference is below 3 dB, and the long model
+exceeds 74 dB SNDR and 80 dB SFDR. The revised qualification test stays
+pending with absent or incomplete coverage and rejects the long model
+when the synthetic
+comparison's long-window powers supply the coverage bounds. It also
+checks a passing comparison without the added spur. These artificial
+streams exercise the grading procedure. GF180 circuit coverage and
+spectral qualification remain pending.
 
 ## 5. Behavior at and beyond the input range
 
