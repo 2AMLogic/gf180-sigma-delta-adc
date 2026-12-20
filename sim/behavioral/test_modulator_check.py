@@ -1,10 +1,21 @@
-"""Regression checks for the one-sided FFT power sums in the behavioral record."""
+"""Regression checks for the spectral estimator and coefficient sweep."""
+import itertools
+import math
 import unittest
 
 import modulator_check as model
 
 
 class SpectralAccounting(unittest.TestCase):
+    def test_interior_tone_and_mirror(self):
+        n = 65536
+        k = n // 2 - 16
+        x = [math.cos(2 * math.pi * k * i / n) for i in range(n)]
+        power = model.rfft_mag2(x)
+        carrier = (n / 2) ** 2
+        self.assertAlmostEqual(power[k] / carrier, 1.0, places=10)
+        self.assertLess(power[n // 2 - k] / carrier, 1e-20)
+
     def test_band_boundary(self):
         n = 65536
         df = model.FS_HZ / n
@@ -30,6 +41,16 @@ class SpectralAccounting(unittest.TestCase):
             psd = model.spectrum(x)
             self.assertAlmostEqual(psd[endpoint], 2 / 3)
             self.assertAlmostEqual(sum(psd), 1.0)
+
+
+class CoefficientSensitivity(unittest.TestCase):
+    def test_ratio_corners(self):
+        # Independent numerator mismatch can vary ratios with a shared denominator.
+        cases = list(model.sensitivity_factors())
+        joint = set(itertools.product((0.9, 1.1), repeat=4))
+        singles = {(1.0,) * i + (f,) + (1.0,) * (3 - i)
+                   for i in range(4) for f in (0.9, 1.1)}
+        self.assertCountEqual(cases, joint | singles)
 
 
 if __name__ == "__main__":
