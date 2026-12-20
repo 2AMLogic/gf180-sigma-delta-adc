@@ -36,11 +36,13 @@
   ([`sim/behavioral/`](../sim/behavioral/README.md)); **T** transistor-level
   ngspice; **P** post-layout; **RTL** cocotb and gate-level simulation.
   B results distinguish the ideal loop from the circuit-calibrated,
-  cross-checked model defined in DR-0001 §4. The
-  current behavioral evidence is record
-  [`20261220-125601-4a2fbfd`](../sim/behavioral/records/20261220-125601-4a2fbfd.md).
-  The supplemental [matching and integer-filter feasibility run](../sim/behavioral/records/20261220-162357-7df4599.md)
-  adds sampled spectral and rounded PCM evidence under B.
+  cross-checked model defined in DR-0001 §4. The [ideal-loop record](../sim/behavioral/records/20261220-125601-4a2fbfd.md)
+  reports swing and quantization noise. The [matching study](../sim/behavioral/records/20261220-162357-7df4599.md)
+  also reports historical filter and PCM results for the 255-tap FIR.
+  The [512-tap response and PCM record](../sim/behavioral/records/20261220-172105-4a13e82.md)
+  reports 0.097648 dB passband ripple and a minimum alias-mask margin of
+  +0.003279 dB. The [expanded DC-family record](../sim/behavioral/records/20261220-174117-a2e8bfb.md)
+  finds that the same filter exceeds the row 3.5 limit in 21 of 504 graded cases.
 - **Quantization-only numbers are not SNDR.** An ideal-loop SQNR excludes
   thermal noise. Total in-band noise is the budget of
   [DR-0001](decision-records/0001-modulator-coefficients-and-ktc-budget.md).
@@ -59,7 +61,7 @@
 | # | Parameter | Target | Stretch | Test condition |
 |---|---|---|---|---|
 | 2.1 | Modulator clock `f_s` | **4.096 MHz** | — | measure the input period (244.140625 ns), count 256 rising edges between output strobes and measure their 62.5 µs interval in RTL simulation |
-| 2.2 | Decimation ratio and oversampling ratio | **`f_s / f_out = 256`, `N = f_s/(2·f_B) = 256`** (README: `OSR = 128`) | Deferred `N = 512` stretch at 4.096 MHz and 4 kHz bandwidth (README: `OSR = 256`) | Count 32 × 8 clocks per nominal output strobe (128 → 16 kS/s). For future stretch verification, count 64 clocks per CIC sample (64 kS/s) and eight CIC samples per FIR output (8 kS/s), or 512 clocks per output strobe |
+| 2.2 | Decimation ratio and oversampling ratio | **`f_s / f_out = 256`, `N = f_s/(2·f_B) = 256`** (README: `OSR = 128`) | Deferred `N = 512` stretch at 4.096 MHz and 4 kHz bandwidth (README: `OSR = 256`) | Count 256 input clocks between nominal output strobes. For future stretch verification, count 512 clocks between strobes at 8 kS/s |
 | 2.3 | Signal bandwidth and output rate | **`f_B = 8 kHz`, `f_out = f_s/256 = 16 kS/s`** | 4 kHz, 8 kS/s in the deferred row 2.2 mode | The recoverable tone band is below 8 kHz for arbitrary phase. Row 3.3 grades the filter response at 8 kHz. For a full-scale 15 kHz blocker, row 3.4’s +1.75 dB planning example allocates 44.81 dB of external attenuation at the blocker, 7 kHz above the band edge. The verified pin mask is pending. Count output strobes in RTL simulation |
 | 2.4 | Fixed-tone SNDR / ENOB | **`SNDR ≥ 74 dB` (`ENOB ≥ 12.0 bits`)** at `f_in = 1 kHz`, `-3 dBFS` differential, over `0–8 kHz` | Deferred `SNDR ≥ 84 dB` (`13.7 bits`) because the current noise budget exceeds the stretch allowance (DR-0001 §3) | FFT of the decimated output, ≥ 2^16 output samples, coherent tone, periodic 4-term Blackman-Harris window, exclude DC bins 0–4 and tone bin ±4, include Nyquist. Use circuit-calibrated B with passing T cross-check and circuit-derived full-band bounds (short FFT exclusions and remaining-band model error) or a qualifying long T run at every one of the 45 points. For either route, missing required bounds leave SNDR/ENOB pending. These bounds must include voltage-dependent MIM ratio distortion remaining after differential cancellation. Repeat with P evidence at the anchors (DR-0001 §4). Report achieved SNDR and ENOB at the stated tone, drive and bandwidth, and any amplitude-sweep peak separately. Ideal B gives the quantization floor |
 | 2.5 | Dynamic range | **`≥ 78 dB`** | Deferred `≥ 86 dB` because the current noise budget exceeds the stretch allowance (DR-0001 §3) | `DR = 10·log10(P_0dBFS / P_N)` with `P_N` the input-referred thermal plus quantization noise in `0–8 kHz`; grade the unweighted decimated SNDR at `-60 dBFS` plus 60 dB with circuit noise included, using the long-record, cross-check and full-band bound protocol in DR-0001 §4. Reconcile with the noise budget of [DR-0001](decision-records/0001-modulator-coefficients-and-ktc-budget.md) with component estimates checked at `125 °C` |
@@ -79,19 +81,20 @@ convention the same-PDK sibling `gf180-sar-adc` states in its README
 
 [DR-0002](decision-records/0002-decimator-architecture.md) derives the
 numbers behind rows 3.3–3.5 and documents the evaluated architecture and
-ratios. Issue #1 must select a feasible decimator before issue #2 can
-adopt it for RTL adaptation, verification and pin enforcement.
+ratios. Issue #1 must select a feasible decimator and specify its internal
+rates, output strobe phase and digital startup before issue #2 adopts it
+for RTL adaptation, verification and pin enforcement.
 
 | # | Parameter | Target | Test condition |
 |---|---|---|---|
-| 3.1 | Architecture | **CIC, order 4, `R = 32`, `M = 1`, then a symmetric FIR decimating by 8, with up to 512 taps**; retargeted from the pinned upstream `decimator.v` ([`REUSE.md`](../REUSE.md)); architecture decision pending due to row 3.5 conflict (DR-0002 §3) | frequency response computed from the quantized coefficients in the committed RTL, times the analytic CIC response |
-| 3.2 | Stage rates | **`4.096 MHz → 128 kS/s` after the CIC, `→ 16 kS/s` after the FIR**; decimator clock = modulator clock `f_s`; one `dout_valid` strobe per output word (`f_s/256`) | cycle-accurate RTL simulation against the model, CIC sample every 7.8125 µs (32 clocks) on edges 31, 63, … from the pre-edge integrator state, using the prior frame’s history per D7; first output strobe at zero-based post-reset edge `N_mac − 1` (255 at 512 taps), then every 62.5 µs (256 clocks) |
-| 3.3 | Passband | **`0–8 kHz`, ripple `≤ 0.1 dB` peak-to-peak, unity DC gain** (the CIC droop of `−0.223 dB` at 8 kHz is compensated by the FIR) | response on a `≤ 50 Hz` grid, 8 kHz included. The DR-0002 §3 integer response candidate gives 0.09765 dB ripple under B |
-| 3.4 | Single-tone alias rejection | **Whole-chain digital attenuation ≥ `A_min(f) = −0.1 + 80.1·(f−8)/16` dB for `8 < f < 24` (f in kHz), then ≥ 80 dB to 2.048 MHz. Complete PCM alias ≤ −78 dBFS both before and after rounding.** The verified pin limit at each frequency comes from the worst complete alias over admitted drives, phases and corners. `min(0, A_min(f) − 78 − G_max(f))` dBFS is the isolated-line planning allocation, where `G_max(f)` bounds analog-to-bitstream fundamental gain for the assumed conditions. At 15 kHz a +1.75 dB gain assumption allocates 44.81 dB of external attenuation for a 0 dBFS source. The ideal loop exceeds that gain at 150 kHz with unity DC gain (DR-0002 D3) | #2 grades the analytic CIC × quantized FIR on a ≤ 50 Hz grid including the band edges and 15 kHz, refines local minima of attenuation minus the mask, and reports the worst margin. After row 3.7 discard, #2 grades coherent words from #3's blocker-only stream. With a wanted DC level or one sine below 8 kHz, grade the sample-wise difference from an aligned blocker-off capture separately before and after rounding (DR-0002 D3). Include a 1 kHz wanted tone at the 15 kHz blocker alias. Sweep relative phase, using the mean at output DC and alternating mean at Nyquist. The pin limit remains pending where complete-alias coverage is missing |
-| 3.5 | Folded noise | **out-of-band content folded into `0–8 kHz` by the decimator `≤ 2 %` of the dynamic-range budget (`≤ 6.34e-10 V²`)** ([DC-family feasibility record](../sim/behavioral/records/20261220-174117-a2e8bfb.md)) | Apply the actual quantized chain to the content above 8 kHz and grade total power before PCM rounding. Preserve D7’s registered CIC phase, including its four-clock delay; sum filtered complex amplitudes at each output bin, or decimate the isolated out-of-band waveform directly with fixed strobes. Attribute the 8 kHz edge using the unwindowed DFT on periodic records. Require a demonstrated periodic record or conservative upper bound on actual folded power for a PASS, per DR-0002 §3. Free-running cases without either are pending. Sum bin powers times squared gain only for components established as uncorrelated (DR-0002 §3). Repeat with the available non-ideal data from #3. Report transition-only, stopband-only, cross term and total folded power alongside the total output noise |
+| 3.1 | Architecture | **Selection pending in #1.** The evaluated candidate uses a fourth-order CIC (`R = 32`, `M = 1`) and a symmetric FIR of up to 512 taps decimating by 8. It retargets the pinned upstream `decimator.v` and fails row 3.5 (DR-0002 §3, [`REUSE.md`](../REUSE.md)) | compute the response of the selected chain using the coefficients in the committed RTL. For the evaluated candidate, multiply the quantized FIR response by the analytic CIC response |
+| 3.2 | Clock and output rate | **Decimator clock = modulator clock (4.096 MHz). One single-clock `dout_valid` strobe per output word at 16 kS/s.** | In RTL, check the first post-reset strobe against the phase specified for the selected filter. Check that successive strobes are 256 clocks (62.5 µs) apart, including during startup |
+| 3.3 | Passband | **`0–8 kHz`, ripple `≤ 0.1 dB` peak-to-peak, unity DC gain** (the evaluated FIR compensates the candidate CIC’s `−0.223 dB` droop at 8 kHz) | response on a `≤ 50 Hz` grid, 8 kHz included. The DR-0002 §3 integer response candidate gives 0.09765 dB ripple under B |
+| 3.4 | Single-tone alias rejection | **Whole-chain digital attenuation ≥ `A_min(f) = −0.1 + 80.1·(f−8)/16` dB for `8 < f < 24` (f in kHz), then ≥ 80 dB to 2.048 MHz. Complete PCM alias ≤ −78 dBFS both before and after rounding.** The verified pin limit at each frequency comes from the worst complete alias over admitted drives, phases and corners. `min(0, A_min(f) − 78 − G_max(f))` dBFS is the isolated-line planning allocation, where `G_max(f)` bounds analog-to-bitstream fundamental gain for the assumed conditions. At 15 kHz a +1.75 dB gain assumption allocates 44.81 dB of external attenuation for a 0 dBFS source. The ideal loop exceeds that gain at 150 kHz with unity DC gain (DR-0002 D3) | #2 grades the selected filter’s whole-chain digital response on a ≤ 50 Hz grid including the band edges and 15 kHz, refines local minima of attenuation minus the mask, and reports the worst margin. After row 3.7 discard, #2 grades coherent words from #3's blocker-only stream. With a wanted DC level or one sine below 8 kHz, grade the sample-wise difference from an aligned blocker-off capture separately before and after rounding (DR-0002 D3). Include a 1 kHz wanted tone at the 15 kHz blocker alias. Sweep relative phase, using the mean at output DC and alternating mean at Nyquist. The pin limit remains pending where complete-alias coverage is missing |
+| 3.5 | Folded noise | **out-of-band content folded into `0–8 kHz` by the decimator `≤ 2 %` of the dynamic-range budget (`≤ 6.34e-10 V²`)** ([DC-family feasibility record](../sim/behavioral/records/20261220-174117-a2e8bfb.md)) | Apply the actual quantized chain to the content above 8 kHz and grade total power before PCM rounding. Preserve the actual sample and strobe phases, including D7’s four-clock CIC delay when grading the 32 × 8 candidate. Sum filtered complex amplitudes at each output bin, or decimate the isolated out-of-band waveform directly with fixed strobes. Attribute the 8 kHz edge using the unwindowed DFT on periodic records. Require a demonstrated periodic record or conservative upper bound on actual folded power for a PASS, per DR-0002 §3. Free-running cases without either are pending. Sum bin powers times squared gain only for components established as uncorrelated (DR-0002 §3). Repeat with the available non-ideal data from #3. Report transition-only, stopband-only, cross term and total folded power alongside the total output noise |
 | 3.6 | 1-bit input encoding | **`din = 1` ⇔ `y = +1` ⇔ the modulator comparator decides the second integrator's differential output is `≥ 0`; `din = 0` ⇔ `y = -1`.** With `y = +1` the DAC feeds back `-V_REF` (`V_REFN` on the p side, `V_REFP` on the n side) in the following integrate phase. The behavioral check emits the same mapping | RTL simulation with the behavioral bitstream; pin-level check in issue #2 |
-| 3.7 | Reset and start-up | **synchronous, active-high reset clears every register** (`dout = 0`, `dout_valid = 0`, frame counter restarted). The first `⌈N_taps/8⌉ + 1` output words after reset are start-up transient and are discarded: **65 words at the 512-tap maximum**. `dout_valid` is not held off during them | check every strobe after reset, including the 65 discarded words and first retained word 66 at 512 taps, on edge 16895 (4.125 ms counting from the start of the first active clock period, DR-0002 D7). Combine the demonstrated analog settling edge with the D7 filter support bound and report the integrated first settled word and time |
-| 3.8 | Output format | as row 2.11: round-half-up to 16 bits, **saturating, never wrapping**; the FIR accumulator width is the no-overflow bound for any CIC output | after the discard interval, check constant ones and zeros for +32767 and −32768. Repeated 16-bit patterns with nine or seven ones must give +4096 or −4096 respectively, and grade both half-LSB ties with the pre-rounding MAC values in DR-0002 §4 |
+| 3.7 | Reset and start-up | **synchronous, active-high reset clears every register** (`dout = 0`, `dout_valid = 0`, frame counter restarted). Output strobes continue during startup | Check reset outputs and every subsequent strobe against the selected filter’s digital timing, including after a second reset. Verify the first settled output word and its time from reset using the implemented filter’s input history (#2) and the worst-case analog settling edge (#3) |
+| 3.8 | Output format | **Round-half-up to 16 bits and saturate at the row 2.11 rails.** Size the accumulator to prevent overflow across its full input range | after the discard interval, check constant ones and zeros for +32767 and −32768. Repeated 16-bit patterns with nine or seven ones must give +4096 or −4096 respectively, and grade both half-LSB ties at the implemented rounding stage (candidate MAC test values in DR-0002 §4) |
 
 ## 4. Proposal evidence and qualification
 
@@ -122,9 +125,17 @@ the original failure. All 1,440 records on the sampled drive, phase
 and ratio grid pass. Circuit PVT and coverage between sampled points
 remain due for a qualified pin mask. See the
 [revised record](../sim/behavioral/records/20261220-172105-4a13e82.md).
-The digitally retained word is word 66, at edge 16895 for 512 taps.
-Issue #2 verifies the paired sample reads, strobe and reset, and #3
-supplies the analog settling edge for the integrated startup time.
+
+In the evaluated 32 × 8 chain, the CIC produces 128 kS/s, sampling every
+32 clocks (7.8125 µs) on edges 31, 63, … from its pre-edge integrator state.
+The FIR uses the history at the start of each frame. With `N_mac`
+multiply-accumulate clocks per word, its first strobe is on edge
+`N_mac − 1`, counting the first rising edge with reset low as edge 0.
+The digital discard count for this schedule is `⌈N_taps/8⌉ + 1`. With
+512 taps the first strobe is on edge 255. After 65 discarded words,
+word 66 is the first with settled digital history, on edge 16895
+(4.125 ms counting from the start of the first active clock period).
+[DR-0002 D7](decision-records/0002-decimator-architecture.md) derives this timing for the candidate.
 
 This proposed-specification milestone defines the design-to limits and
 test conditions of issue #1. Circuit, RTL and physical qualification
@@ -145,17 +156,17 @@ The nominal spectral tests still require the full qualification below.
 | 3.1, 3.3 | Passing sampled response of the 512-tap integer candidate; row 3.5 feasibility conflict | **Architecture decision pending.** Establish a jointly feasible response and folded-noise design before implementation, then grade the implemented integer coefficients and quantized response | #1 decision, #2 verification |
 | 3.4 | Revised filter passes the sampled 8192 Hz grid in both PCM grades | **Pending.** Frequency-dependent maximum pin level from the worst complete blocker-only aliases and paired blocker-induced errors before and after PCM rounding, covering admitted drives, phases, effective ratios and PVT | #2 with #3 |
 | 3.5 | **Behavioral FAIL.** 21 exact periodic DC cases exceed the limit despite the passing +0.192 V control and 100 matching-tone replays. The numerical lower bound for the proposed FIR class also exceeds the limit | **Architecture decision pending.** Establish a replacement design meeting the same limits before #2 adopts it. Regrade the full DC family and qualifying streams with demonstrated periodicity or conservative upper bounds including coherent cross terms, and the available non-ideal data through the implemented quantized chain | #1 decision, #2 with #3 |
-| 2.1–2.3, 2.11, 3.2, 3.6–3.8 | Specified clocks/rates and bit-exact behavioral arithmetic and timing tests | **Pending.** RTL from reset, CIC pre-edge phase and frame-start sample history, actual clock/strobe periods, last-tap inclusion and addressing, first digitally retained word 66 at edge 16895 for 512 taps, polarity, DC codes, rounding ties and saturation. For row 3.7 combine #3’s worst analog settling edge with the D7 input-history bound to establish the first integrated settled word | #2 with #3 for integrated start-up |
+| 2.1–2.3, 2.11, 3.2, 3.6–3.8 | External clock and word rates specified. Bit-exact arithmetic and reset timing tested for the 32 × 8 candidate | **Pending.** Once #1 selects the filter, verify the RTL sample history, first strobe phase and spacing from reset, digital discard count, polarity, DC codes, rounding ties and saturation. Combine the verified input history with #3’s worst analog settling edge for row 3.7 | #1 timing, #2 RTL, #3 analog settling |
 
 For integration, the proposed ±1.60 V linear input range and the blocker
 pin limits await qualification. The usable arbitrary-phase tone band is
 below 8 kHz at 16 kS/s. The 44.81 dB external attenuation example at 15 kHz
 is conditional on the stated planning gain. The qualified blocker envelope
-must precede any claim of supported pin levels. Host software must discard
-words 1–65 after reset at the maximum tap count. Use the DR-0002 D7
-integrated start-up rule with #3's worst-case analog settling edge to
-establish and report the first settled output word and elapsed time.
-Integrated start-up evidence remains pending. Report external
+must precede any claim of supported pin levels. The host discard count
+is pending. For the filter selected in #1, publish the first word whose
+entire contributing input history falls within #3’s settled interval
+and whose output passes the applicable tests in #2. Report its one-based
+index and elapsed time from reset. Host software discards all preceding words. Report external
 reference-drive power separately and report the integrated footprint's
 width and height after layout.
 
@@ -183,7 +194,7 @@ differences, each deliberate:
 | Area | ≤ 0.40 mm²; stretch ≤ 0.25 mm² | row 2.10, same | — |
 | — | no SFDR row | row 2.6 adds ≥ 80 dB; stretch ≥ 90 dB | a converter table without SFDR cannot be compared with public parts |
 | — | no swing row | row 2.9 adds the `70 %` integrator swing bound | the `CLAUDE.md` rule, stated as a testable row |
-| — | "digital `sinc³` decimation filter" | §3: CIC order 4 plus FIR | the pinned upstream filter is not a `sinc³`; [DR-0002](decision-records/0002-decimator-architecture.md) records that "`sinc³`" is shorthand for the chain |
+| — | "digital `sinc³` decimation filter" | §3 evaluates a fourth-order CIC plus FIR. Selection is pending in #1 | the pinned upstream filter is not a `sinc³`; [DR-0002](decision-records/0002-decimator-architecture.md) records that "`sinc³`" is shorthand for the chain |
 
 ## 6. Sources
 
@@ -194,8 +205,12 @@ differences, each deliberate:
   decimator architecture, rates, passband, stopband, folded noise.
 - [`sim/behavioral/records/20261220-125601-4a2fbfd.md`](../sim/behavioral/records/20261220-125601-4a2fbfd.md):
   ideal-loop evidence for rows 2.4, 2.5 and 2.9 and the folded-noise planning estimate.
-- [`sim/behavioral/records/20261220-162357-7df4599.md`](../sim/behavioral/records/20261220-162357-7df4599.md):
-  sampled matching envelope, integer-filter response, periodic-replay folded-noise grading and rounded PCM feasibility.
+- [Matching study and historical 255-tap results](../sim/behavioral/records/20261220-162357-7df4599.md)
+  for the sampled gain and ratio envelope, original FIR response, periodic replays and rounded PCM.
+- [512-tap response and PCM record](../sim/behavioral/records/20261220-172105-4a13e82.md)
+  for the sampled passband and alias mask, tone replays and paired blocker checks.
+- [Expanded DC-family and FIR feasibility record](../sim/behavioral/records/20261220-174117-a2e8bfb.md)
+  for the passing +0.192 V control, the 21 folded-noise failures and the lower bound for the evaluated FIR class.
 - [`2AMLogic/sky130-sigma-delta-adc` @ `6185d49a`](https://github.com/2AMLogic/sky130-sigma-delta-adc/blob/6185d49a3e84e7877945826710365d2f6a8f8e50/spec/modulator-adc.md):
   the architecture being ported; its spec and records `DR-006`, `DR-007`.
 - [`2AMLogic/gf180-opamp` @ `bd4455bb`](https://github.com/2AMLogic/gf180-opamp/blob/bd4455bb45629341e95e8c4ed5ee2705a023248b/spec/target-spec.md):
