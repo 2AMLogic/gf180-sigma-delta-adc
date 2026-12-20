@@ -3,7 +3,8 @@
 Behavioral model of the ideal modulator loop: `modulator_check.py`, the
 testbench behind `spec/decision-records/0001-…` and `0002-…`, and its
 records under `records/` (append-only). Standard-library Python only, so it
-runs in a fresh agent container with no third-party package.
+runs in a fresh agent container with no third-party package. The optional
+FIR lower-bound design study uses NumPy and SciPy.
 
 ## What it checks
 
@@ -95,11 +96,32 @@ on the measurement interval. The physical pin mask remains pending.
 
 `python3 -B sim/behavioral/dc_alias_check.py` compares the original
 and revised FIRs at the exact +0.192 V DC idle cycle and the 8192 Hz
-blocker with the wanted DC input from the review. It checks that the
-original cases still fail and the revised cases pass. With
-`--sweep --workers 12`, it also grades 500 and 2000 words at five pin
-drives, 24 phases and six ideal-loop ratio settings. The
-[revised record](records/20261220-172105-4a13e82.md) documents the sampled range.
+blocker, then grades exact periodic DC fractions at denominators
+113, 116, 127 and 169 and the 129 DC-grid points at r = 0.30. It checks
+the signed spectral reconstruction against serial PCM for the original
+control and the review's odd and even cycles. The wider family uses
+independent circular CIC/FIR convolution at the fixed strobes after
+an exact state recurrence; the 504 graded cases contain 21 failures.
+The 512-tap candidate passes the earlier +0.192 V control but fails
+the expanded family, so the command exits 1.
+
+With `--sweep --workers 12`, the command also grades 500 and 2000
+words at five pin drives, 24 phases and six ideal-loop ratio settings.
+The [earlier record](records/20261220-172105-4a13e82.md) documents that
+sampled range. The [DC-family record](records/20261220-174117-a2e8bfb.md) documents
+the current failures and the candidate's retained passing controls.
+
+The numerical feasibility study uses the relaxed response constraints
+to lower-bound folded power for the entire proposed symmetric 512-tap
+FIR class (both tap parities). Run with NumPy 2.5.5 and SciPy 1.18.1:
+
+```
+uv run --no-project --with numpy==2.5.5 --with scipy==1.18.1 python -B sim/behavioral/dc_fir_feasibility.py
+```
+
+Exit status 0 means the study successfully establishes the feasibility
+conflict. The coefficients remain controls pending an architecture
+decision in DR-0002 §3.
 
 ## Spectral qualification regression
 

@@ -17,6 +17,9 @@ delta-sigma modulator and its CIC-plus-FIR decimation filter, verified on
 sky130 at 1.8 V. Decisions:
 [DR-0001](spec/decision-records/0001-modulator-coefficients-and-ktc-budget.md),
 [DR-0002](spec/decision-records/0002-decimator-architecture.md).
+The retargeting details for the proposed 512-tap FIR are conditional on
+resolving the row 3.5 architecture feasibility conflict in DR-0002 §3
+before issue #2 adopts a filter.
 
 | File at the pinned commit | Git blob id | Use | Consumer |
 |---|---|---|---|

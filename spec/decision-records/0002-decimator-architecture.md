@@ -8,7 +8,10 @@
   [`sim/behavioral/records/20261220-125601-4a2fbfd.md`](../../sim/behavioral/records/20261220-125601-4a2fbfd.md)
   and analytic filter responses. The [revised integer-filter record](../../sim/behavioral/records/20261220-172105-4a13e82.md)
   exercises the 512-tap candidate and retains the original 255-tap
-  coefficients for the failing controls. RTL and circuit qualification
+  coefficients for the failing controls. The [DC-family and FIR feasibility
+  record](../../sim/behavioral/records/20261220-174117-a2e8bfb.md)
+  establishes a conflict between the proposed one-multiplier FIR and
+  row 3.5. Architecture selection remains open. RTL and circuit qualification
   are pending.
 - **Spec lines affected**: `spec/target-spec.md` §3, rows 3.1–3.8 (all new;
   this record originates them). RTL adaptation, cocotb verification and pin
@@ -61,7 +64,11 @@ this chain; neither file is edited by this PR. The FIR equalizes the CIC
 passband droop (−0.223 dB at 8 kHz) and supplies the stopband; its
 coefficients are regenerated for the new rate. Use symmetry to evaluate
 up to 512 taps with 256 products per frame and one multiplier. This
-sharper transition addresses the 8192 Hz DC idle line (see §3). Preserve
+sharper transition addresses the 8192 Hz DC idle line (see §3), but
+the wider DC family and the feasibility bound below show that this
+proposed architecture cannot satisfy row 3.5 with the retained
+response and coefficient constraints. Resolve that architecture decision
+before #2 adopts the filter. Preserve
 the pinned CIC's registered integrator and pre-edge comb timing (D7).
 
 **D2. Passband (row 3.3): `0–8 kHz`, ripple `≤ 0.1 dB` peak-to-peak, unity
@@ -291,7 +298,7 @@ band and an external attenuation allocation of 44.81 dB. Both examples
 assume the combined input stays in row 2.7's linear range. The verified
 guard band for an application depends on its source spectrum, external
 filter and the complete-alias pin mask from #2 and #3. Row 3.5 budgets
-broadband modulator noise.
+broadband modulator noise and coherent out-of-band idle lines.
 
 **D4. Folded noise (row 3.5): total out-of-band content folded into
 `0–8 kHz` `≤ 2 %` of the dynamic-range budget, `≤ 6.34e-10 V²`,
@@ -307,9 +314,10 @@ is 7.205e-11 V², of which 7.204e-11 comes from the transition band and
 `-2 dBFS` in-band quantization noise. Adding it to that noise lowers
 the estimated ideal SQNR from 98.37 to 97.0 dB. A transition ending at
 8.5 kHz gives 1.430e-12 V² folded power and a 0.03 dB SQNR penalty.
-Both analytic envelopes fit the allocation. Section 3 also grades one
-integer feasibility candidate. Issue #2 grades its implemented response
-under row 3.5.
+Both analytic envelopes fit the allocation under the uncorrelated-noise
+assumption. Section 3 grades the integer candidates and establishes a
+coherent DC-fold feasibility conflict. Issue #2 grades the implemented
+response under row 3.5 after the architecture decision is resolved.
 
 **D6. 1-bit encoding and full scale (rows 2.11, 3.6).** `din = 1` ⇔
 `y = +1` ⇔ the modulator comparator decides the second integrator's
@@ -635,9 +643,9 @@ linear range. Issue #2 must demonstrate a correction on the implemented
 chain, repeat the blocker and frequency-response grades, and integrate
 the available circuit streams from #3. [DC and blocker record](../../sim/behavioral/records/20261220-165618-369dc9b.md)
 
-### Revised integer FIR
+### Revised integer FIR (sampled response and tone evidence)
 
-The [512-tap witness](../../sim/behavioral/fir_taps.py) keeps the Q18
+The [512-tap candidate](../../sim/behavioral/fir_taps.py) keeps the Q18
 scale, 17-bit signed coefficients and exact integer sum 262144. It
 uses a type II symmetric response with 256 independent coefficients.
 The design minimizes the real zero-phase CIC × FIR response at 8192 Hz
@@ -662,7 +670,7 @@ All 100 matching-tone periodic replays pass with the revised FIR,
 as do the reinforcing, cancelling, and rotated 15/17 kHz replays.
 The two free-running 15/17 kHz streams diverge from the corresponding
 replays at offsets 0 and 14 clocks, and all 100 single-tone streams
-diverge within 834 clocks. The verified period belongs to the DC case.
+diverge within 834 clocks. The verified period belongs to the +0.192 V DC case.
 The free-running tone cases still need an established period or a
 conservative upper bound. See the [revised record](../../sim/behavioral/records/20261220-172105-4a13e82.md).
 
@@ -677,7 +685,84 @@ reset, history addressing and last-product checks on the retargeted RTL.
 Issue #4 measures the placed impact of the extra history, second history
 read and pre-add.
 
+### DC-family feasibility conflict
+
+The [DC-family record](../../sim/behavioral/records/20261220-174117-a2e8bfb.md)
+supersedes the case-specific feasibility conclusion of the 512-tap run.
+The earlier filters and results remain regression evidence. Under
+nominal coefficients and unity input/DAC gain, the +0.192 V DC control
+still passes. At +37/169 reference units, the cycle has 507 clocks,
+and the folded power is **6.57964e−10 V²**. At ±90/127 reference units
+(±1.41732 V), each cycle has 508 clocks, and both give
+**1.14422e−9 V²**, or 1.805 times the unchanged 6.33957e−10 V²
+allowance. Their first AC lines are strictly above 8 kHz. The
+odd-period spectral reconstruction now weights every conjugate pair
+twice and gives weight one only to the true even-period Nyquist bin.
+For these cases the signed spectral result, serial PCM after the
+settling discard and independent circular convolution agree.
+
+The exact-state search covers reduced fractions at denominators
+113, 116, 127 and 169 within ±0.8 reference units, the original DC
+control, and the complete 129-point swing-grid levels at r = 0.30
+and unity input gain. Of 409 nominal and 95 stressed cases with
+a proven period shorter than 512 clocks, 19 nominal and two stressed
+cases fail. The 346 ungraded cases either have no demonstrated
+repeat within 1,025 clocks or have AC at or below 8 kHz, where
+subtracting only DC would overstate folded power. They remain
+unqualified by this method.
+
+A numerical lower-bound study
+([dc_fir_feasibility.py](../../sim/behavioral/dc_fir_feasibility.py))
+tests the entire proposed symmetric FIR class at +90/127 V_REF.
+Relax the signed 17-bit Q18 integers to real values in [−0.25, +0.25],
+require exact unity gain, retain the 0.1 dB passband ripple, and retain
+only 20 Hz sampled response-mask constraints through 64 kHz and the
+first idle-line frequency. The relaxed set contains all filters
+meeting the proposed continuous response. For each independent
+coefficient, compute its contribution to the complete settled PCM
+period in volts with the fixed registered CIC phase. Projection
+onto a unit-RMS real sinusoid at the folded first idle line is a
+linear function of the coefficients. By Cauchy–Schwarz its positive
+minimum bounds the output RMS from below, even in the presence of
+coherent aliases. The calculation checks both maximum lengths,
+512 and 511, since symmetric zero padding embeds shorter even
+and odd filters respectively. The added delay is a multiple of
+32 input clocks and therefore a multiple of gcd(508, 256) = 4;
+it rotates the complete decimated period without changing its power.
+
+SciPy/HiGHS gives a minimum projection of about 33.65 µV in
+both classes. Evaluating the dual multipliers with an explicit
+finite-box stationarity correction and a further 10 nV numerical
+allowance gives a lower bound of **1.1314e−9 V²** for the even
+class and approximately **1.1316e−9 V²** for the odd class, above
+the 6.33957e−10 V² allocation in both cases. This is a numerical
+bound on the relaxed sampled problem, with substantial margin,
+rather than a formal interval-arithmetic certificate. Increasing
+precision of the existing 512-tap coefficients within their
+17-bit range or retuning their response cannot close this conflict.
+
+**Decision pending.** Row 3.5 remains a behavioral FAIL for the
+one-multiplier, up-to-512-tap architecture. Keep all target limits
+and the existing coefficients as controls. Before #2 adopts a
+filter, resolve a revised architecture capable of meeting the
+folded-noise limit. A longer FIR with parallel MAC lanes could
+retain the 32 × 8 split at higher history, multiplier and startup
+cost. An alternative CIC/FIR rate split could sharpen the
+normalized FIR transition at the cost of different CIC droop and
+alias constraints. Either choice requires new response and fold
+evidence, multiplier throughput, memory, startup, power and area
+estimates against the proposed rows. The
+present record gives no passing feasibility witness for that
+revised architecture. Regrade the full DC family, response,
+periodic and free-running folds, and rounded blocker aliases for
+any replacement. The physical pin and circuit qualification
+remain due in #2–#4.
+
 ## 4. What issue #2 inherits
+
+The steps below describe the proposed 512-tap serial architecture and its
+checks. They are conditional on resolving the DC-family feasibility
+conflict in §3 before implementation adopts this architecture.
 
 - Retarget `rtl/decimator.v` (`CIC_LOG2R = 5`, `FIR_LOG2D = 3`, symmetric
   sample pre-add for up to 512 taps, 8-bit coefficient address, 10-bit history
@@ -695,7 +780,8 @@ read and pre-add.
   periodic replays of the reinforcing and cancelling 15/17 kHz cases,
   including the 97-clock right rotation of the reinforcing replay with
   fixed strobes, with the original coefficients as a grader regression.
-  Recheck the exact +0.192 V DC cycle with the revised FIR.
+  Recheck the exact +0.192 V DC cycle and every failing DC-family
+  case with the replacement architecture before qualifying row 3.5.
   Use D7's registered CIC sample phase in the analytic and direct
   time-domain graders. Check the registered CIC impulse response
   against four causal moving averages delayed by four input clocks. Establish periodicity
@@ -729,8 +815,10 @@ read and pre-add.
 
 The final FIR tap count, coefficients, transition shape within the D3
 mask and synthesis and place-and-route results are determined during
-implementation. The feasibility candidate gives one passing sampled
-response within the allowed tap count, width and scale.
+implementation. The 512-tap candidate gives one passing sampled response within the
+allowed tap count, width and scale. It fails the DC-family fold limit,
+and the sampled lower bound above establishes the architecture conflict
+for decision before implementation.
 
 Issue #2 grades row 3.5 with the ideal-loop bitstream through the actual
 quantized chain, then repeats the procedure with each available non-ideal
