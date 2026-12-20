@@ -346,10 +346,29 @@ decimator from #2.
    gain, loaded linear range, phase-dependent settling, charge-injection
    offset and gain error, sampled `kT/C` and OTA thermal/flicker noise,
    comparator offset and hysteresis, decision time and clock jitter.
-   Include voltage-dependent distortion and clipping where observed.
+   Include observed distortion and clipping.
    Record each parameter's extraction bench and units, including noise
    bandwidth and correlation assumptions. Use the actual ratio
    distribution from §5 for mismatch cases.
+
+   The pinned MIM subcircuit (§3) leaves its voltage coefficients
+   `c_vcr1` and `c_vcr2` out of the active capacitor equation. Both short
+   cross-checks and long T/P records using that subcircuit leave distortion
+   from voltage-dependent capacitor ratios unbounded.
+
+   Rows 2.4 and 2.6 remain pending at both large-signal drives until #3
+   bounds the distortion left after differential cancellation. Use
+   independently characterized capacitance versus plate voltage for the
+   implemented MIM geometry, with uncertainty covering the applicable PVT
+   and mismatch cases. Apply it to both branches at their actual plate
+   voltages during sampling and charge transfer. Propagate the differential
+   error through the loop and implemented decimator into the rounded PCM.
+   Include its effect on tone power, total in-band residual and the largest
+   nine-bin spur at each required corner and extracted anchor. Account for
+   coherent addition to existing harmonics when combining bounds. This
+   requirement applies to both the calibrated model and direct circuit
+   records. Agreement between runs sharing the omission cannot establish
+   the bound.
 2. **Short full-loop cross-check at every PVT point.** Run T and the
    corner-specific non-ideal model from reset with the same input and
    clock phases, at 1 kHz and each of −3 dBFS, 0.8 reference (±1.60 V)
