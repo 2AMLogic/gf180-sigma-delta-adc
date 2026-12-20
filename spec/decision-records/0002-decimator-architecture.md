@@ -75,19 +75,50 @@ of one blocker at the **16-bit PCM output** (0 dBFS is a sine with
 `G(f)` the analog-to-bitstream fundamental gain in dB (normalized bipolar
 bitstream peak relative to pin amplitude in units of `V_REF`), and
 `A(f)` the digital chain's attenuation in dB relative to unity DC gain.
-The folded output level before rounding and saturation is
+The **isolated-fundamental** contribution to the folded output level, before
+rounding and saturation, is
 
 ```
-L_PCM = L_pin + G(f) − A(f)
+L_line = L_pin + G(f) − A(f)
 ```
+
+`L_line` counts only the blocker's own bitstream fundamental. The one-bit
+stream has other components that fold into the same output bin with their own
+phase, so `L_line` is not the folded level and passing it does not meet the
+limit. The row 3.4 verdict and any verified pin limit use the **complete PCM
+alias**: the amplitude of the output bin at the folded frequency, measured
+from the PCM words (or from a phase-preserving sum of every folding
+component), over the stated drive, phase and PVT conditions, with rounding
+included. Grade the unrounded and rounded words; both must meet −78 dBFS.
+One record is not a general bound: sweep input phase and use records long
+enough that the result does not change on extension.
+
+Counterexample at the committed 255-tap coefficients (ideal loop from reset,
+second half of 262,144 clocks, 8,093.75 Hz, −77.6406640625 dBFS, phase 13/3
+rad; alias at 7,906.25 Hz): `L_line` is −78.05520 dBFS (−78.03612 dBFS at the
+minimum mask attenuation), but the complete alias is **−77.89786 dBFS before
+rounding** and −77.77446 dBFS rounded. A periodic replay of the retained
+decisions gives −77.94116 dBFS before rounding. The regression
+`CompleteBlockerAlias.test_isolated_line_passes_while_complete_alias_exceeds_limit`
+(`sim/behavioral/test_proposal_check.py`, helpers in
+`sim/behavioral/alias_grade.py`) pins this case.
+
+Blockers that fold to output DC (16 kHz and its multiples) or output Nyquist
+(8 kHz + k·16 kHz, e.g. 24 kHz) have a phase-dependent signed output
+component. Grade the mean of the PCM series at DC and the alternating mean
+`mean(w[i]·(−1)^i)` at Nyquist, sweep the input phase, and take the worst
+absolute value as a peak, using the row's convention (0 dBFS = 32768 counts
+peak). Interior bins use the peak estimate `2·|Σ w[i]·e^(−jωi)|/N`.
 
 Use the following minimum digital attenuation. For `8 < f < 24` kHz,
 `A_min(f) = −0.1 + 80.1·(f−8)/16` dB with `f` in kHz. From 24 kHz to
 the modulator Nyquist (2.048 MHz), require at least 80 dB. The allowance
 of 0.1 dB gain at the lower edge accommodates row 3.3's ripple.
 
-If `G_max(f)` is a verified upper bound on `G(f)`, the maximum pin
-level for the unrounded folded fundamental to meet the alias limit is
+If `G_max(f)` is a verified upper bound on `G(f)`, the pin level at which
+the isolated fundamental `L_line` meets the alias limit is a necessary
+condition only; the verified pin limit is the lower of it and the level at
+which the complete alias (above) meets the limit. The isolated-line level is
 `min(0, A_min(f) − 78 − G_max(f))` dBFS. For a source at `L_src` dBFS,
 the required external attenuation is
 `max(0, L_src − min(0, A_min(f) − 78 − G_max(f)))` dB. The input including

@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""Grade a single blocker's complete PCM alias (DR-0002 D3, row 3.4).
+
+DR-0002 D3's equation `L_pin + G(f) - A(f)` is the contribution of the
+blocker's own bitstream fundamental. The one-bit stream also carries other
+components that fold into the same output bin with their own phase, so the
+complete alias is graded from the PCM words (before and after rounding).
+"""
+import math
+from unittest.mock import patch
+
+import modulator_check as model
+import proposal_check as proposal
+
+LIMIT_DBFS = -78.0
+
+
+def folded_hz(frequency):
+    """Output-rate alias of a blocker, in [0, F_OUT/2]."""
+    return abs((frequency + model.F_OUT_HZ / 2) % model.F_OUT_HZ - model.F_OUT_HZ / 2)
+
+
+def component_dbfs(words, frequency):
+    """Peak level, in dBFS (32768 counts), of the alias line in a coherent record.
+
+    DC and output Nyquist have a phase-dependent signed value, so grade the
+    mean or alternating mean; callers sweep input phase and keep the worst.
+    """
+    alias = folded_hz(frequency)
+    if alias == 0:
+        peak = abs(sum(words) / len(words))
+    elif alias == model.F_OUT_HZ / 2:
+        peak = abs(sum(w if i % 2 == 0 else -w for i, w in enumerate(words)) / len(words))
+    else:
+        peak = proposal.peak_amplitude(words, model.F_OUT_HZ, alias)
+    return proposal.gain_db(peak / 32768)
+
+
+def blocker_bits(frequency, pin_dbfs, phase, clocks, coef=None):
+    amplitude = 10 ** (pin_dbfs / 20)
+    drive = [amplitude * math.sin(math.tau * frequency / model.FS_HZ * i + phase)
+             for i in range(clocks)]
+    return model.loop(drive, coef or model.COEF)[0]
+
+
+def isolated_line_dbfs(bits, frequency, pin_dbfs):
+    """D3's equation with the measured gain and the actual chain attenuation."""
+    half = len(bits) // 2
+    amplitude = 10 ** (pin_dbfs / 20)
+    gain = proposal.gain_db(proposal.peak_amplitude(bits[half:], model.FS_HZ, frequency) / amplitude)
+    return pin_dbfs + gain + proposal.gain_db(proposal.cic_gain(frequency) * proposal.fir_gain(frequency))
+
+
+def complete_alias_dbfs(bits, frequency, *, rounded):
+    """Complete PCM alias over the second half of the run."""
+    if rounded:
+        words = proposal.pcm_words(bits)
+    else:
+        # Expose the full MAC, in PCM counts, before rounding and saturation.
+        with patch.object(proposal, 'rounded_pcm', lambda mac: mac / 2 ** 22):
+            words = proposal.pcm_words(bits)
+    return component_dbfs(words[len(bits) // (2 * model.DECIM):], frequency)

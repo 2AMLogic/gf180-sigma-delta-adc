@@ -149,3 +149,37 @@ class BandEdge(unittest.TestCase):
         self.assertAlmostEqual(exact / self.expected(edge + 1, 38e-6), 1.0, delta=1e-6)
         self.assertGreater(exact, proposal.FOLD_LIMIT)
         self.assertEqual(proposal.folded_verdict(exact, periodic_record=True), 'FAIL')
+
+
+class CompleteBlockerAlias(unittest.TestCase):
+    """DR-0002 D3: the pin limit is graded on the complete PCM alias."""
+
+    def test_isolated_line_passes_while_complete_alias_exceeds_limit(self):
+        import alias_grade
+        frequency, level, phase, clocks = 8093.75, -77.6406640625, 13 / 3, 1 << 18
+        bits = alias_grade.blocker_bits(frequency, level, phase, clocks)
+        isolated = alias_grade.isolated_line_dbfs(bits, frequency, level)
+        before = alias_grade.complete_alias_dbfs(bits, frequency, rounded=False)
+        after = alias_grade.complete_alias_dbfs(bits, frequency, rounded=True)
+        self.assertLess(isolated, alias_grade.LIMIT_DBFS)  # the old rule passes
+        self.assertAlmostEqual(isolated, -78.0552, places=3)
+        self.assertGreater(before, alias_grade.LIMIT_DBFS)  # the complete alias fails
+        self.assertAlmostEqual(before, -77.89786, places=3)
+        self.assertGreater(after, alias_grade.LIMIT_DBFS)
+        self.assertAlmostEqual(after, -77.77446, places=3)
+
+    def test_dc_and_output_nyquist_blockers_are_graded_by_signed_mean(self):
+        import alias_grade
+        self.assertEqual(alias_grade.folded_hz(16000), 0)
+        self.assertEqual(alias_grade.folded_hz(24000), 8000)
+        peak = 3276.8  # -20 dBFS
+        for frequency, sign in ((16000, 1), (24000, -1)):
+            worst = max(
+                alias_grade.component_dbfs(
+                    [peak * math.cos(phase) * (sign ** i) for i in range(64)], frequency)
+                for phase in (k * math.tau / 16 for k in range(16)))
+            self.assertAlmostEqual(worst, -20.0, places=9)
+            # A quadrature phase hides the line; one phase alone is not a grade.
+            quiet = alias_grade.component_dbfs(
+                [peak * math.cos(math.pi / 2) * (sign ** i) for i in range(64)], frequency)
+            self.assertLess(quiet, -200)

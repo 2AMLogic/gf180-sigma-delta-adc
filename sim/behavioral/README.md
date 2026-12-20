@@ -74,6 +74,14 @@ sets of ratios. The −6000 dBFS display floor denotes zero estimated PCM
 amplitude. The 8062.5 Hz case exceeds the −78 dBFS limit at the
 conditional pin level in two record lengths at the wide-stress corner.
 At 150 kHz a corner with unity DC gain exceeds the +1.75 dB allowance.
+
+The sweep's per-line check is the isolated-fundamental contribution of
+DR-0002 D3. `alias_grade.py` grades the complete PCM alias (before and after
+rounding, with DC and output-Nyquist endpoints); the
+`CompleteBlockerAlias` regressions in `test_proposal_check.py` show an
+isolated line at −78.06 dBFS with a complete alias of −77.90 dBFS. The
+committed blocker record is unchanged and predates this grading rule; its
+PASS verdicts cover the rounded PCM record only.
 Individual PASS and FAIL entries grade the sampled PCM. The script records
 both outcomes and leaves the physical pin mask pending.
 
