@@ -13,8 +13,9 @@ u and the states are normalized to V_REF; y = +1 is decimator din = 1.
 
 Gates (exit status 1 when any fails):
   swing  2*max|x|*V_REF / VDD <= 0.70 for both integrators at a -2 dBFS
-         1 kHz tone and 129 steady DC levels in [-0.8, +0.8], at nominal,
-         eight single-ratio changes and all 16 joint +-10 % endpoints
+         1 kHz tone starting at a zero crossing or either peak, and 129 DC
+         levels in [-0.8, +0.8]. Grade from reset at nominal ratios, eight
+         single-ratio changes and all 16 joint +-10 % endpoints.
   OTA    max|x|*V_REF / assumed per-node linear range <= 0.70 in the same cases
   SQNR   brick-wall in-band quantization-limited SQNR over 0..8 kHz
          (coherent 1 kHz tone, Hann window) > 82 dB at -3 dBFS and -2 dBFS
@@ -54,7 +55,7 @@ VDD_V = 3.3
 VDD_MIN_V = 2.97
 OTA_LINEAR_VPP = 1.4  # assumed symmetric, single-ended range about VCM (DR-0001)
 FS_VDD = V_REF_V * V_REF_V / 2
-COEF = {"b1": 1 / 16, "a1": 1 / 16, "c1": 3 / 16, "a2": 1 / 32}
+COEF = {"b1": 1 / 16, "a1": 1 / 16, "c1": 3 / 32, "a2": 1 / 64}
 RATIO_NAMES = ("b1", "a1", "c1", "a2")
 SWING_MAX = 0.70
 SQNR_MIN_DB = 82.0
@@ -101,23 +102,8 @@ def loop(u, coef, skip=0):
     return y, m1, m2, math.sqrt(s1 / m), math.sqrt(s2 / m)
 
 
-def dc_steady_state(level, coef, n):
-    b1, a1, c1, a2 = coef["b1"], coef["a1"], coef["c1"], coef["a2"]
-    x1 = x2 = 0.0
-    m1 = m2 = 0.0
-    half = n // 2
-    for i in range(n):
-        yn = 1.0 if x2 >= 0.0 else -1.0
-        x2 += c1 * x1 - a2 * yn
-        x1 += b1 * level - a1 * yn
-        if i >= half:
-            ax1 = x1 if x1 >= 0.0 else -x1
-            ax2 = x2 if x2 >= 0.0 else -x2
-            if ax1 > m1:
-                m1 = ax1
-            if ax2 > m2:
-                m2 = ax2
-    return m1, m2
+def dc_peaks(level, coef, n, skip=0):
+    return loop([level] * n, coef, skip)[1:3]
 
 
 def tone(amp, cycles, n):
@@ -343,7 +329,7 @@ def main():
         del r["psd"]
         r["factors"] = factors
         r["label"] = " / ".join(f"{f:.1f}" for f in factors)
-        dc = [(level, *dc_steady_state(level, coef, n_dc)) for level in levels]
+        dc = [(level, *dc_peaks(level, coef, n_dc)) for level in levels]
         for i in (1, 2):
             worst = max(dc, key=lambda row: row[i])
             r[f"dc_max_x{i}"] = worst[i]
@@ -358,14 +344,14 @@ def main():
                     ("r = 7/16", {"b1": 1 / 8, "a1": 1 / 8, "c1": 7 / 16, "a2": 1 / 8}),
                     ("r = 1/2", {"b1": 1 / 8, "a1": 1 / 8, "c1": 1 / 2, "a2": 1 / 8}),
                     ("r = 11/20", {"b1": 1 / 8, "a1": 1 / 8, "c1": 11 / 20, "a2": 1 / 8})):
-        rows = [dc_steady_state(lv, c, n_dc) for lv in levels]
+        rows = [dc_peaks(lv, c, n_dc) for lv in levels]
         r_ = measure(0.8, c, n_sweep)
         r_.update({"name": name, "dc_max_x1": max(v[0] for v in rows), "dc_max_x2": max(v[1] for v in rows)})
         alts.append(r_)
-    dc_rows = [dc_steady_state(lv, COEF, n_dc) for lv in levels]
+    dc_rows = [dc_peaks(lv, COEF, n_dc) for lv in levels]
     dc_w1 = max(range(len(levels)), key=lambda i: dc_rows[i][0])
     dc_w2 = max(range(len(levels)), key=lambda i: dc_rows[i][1])
-    beyond = [(lv, dc_steady_state(lv, COEF, n_dc)) for lv in (0.85, 0.9, 0.95, 1.0)]
+    beyond = [(lv, dc_peaks(lv, COEF, n_dc, skip=n_dc // 2)) for lv in (0.85, 0.9, 0.95, 1.0)]
     sw = lambda x: 2 * x * V_REF_V / VDD_V
     sw_min = lambda x: 2 * x * V_REF_V / VDD_MIN_V
     # x is differential. With balanced outputs each node's symmetric
@@ -376,6 +362,21 @@ def main():
         "DC at coefficient corners": (max(r["dc_max_x1"] for r in sens), max(r["dc_max_x2"] for r in sens)),
         "nominal DC levels": (dc_rows[dc_w1][0], dc_rows[dc_w2][1]),
     }
+    # Start at both tone extrema because the comparator chooses +1 at reset.
+    # Grade the updated states on every edge, including the first one.
+    peak_start_rows = []
+    for sign in (1, -1):
+        samples = [sign * DC_MAX * math.cos(2 * math.pi * F_TONE_HZ * i / FS_HZ)
+                   for i in range(n_sweep)]
+        rows = []
+        for factors in [(1.0,) * 4, *sensitivity_factors()]:
+            coef = {name: COEF[name] * f for name, f in zip(RATIO_NAMES, factors)}
+            x1, x2 = loop(samples, coef)[1:3]
+            rows.append({"initial_input": samples[0], "factors": factors,
+                         "max_x1": x1, "max_x2": x2})
+        ota_cases[f"tone starting at {samples[0]:+.1f} reference"] = [
+            max(row[key] for row in rows) for key in ("max_x1", "max_x2")]
+        peak_start_rows.extend(rows)
     ota_fractions = {case: [x * V_REF_V / OTA_LINEAR_VPP for x in maxima]
                      for case, maxima in ota_cases.items()}
     peak = max(sweep, key=lambda r: r["sqnr_db"])
@@ -392,6 +393,8 @@ def main():
         "swing_ota": all(max(pair) <= SWING_MAX for pair in ota_fractions.values()),
         "swing_m2": max(sw(m2["max_x1"]), sw(m2["max_x2"])) <= SWING_MAX,
         "swing_sens": max(max(sw(r["max_x1"]), sw(r["max_x2"])) for r in sens) <= SWING_MAX,
+        "swing_peak_start": all(sw(r[key]) <= SWING_MAX for r in peak_start_rows
+                                for key in ("max_x1", "max_x2")),
         "swing_dc": all(sw(x) <= SWING_MAX for case in ("nominal DC levels", "DC at coefficient corners")
                         for x in ota_cases[case]),
         "sqnr_m3": m3["sqnr_db"] > SQNR_MIN_DB,
@@ -431,7 +434,8 @@ def main():
         "amplitude_sweep": [{k: v for k, v in r.items() if k != "psd"} for r in sweep],
         "sensitivity": [{k: v for k, v in r.items() if k != "psd"} for r in sens],
         "alternatives": [{k: v for k, v in r.items() if k != "psd"} for r in alts],
-        "dc_steady_state": {"levels": len(levels), "step": DC_STEP,
+        "peak_start_tones": peak_start_rows,
+        "dc_from_reset": {"levels": len(levels), "step": DC_STEP,
                             "worst_x1": [levels[dc_w1], dc_rows[dc_w1][0]],
                             "worst_x2": [levels[dc_w2], dc_rows[dc_w2][1]]},
         "dc_beyond_range": [[lv, v[0], v[1]] for lv, v in beyond],
@@ -458,8 +462,10 @@ def main():
         say(f"| OTA swing, {case}, integrator 1 / 2 | {first:.1%} / {second:.1%} of {OTA_LINEAR_VPP:.2f} Vpp per node | ≤ {SWING_MAX:.0%} | {verdict} |")
     w_s = max(sens, key=lambda r: max(sw(r["max_x1"]), sw(r["max_x2"])))
     say(f"| Swing, worst ±10 % tone corner (b1 / a1 / c1 / a2 × {w_s['label']}) | integrator 1 / 2 {sw(w_s['max_x1']) * 100:.1f} % / {sw(w_s['max_x2']) * 100:.1f} % | ≤ {SWING_MAX * 100:.0f} % | {'PASS' if gates['swing_sens'] else 'FAIL'} |")
+    peak_max = [max(row[key] for row in peak_start_rows) for key in ("max_x1", "max_x2")]
+    say(f"| Swing, worst peak-start 1 kHz tone across all tested ratios | {sw(peak_max[0]):.1%} / {sw(peak_max[1]):.1%} of VDD | ≤ {SWING_MAX:.0%} | {'PASS' if gates['swing_peak_start'] else 'FAIL'} |")
     dc_max = [max(ota_cases["nominal DC levels"][i], ota_cases["DC at coefficient corners"][i]) for i in (0, 1)]
-    say(f"| Swing, worst steady DC across all tested ratios and levels | {sw(dc_max[0]):.1%} / {sw(dc_max[1]):.1%} of VDD | ≤ {SWING_MAX:.0%} | {'PASS' if gates['swing_dc'] else 'FAIL'} |")
+    say(f"| Swing, worst DC from reset across all tested ratios and levels | {sw(dc_max[0]):.1%} / {sw(dc_max[1]):.1%} of VDD | ≤ {SWING_MAX:.0%} | {'PASS' if gates['swing_dc'] else 'FAIL'} |")
     say(f"| Ideal quantization-limited SQNR, 0–8 kHz, −3 dBFS | {m3['sqnr_db']:.2f} dB | > {SQNR_MIN_DB:.0f} dB | {'PASS' if gates['sqnr_m3'] else 'FAIL'} |")
     say(f"| Ideal quantization-limited SQNR, 0–8 kHz, −2 dBFS | {m2['sqnr_db']:.2f} dB | > {SQNR_MIN_DB:.0f} dB | {'PASS' if gates['sqnr_m2'] else 'FAIL'} |")
     say("")
@@ -472,7 +478,7 @@ def main():
     say(f"- Loop coefficients b1 = {COEF['b1']:.6f}, a1 = {COEF['a1']:.6f}, c1 = {COEF['c1']:.6f}, a2 = {COEF['a2']:.6f}; loop ratio r = a1·c1/a2 = {res['params']['loop_ratio_r']:.6f}.")
     say(f"- Coherent 1 kHz tone, Hann window, {n_main} clocks ({m2['k0']} tone cycles, {FS_HZ / n_main:.6f} Hz per bin), bins 0 through {math.floor(BW_HZ * n_main / FS_HZ)} in 0–8 kHz inclusive. Noise excludes bins 0–1 and the tone bin ±1. Folded power starts at the next bin above 8 kHz and includes Nyquist. Tone main lobe recovers the signal power to {abs(m2['p_sig'] - 0.32) / 0.32 * 100:.3f} % of A²/2.")
     say(f"- −2 dBFS is the ±1.60 V differential row (A = 0.8·V_REF); −3 dBFS is A = 10^(−3/20)·V_REF = 1.416 V. 1 LSB at the output is V_REF/32768 = {V_REF_V / 32768 * 1e6:.2f} µV.")
-    say(f"- Sensitivity: {len(sens)} ratio sets (eight one-at-a-time changes and 16 joint endpoints, in b1 / a1 / c1 / a2 order), {n_sweep} clocks each. DC: {len(levels)} levels for each set and nominal, step {DC_STEP}, {n_dc} clocks each, second half measured. Amplitude sweep: {len(sweep)} amplitudes, {n_sweep} clocks each.")
+    say(f"- Sensitivity: {len(sens)} ratio sets (eight one-at-a-time changes and 16 joint endpoints, in b1 / a1 / c1 / a2 order), {n_sweep} clocks each. DC: {len(levels)} levels for each set and nominal, step {DC_STEP}, {n_dc} clocks each. All in-range swing tests start at x1 = x2 = 0 and include the state update on edge 0. Amplitude sweep: {len(sweep)} amplitudes, {n_sweep} clocks each.")
     say("")
     say("## Integrator swing")
     say("")
@@ -482,11 +488,11 @@ def main():
     say(f"| −3 dBFS tone | {m3['max_x1']:.4f} | {m3['max_x2']:.4f} | {sw(m3['max_x1']) * 100:.1f} / {sw(m3['max_x2']) * 100:.1f} |")
     for r in sens:
         say(f"| × {r['label']}, −2 dBFS | {r['max_x1']:.4f} | {r['max_x2']:.4f} | {sw(r['max_x1']) * 100:.1f} / {sw(r['max_x2']) * 100:.1f} |")
-    say(f"| worst DC in [−0.8, 0.8], steady state | {dc_rows[dc_w1][0]:.4f} (u = {levels[dc_w1]:+.4f}) | {dc_rows[dc_w2][1]:.4f} (u = {levels[dc_w2]:+.4f}) | {sw(dc_rows[dc_w1][0]) * 100:.1f} / {sw(dc_rows[dc_w2][1]) * 100:.1f} |")
+    say(f"| worst DC in [−0.8, 0.8], from reset | {dc_rows[dc_w1][0]:.4f} (u = {levels[dc_w1]:+.4f}) | {dc_rows[dc_w2][1]:.4f} (u = {levels[dc_w2]:+.4f}) | {sw(dc_rows[dc_w1][0]) * 100:.1f} / {sw(dc_rows[dc_w2][1]) * 100:.1f} |")
     for lv, v in beyond:
-        say(f"| DC u = {lv:+.2f} (beyond range, reported only) | {v[0]:.4f} | {v[1]:.4f} | {sw(v[0]) * 100:.1f} / {sw(v[1]) * 100:.1f} |")
+        say(f"| DC u = {lv:+.2f} (beyond range, second half, reported only) | {v[0]:.4f} | {v[1]:.4f} | {sw(v[0]) * 100:.1f} / {sw(v[1]) * 100:.1f} |")
     say("")
-    say("Alternatives with the same gates (reported, not part of the verdict):")
+    say("Alternative coefficients, zero-crossing tone and DC from reset (reported only):")
     say("")
     say("| Coefficients b1 / a1 / c1 / a2 | swing at −2 dBFS, 1 / 2 (% VDD) | swing, worst DC in [−0.8, 0.8] (% VDD) | SQNR at −2 dBFS (dB) |")
     say("|---|---|---|---|")

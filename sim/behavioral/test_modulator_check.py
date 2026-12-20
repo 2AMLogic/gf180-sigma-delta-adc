@@ -44,6 +44,14 @@ class SpectralAccounting(unittest.TestCase):
 
 
 class CoefficientSensitivity(unittest.TestCase):
+    def test_dc_startup_at_joint_corner(self):
+        corner = dict(zip(model.RATIO_NAMES, (1.1, 0.9, 1.1, 0.9)))
+        coef = {name: value * corner[name] for name, value in model.COEF.items()}
+        # The largest x2 excursion occurs on edge 70. A settled-only window
+        # at this input would understate the required range.
+        _, x2 = model.dc_peaks(0.8, coef, 16384)
+        self.assertAlmostEqual(x2 * model.V_REF_V, 0.6537890625)
+
     def test_ratio_corners(self):
         # Independent numerator mismatch can vary ratios with a shared denominator.
         cases = list(model.sensitivity_factors())
