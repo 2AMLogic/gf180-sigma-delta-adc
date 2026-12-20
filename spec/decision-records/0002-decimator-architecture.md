@@ -5,7 +5,7 @@
 - **Date**: 2026-12-20
 - **Decided by**: Loom Builder agent, issue #1
 - **Evidence**: the ideal-loop bitstream noise spectrum of behavioral record
-  [`sim/behavioral/records/20261220-092652-cb8f52c.md`](../../sim/behavioral/records/20261220-092652-cb8f52c.md)
+  [`sim/behavioral/records/20261220-095510-72d674e.md`](../../sim/behavioral/records/20261220-095510-72d674e.md)
   and analytic filter responses. No decimator RTL exists in this repository
   yet; nothing here is simulated RTL and nothing is measured.
 - **Spec lines affected**: `spec/target-spec.md` §3, rows 3.1–3.8 (all new;
@@ -29,7 +29,12 @@ this port's rates, not the upstream's, and that it address the
 transition-band constraint at 8 kHz, where the output Nyquist frequency
 coincides with the signal band edge.
 
-Two consequences of the rates drive every number below.
+The filter mask, taps and timing below apply to the nominal rate. The
+deferred row 2.2 stretch keeps the 4.096 MHz clock and halves the bandwidth
+to 4 kHz. A CIC ratio of 64 and FIR ratio of 8 give 64 kS/s and 8 kS/s
+respectively. Qualifying that mode requires its own taps and response tests.
+
+Two consequences of the nominal rates drive every number below.
 
 - **The alias bands are contiguous.** Decimating to 16 kS/s folds a
   component at `f` to `|f − k·16 kHz|`; only `f` within 8 kHz of a multiple

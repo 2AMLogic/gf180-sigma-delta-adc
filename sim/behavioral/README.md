@@ -22,8 +22,9 @@ stdout is the record's body.
 | Estimator self-test: 1 kHz tone in white noise | SQNR within ±1.0 dB of the closed-form value |
 | Loop invariance: two coefficient sets with the same `a1·c1/a2` | bit-for-bit identical bitstreams |
 | Integrator swing at −2 dBFS (±1.60 V differential), 1 kHz | Each integrator uses ≤ 70 % of the rail (differential envelope) and ≤ 70 % of the assumed 1.40 Vpp linear range about VCM (per-node envelope) |
+| 1 kHz tone starting at its positive and negative peaks, from zero state | both limits from the first active edge, including the discarded PCM frames |
 | Swing with eight single-ratio changes and all 16 joint ±10 % endpoints at −2 dBFS | both limits |
-| Swing at 129 steady DC levels in `±0.8·V_REF`, nominal and all 24 variations | both limits |
+| Swing at 129 DC levels from reset in `±0.8·V_REF`, nominal and all 24 variations | both limits |
 | Ideal quantization-limited SQNR, 0–8 kHz, Hann window, coherent tone | `> 82 dB` at −3 dBFS and at −2 dBFS |
 
 The same run prints the amplitude sweep, the noise budget of decision
@@ -39,8 +40,10 @@ to be quoted as SNDR.
 `sim/harness/` mints, with the script's own SHA-256 and the run conditions
 in the header and a JSON block at the end. `--write-record` never
 overwrites an existing record; a later record supersedes an earlier one by
-saying why, never by editing it. The record cited by the spec is
-[`records/20261220-092652-cb8f52c.md`](records/20261220-092652-cb8f52c.md).
+saying why, never by editing it. The current record grades DC from reset
+and adds tones starting at either peak with the revised second-stage
+coefficients. The spec cites
+[`records/20261220-095510-72d674e.md`](records/20261220-095510-72d674e.md).
 
 When the script changes, commit it first and then run with
 `--write-record`, so the id's short SHA names a commit that contains the
@@ -50,7 +53,7 @@ way.
 ## Model
 
 Second-order single-bit loop, two delaying integrators, DAC fed back into
-both, coefficients `b1 = a1 = 1/16`, `c1 = 3/16`, `a2 = 1/32` in units of
+both, coefficients `b1 = a1 = 1/16`, `c1 = 3/32`, `a2 = 1/64` in units of
 `V_REF = V_REFP − V_REFN = 2.0 V`; the equations and the coefficient
 convention are in the script's docstring and in
 [`spec/decision-records/0001`](../../spec/decision-records/0001-modulator-coefficients-and-ktc-budget.md).

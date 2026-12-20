@@ -22,7 +22,7 @@
   `f_s = 4.096 MHz` and 8 kHz. Under the usual definition
   `OSR = f_s/(2·f_B)` those numbers give 256. This specification keeps the
   README row text verbatim (§5) and writes `N = f_s/(2·f_B) = 256`, the
-  decimation ratio, wherever a noise-shaping or kT/C formula needs it. The
+  nominal decimation ratio, wherever a noise-shaping or kT/C formula needs it. The
   README's 128 is that ratio divided by two.
 - **Simulated, never measured.** Every figure quoted as evidence is
   simulated. Nothing is measured until silicon exists (`measurements/` is
@@ -31,7 +31,7 @@
   ([`sim/behavioral/`](../sim/behavioral/README.md)); **T** transistor-level
   ngspice; **P** post-layout; **RTL** cocotb and gate-level simulation. The
   current behavioral evidence is record
-  [`20261220-092652-cb8f52c`](../sim/behavioral/records/20261220-092652-cb8f52c.md).
+  [`20261220-095510-72d674e`](../sim/behavioral/records/20261220-095510-72d674e.md).
 - **Quantization-only numbers are not SNDR.** An ideal-loop SQNR excludes
   thermal noise. Total in-band noise is the budget of
   [DR-0001](decision-records/0001-modulator-coefficients-and-ktc-budget.md).
@@ -50,14 +50,14 @@
 | # | Parameter | Target | Stretch | Test condition |
 |---|---|---|---|---|
 | 2.1 | Modulator clock `f_s` | **4.096 MHz** | — | measure the input period (244.140625 ns) and count 256 rising edges between output strobes in RTL simulation |
-| 2.2 | Decimation ratio and oversampling ratio | **`f_s / f_out = 256`, `N = f_s/(2·f_B) = 256`** (README: `OSR = 128`) | `N = 512` (README: `OSR = 256`) | B at `f_s`; RTL strobe rate `f_s/256` |
-| 2.3 | Signal bandwidth and output rate | **`f_B = 8 kHz`, `f_out = f_s/256 = 16 kS/s`** | — | 8 kHz is the filter-response endpoint (row 3.3). Grade sine amplitude below Nyquist, where it is recoverable at arbitrary phase. Count output strobes in RTL simulation |
+| 2.2 | Decimation ratio and oversampling ratio | **`f_s / f_out = 256`, `N = f_s/(2·f_B) = 256`** (README: `OSR = 128`) | Deferred `N = 512` stretch at 4.096 MHz and 4 kHz bandwidth (README: `OSR = 256`) | Count 32 × 8 clocks per nominal output strobe (128 → 16 kS/s). For future stretch verification, count 64 clocks per CIC sample (64 kS/s) and eight CIC samples per FIR output (8 kS/s), or 512 clocks per output strobe |
+| 2.3 | Signal bandwidth and output rate | **`f_B = 8 kHz`, `f_out = f_s/256 = 16 kS/s`** | 4 kHz, 8 kS/s in the deferred row 2.2 mode | 8 kHz is the filter-response endpoint (row 3.3). Grade sine amplitude below Nyquist, where it is recoverable at arbitrary phase. Count output strobes in RTL simulation |
 | 2.4 | Fixed-tone SNDR / ENOB | **`SNDR ≥ 74 dB` (`ENOB ≥ 12.0 bits`)** at `f_in = 1 kHz`, `-3 dBFS` differential, over `0–8 kHz` | `SNDR ≥ 84 dB` (`13.7 bits`) | FFT of the decimated output, ≥ 2^16 output samples, coherent tone, 4-term Blackman-Harris window, DC and tone bins excluded as stated per record; T at all 45 points, P at the anchors; report any amplitude-sweep peak separately. B gives the quantization floor |
 | 2.5 | Dynamic range | **`≥ 78 dB`** | `≥ 86 dB` | `DR = 10·log10(P_0dBFS / P_N)` with `P_N` the input-referred thermal plus quantization noise in `0–8 kHz`; grade the unweighted decimated SNDR at `-60 dBFS` plus 60 dB with circuit noise included. Reconcile with the noise budget of [DR-0001](decision-records/0001-modulator-coefficients-and-ktc-budget.md) with component estimates checked at `125 °C` |
 | 2.6 | SFDR | **`≥ 80 dB`** at `f_in = 1 kHz`, `-3 dBFS`, over `0–8 kHz` | `≥ 90 dB` | FFT of the decimated output, worst spur in `0–8 kHz` relative to the tone; T at all 45 points |
 | 2.7 | Differential input range | **`±1.60 V` differential (`0.8·V_REF`, `-1.94 dBFS`, written `-2 dBFS`) around `VCM = 1.65 V`**, linear; full scale `0 dBFS = ±2.0 V` differential | — | B: integrator swing at `-2 dBFS` (row 2.9); T: rows 2.4 and 2.6 hold with the input at `-2 dBFS` |
 | 2.8 | Total active power, analog modulator + digital decimator | **`≤ 3.5 mW`** at `tt`, `27 °C`, `3.3 V` | `≤ 2.0 mW` | analog: mean `VDD` current of the modulator over ≥ 2^14 clocks in T; digital: gate-level power of the placed-and-routed decimator with the modulator bitstream as activity; multiply mean current by VDD and report analog power, digital power and their sum for one channel at 16 kS/s. External reference-driver power is excluded |
-| 2.9 | Integrator output swing | **up to `-2 dBFS`, each integrator's differential peak-to-peak envelope is ≤ 70 % of VDD and each node's envelope is ≤ 70 % of its available symmetric linear OTA range about VCM** | — | B assumes 1.40 Vpp linear range per node and checks both limits with `python3 -I sim/behavioral/modulator_check.py` on the 1 kHz, `-2 dBFS` tone and 129 steady DC levels in `±0.8·V_REF`. Run each at nominal, eight single-ratio changes and all 16 joint ±10 % endpoints for `(b1,a1,c1,a2)`; T: characterize each loaded OTA’s linear range and check both fractions over ≥ 2^14 clocks at all 45 points ([DR-0001](decision-records/0001-modulator-coefficients-and-ktc-budget.md) §4) |
+| 2.9 | Integrator output swing | **from post-reset edge 0, up to `-2 dBFS`, each integrator's differential peak-to-peak envelope is ≤ 70 % of VDD and each node's envelope is ≤ 70 % of its available symmetric linear OTA range about VCM** | — | B assumes 1.40 Vpp linear range per node and checks both limits with `python3 -I sim/behavioral/modulator_check.py` from zero state on the 1 kHz tone starting at a rising zero crossing and at either peak, and on each of 129 DC levels from −0.8 to +0.8 `V_REF`. Grade every updated state at nominal ratios, eight single-ratio changes and all 16 joint ±10 % endpoints for `(b1,a1,c1,a2)`. T must characterize each loaded OTA’s linear range and check both fractions from reset for ≥ 2^14 clocks at all 45 points ([DR-0001](decision-records/0001-modulator-coefficients-and-ktc-budget.md) §4) |
 | 2.10 | Macro area, modulator + routed digital decimator | **`≤ 0.40 mm²`** | `≤ 0.25 mm²` | `klt` area of the DRC-clean, LVS-matched layout |
 | 2.11 | Output word | **16-bit two's complement, `code = round(value × 32768)`, saturating: `+1.0 → +32767`, `-1.0 → -32768`**; 1 LSB = `V_REF/32768` = `61.04 µV` | — | RTL against the bit-exact model, including `±0.125 → ±4096` after settling |
 
@@ -78,7 +78,7 @@ verification and pin enforcement belong to issue #2; this section specifies.
 | 3.2 | Stage rates | **`4.096 MHz → 128 kS/s` after the CIC, `→ 16 kS/s` after the FIR**; decimator clock = modulator clock `f_s`; one `dout_valid` strobe per output word (`f_s/256`) | cycle-accurate RTL simulation against the model, first strobe at zero-based post-reset edge `N_taps − 1`, then every 256 clocks |
 | 3.3 | Passband | **`0–8 kHz`, ripple `≤ 0.1 dB` peak-to-peak, unity DC gain** (the CIC droop of `−0.223 dB` at 8 kHz is compensated by the FIR) | response on a `≤ 50 Hz` grid, 8 kHz included |
 | 3.4 | Single-tone alias rejection | **Whole-chain digital attenuation ≥ `A_min(f) = −0.1 + 80.1·(f−8)/16` dB for `8 < f < 24` (f in kHz), then ≥ 80 dB to 2.048 MHz. Folded tone ≤ −78 dBFS at the PCM output.** For one blocker the conditional ADC pin limit is `min(0, A_min(f)−78−G_max(f))` dBFS, where `G_max(f)` bounds analog-to-bitstream fundamental gain in dB. Plan with +1.75 dB based on the ratio sweep, pending #3's frequency-dependent bound (DR-0002 D3) | #2 grades the analytic CIC × quantized FIR on a ≤ 50 Hz grid including the band edges and 15 kHz. Refine local minima of attenuation minus the mask. Report the worst margin and combine the digital attenuation with #3's modulator gain bound to verify the pin limit and 15 kHz → 1 kHz PCM alias. Until that bound is established, the pin-level check is pending |
-| 3.5 | Folded noise | **out-of-band noise folded into `0–8 kHz` by the decimator `≤ 2 %` of the dynamic-range budget (`≤ 6.34e-10 V²`)**, graded first with the ideal-loop noise PSD of record [`20261220-092652-cb8f52c`](../sim/behavioral/records/20261220-092652-cb8f52c.md) | sum one-sided bin power (PSD × bin width) times squared gain of the actual quantized chain over `8 kHz < f ≤ f_s/2`. Repeat with each available non-ideal spectrum from #3 |
+| 3.5 | Folded noise | **out-of-band noise folded into `0–8 kHz` by the decimator `≤ 2 %` of the dynamic-range budget (`≤ 6.34e-10 V²`)**, graded first with the ideal-loop noise PSD of record [`20261220-095510-72d674e`](../sim/behavioral/records/20261220-095510-72d674e.md) | sum one-sided bin power (PSD × bin width) times squared gain of the actual quantized chain over `8 kHz < f ≤ f_s/2`. Repeat with each available non-ideal spectrum from #3 |
 | 3.6 | 1-bit input encoding | **`din = 1` ⇔ `y = +1` ⇔ the modulator comparator decides the second integrator's differential output is `≥ 0`; `din = 0` ⇔ `y = -1`.** With `y = +1` the DAC feeds back `-V_REF` (`V_REFN` on the p side, `V_REFP` on the n side) in the following integrate phase. The behavioral check emits the same mapping | RTL simulation with the behavioral bitstream; pin-level check in issue #2 |
 | 3.7 | Reset and start-up | **synchronous, active-high reset clears every register** (`dout = 0`, `dout_valid = 0`, frame counter restarted). The first `⌈N_taps/8⌉ + 1` output words after reset are start-up transient and are discarded: **33 words at the 256-tap maximum**. `dout_valid` is not held off during them | check every strobe after reset, including the 33 discarded words and first retained word 34 at 256 taps, on edge 8703 (2.125 ms counting from the start of the first active clock period, DR-0002 D7) |
 | 3.8 | Output format | as row 2.11: round-half-up to 16 bits, **saturating, never wrapping**; the FIR accumulator width is the no-overflow bound for any CIC output | after the discard interval, check constant ones and zeros for +32767 and −32768. Repeated 16-bit patterns with nine or seven ones must give +4096 or −4096 respectively (DR-0002 D6) |
@@ -105,7 +105,7 @@ differences, each deliberate:
 | README draft row | README text | This file | Why |
 |---|---|---|---|
 | Supply | 3.3 V ± 10 %, −40 to 125 °C | row 1.1, same | — |
-| `f_s`, `OSR` | `f_s = 4.096 MHz`, `OSR = 128` (16 kS/s, 8 kHz); stretch `OSR = 256` | rows 2.2–2.3: decimation 256, `N = 256`; stretch `N = 512` | `OSR = f_s/(2·f_B)` is 256 at these rates; 128 is half the decimation ratio. The README text is not edited by this issue; the README row is corrected when the README is next touched |
+| `f_s`, `OSR` | `f_s = 4.096 MHz`, `OSR = 128` (16 kS/s, 8 kHz); stretch `OSR = 256` | rows 2.2–2.3: nominal decimation 256, `N = 256`. Deferred stretch `N = 512` halves the bandwidth and output rate at the same clock | `OSR = f_s/(2·f_B)` is 256 at these rates; 128 is half the nominal decimation ratio. Section 3 and the present behavioral evidence cover the nominal mode. The README text is not edited by this issue; the README row is corrected when the README is next touched |
 | SNDR / ENOB | ≥ 74 dB (≥ 12.0 bits) at 1 kHz, −3 dBFS, 8 kHz; stretch ≥ 84 dB | row 2.4, same | — |
 | Dynamic range | ≥ 78 dB; stretch ≥ 86 dB | row 2.5, same, with the definition made explicit | — |
 | Input range | `V_REFP − V_REFN = 2.0 V`, `VCM = 1.65 V`, ±1.60 V differential (−2 dBFS) | row 2.7, same | `±1.60 V` is `0.8·V_REF = −1.94 dBFS`; "−2 dBFS" is kept as the row's label |
@@ -122,7 +122,7 @@ differences, each deliberate:
   loop coefficients, swing definition and result, kT/C floor, noise budget.
 - [`spec/decision-records/0002-decimator-architecture.md`](decision-records/0002-decimator-architecture.md):
   decimator architecture, rates, passband, stopband, folded noise.
-- [`sim/behavioral/records/20261220-092652-cb8f52c.md`](../sim/behavioral/records/20261220-092652-cb8f52c.md):
+- [`sim/behavioral/records/20261220-095510-72d674e.md`](../sim/behavioral/records/20261220-095510-72d674e.md):
   the behavioral evidence behind rows 2.4, 2.5, 2.9 and 3.5.
 - [`2AMLogic/sky130-sigma-delta-adc` @ `6185d49a`](https://github.com/2AMLogic/sky130-sigma-delta-adc/blob/6185d49a3e84e7877945826710365d2f6a8f8e50/spec/modulator-adc.md):
   the architecture being ported; its spec and records `DR-006`, `DR-007`.
