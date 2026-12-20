@@ -89,8 +89,10 @@ def check_dc():
     assert total == 850 and worst <= proposal.FOLD_LIMIT
 
 
-def check_replays():
-    """Regrade the original, unadjusted-phase records with the new chain."""
+def check_replays(workers=1):
+    """Grade each periodic capture and bound its original free-running drive."""
+    from original_tone_bound import check_original_tones
+
     n = proposal.N_CLOCKS
     tone_period = round(model.FS_HZ / 1000)
     worst = count = diverged = 0
@@ -137,6 +139,7 @@ def check_replays():
         flush=True,
     )
     assert count == 103 and worst <= proposal.FOLD_LIMIT
+    check_original_tones(workers)
 
 
 def check_pcm():
@@ -285,10 +288,11 @@ if __name__ == "__main__":
     for check in args.checks:
         if check == "blockers":
             check_blockers(args.workers)
+        elif check == "replays":
+            check_replays(args.workers)
         else:
             {
                 "response": check_response,
                 "dc": check_dc,
                 "pcm": check_pcm,
-                "replays": check_replays,
             }[check]()
