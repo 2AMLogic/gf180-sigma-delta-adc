@@ -264,11 +264,12 @@ def rounded_pcm(mac):
     return max(-32768, min(32767, (mac + (1 << 21)) >> 22))
 
 
-def pcm_edges(bits, taps=TAPS, reset_edges=()):
+def pcm_edges(bits, taps=TAPS, reset_edges=(), *, rounded=True):
     """Yield (dout, dout_valid) after each rising edge of the serial FIR/CIC.
 
     Start in the reset state. At indices in reset_edges the synchronous
-    reset takes priority over the input, MAC and output strobe.
+    reset takes priority over the input, MAC and output strobe. With
+    rounded=False, dout is the full MAC in PCM counts before saturation.
     """
     if not 1 <= len(taps) <= model.DECIM:
         raise ValueError("the FIR must fit in one output frame")
@@ -291,7 +292,7 @@ def pcm_edges(bits, taps=TAPS, reset_edges=()):
             mac = product if fc == 0 else mac + product
         valid = fc == last_tap
         if valid:
-            dout = rounded_pcm(mac)
+            dout = rounded_pcm(mac) if rounded else mac / (1 << 22)
         if fc % CIC_R == CIC_R - 1:
             value = i4
             for stage in range(4):
@@ -307,8 +308,8 @@ def pcm_edges(bits, taps=TAPS, reset_edges=()):
         yield dout, valid
 
 
-def pcm_words(bits):
-    return [word for word, valid in pcm_edges(bits) if valid]
+def pcm_words(bits, *, rounded=True):
+    return [word for word, valid in pcm_edges(bits, rounded=rounded) if valid]
 
 
 def peak_amplitude(samples, rate, frequency):

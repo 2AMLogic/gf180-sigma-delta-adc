@@ -5,6 +5,7 @@ import random
 import unittest
 
 import alias_grade
+import blocker_sweep
 import proposal_check as proposal
 
 
@@ -154,6 +155,57 @@ class BandEdge(unittest.TestCase):
 
 class CompleteBlockerAlias(unittest.TestCase):
     """DR-0002 D3: the pin limit is graded on the complete PCM alias."""
+
+    def test_wanted_tone_in_alias_bin_uses_aligned_blocker_off_reference(self):
+        clocks = 1 << 18
+        frequency = 15000
+        model = proposal.model
+        wanted = model.tone(0.5, 1000 * clocks / model.FS_HZ, clocks)
+        blocker = model.tone(10 ** (-44.81 / 20), frequency * clocks / model.FS_HZ, clocks)
+        reference = model.loop(wanted, model.COEF)[0]
+        blocker_off = model.loop(wanted, model.COEF)[0]
+        combined = model.loop([w + b for w, b in zip(wanted, blocker)], model.COEF)[0]
+        for rounded, expected in ((False, -86.6871), (True, -86.5728)):
+            with self.subTest(rounded=rounded):
+                grade = alias_grade.complete_alias_dbfs
+                self.assertAlmostEqual(grade(reference, frequency, rounded=rounded),
+                                       -6.0153, places=3)
+                self.assertEqual(grade(blocker_off, frequency, rounded=rounded,
+                                       wanted_only_bits=reference), proposal.gain_db(0))
+                self.assertAlmostEqual(grade(combined, frequency, rounded=rounded,
+                                             wanted_only_bits=reference), expected, places=3)
+        with self.assertRaisesRegex(ValueError, "same.*length"):
+            alias_grade.complete_alias_dbfs(combined, frequency, rounded=True,
+                                            wanted_only_bits=reference[:-1])
+
+    def test_startup_words_cannot_pass_or_fail_a_blocker(self):
+        for clocks, frequency, level, phase in ((256, 16000, -10, 1), (8192, 15000, -44.81, 0)):
+            bits = alias_grade.blocker_bits(frequency, level, phase, clocks)
+            for rounded in (True, False):
+                with self.subTest(clocks=clocks, rounded=rounded):
+                    with self.assertRaisesRegex(ValueError, "start-up discard"):
+                        alias_grade.complete_alias_dbfs(bits, frequency, rounded=rounded)
+        with self.assertRaisesRegex(ValueError, "start-up discard"):
+            blocker_sweep.measure(15000, -44.81, blocker_sweep.CORNERS['nominal'], 8192)
+        settled = alias_grade.blocker_bits(16000, -10, 1, 1 << 18)
+        for rounded, expected in ((False, -76.0083), (True, -76.3296)):
+            self.assertAlmostEqual(alias_grade.complete_alias_dbfs(settled, 16000, rounded=rounded),
+                                   expected, places=3)
+
+    def test_coherence_is_checked_after_removing_startup_words(self):
+        # The 255-tap candidate discards words 1..33. Of 64 words only
+        # 31 remain (fractional 1 kHz cycles); of 65 words, 32 remain.
+        frequency, level = 15000, -44.81
+        bits = alias_grade.blocker_bits(frequency, level, 0, 65 * proposal.model.DECIM)
+        with self.assertRaisesRegex(ValueError, "integer number of alias cycles"):
+            alias_grade.complete_alias_dbfs(bits[:-proposal.model.DECIM], frequency, rounded=True)
+        expected = alias_grade.component_dbfs(proposal.pcm_words(bits)[33:], frequency)
+        self.assertEqual(alias_grade.complete_alias_dbfs(bits, frequency, rounded=True), expected)
+        ratios = blocker_sweep.CORNERS['nominal']
+        with self.assertRaisesRegex(ValueError, "integer number of alias cycles"):
+            blocker_sweep.measure(frequency, level, ratios, 64 * proposal.model.DECIM)
+        _, measured = blocker_sweep.measure(frequency, level, ratios, len(bits))
+        self.assertAlmostEqual(measured, expected, places=6)
 
     def test_isolated_line_passes_while_complete_alias_exceeds_limit(self):
         frequency, level, phase, clocks = 8093.75, -77.6406640625, 13 / 3, 1 << 18

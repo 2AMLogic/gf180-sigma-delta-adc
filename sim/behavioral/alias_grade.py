@@ -7,7 +7,6 @@ components that fold into the same output bin with their own phase, so the
 complete alias is graded from the PCM words (before and after rounding).
 """
 import math
-from unittest.mock import patch
 
 import modulator_check as model
 import proposal_check as proposal
@@ -65,12 +64,28 @@ def isolated_line_dbfs(bits, frequency, pin_dbfs):
     return pin_dbfs + gain + proposal.gain_db(proposal.cic_gain(frequency) * proposal.fir_gain(frequency))
 
 
-def complete_alias_dbfs(bits, frequency, *, rounded):
-    """Complete PCM alias over the second half of the run."""
-    if rounded:
-        words = proposal.pcm_words(bits)
-    else:
-        # Expose the full MAC, in PCM counts, before rounding and saturation.
-        with patch.object(proposal, 'rounded_pcm', lambda mac: mac / 2 ** 22):
-            words = proposal.pcm_words(bits)
-    return component_dbfs(words[len(bits) // (2 * model.DECIM):], frequency)
+def retained_word_start(clocks, word_count):
+    """First usable PCM index in one reset epoch of the candidate decimator."""
+    cic_samples_per_frame = model.DECIM // proposal.CIC_R
+    discard = math.ceil(len(proposal.TAPS) / cic_samples_per_frame) + 1
+    start = max(discard, clocks // (2 * model.DECIM))
+    if start >= word_count:
+        raise ValueError("no usable PCM words after the D7 start-up discard")
+    return start
+
+
+def complete_alias_dbfs(bits, frequency, *, rounded, wanted_only_bits=None):
+    """Grade a blocker alone, or the blocker-induced error with a wanted tone.
+
+    For a wanted tone, supply the equal-length blocker-off stream with the
+    same wanted waveform, reset edge, clock phase and converter conditions.
+    """
+    if wanted_only_bits is not None and len(wanted_only_bits) != len(bits):
+        raise ValueError("blocker-on and wanted-only captures must have the same length")
+    words = proposal.pcm_words(bits, rounded=rounded)
+    start = retained_word_start(len(bits), len(words))
+    retained = words[start:]
+    if wanted_only_bits is not None:
+        reference = proposal.pcm_words(wanted_only_bits, rounded=rounded)
+        retained = [on - off for on, off in zip(retained, reference[start:])]
+    return component_dbfs(retained, frequency)

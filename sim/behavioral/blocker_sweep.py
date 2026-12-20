@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Probe DR-0002 D3 at individual blocker frequencies and drives."""
 import hashlib
-import math
 from pathlib import Path
 
+import alias_grade
 import modulator_check as model
 import proposal_check as proposal
 
@@ -17,28 +17,29 @@ CORNERS = {
 
 
 def measure(frequency, pin_dbfs, factors, clocks):
+    if clocks <= 0 or clocks % model.DECIM:
+        raise ValueError("the sweep requires a positive number of whole PCM frames")
+    if not 0 < alias_grade.folded_hz(frequency) < model.F_OUT_HZ / 2:
+        raise ValueError("the single-phase sweep requires an interior alias")
     amplitude = 10 ** (pin_dbfs / 20)
     cycles = frequency * clocks / model.FS_HZ
     drive = model.tone(amplitude, cycles, clocks)
     coef = {name: model.COEF[name] * factor for name, factor in zip(model.RATIO_NAMES, factors)}
     bits = model.loop(drive, coef)[0]
     words = proposal.pcm_words(bits)
-    half = clocks // 2
-    folded_hz = abs((frequency + model.F_OUT_HZ / 2) % model.F_OUT_HZ - model.F_OUT_HZ / 2)
-    # The peak estimator uses 2/N at interior, coherent bins. DC and
-    # output Nyquist require a different normalization and phase test.
-    if cycles % 2 or half % model.DECIM or not 0 < folded_hz < model.F_OUT_HZ / 2:
-        raise ValueError("the retained half must contain a coherent interior alias")
-    bit_peak = proposal.peak_amplitude(bits[half:], model.FS_HZ, frequency)
-    pcm_peak = proposal.peak_amplitude(words[half // model.DECIM:], model.F_OUT_HZ, folded_hz)
-    return proposal.gain_db(bit_peak / amplitude), proposal.gain_db(pcm_peak / 32768)
+    start = alias_grade.retained_word_start(clocks, len(words))
+    pcm_level = alias_grade.component_dbfs(words[start:], frequency)
+    bit_peak = proposal.peak_amplitude(bits[start * model.DECIM:], model.FS_HZ, frequency)
+    return proposal.gain_db(bit_peak / amplitude), pcm_level
 
 
 def main():
     print('# Single-blocker gain and rounded PCM observations\n')
     print('Command: `python3 -B sim/behavioral/blocker_sweep.py`\n')
-    for path in (Path(__file__), Path(model.__file__), Path(proposal.__file__)):
+    for path in (Path(__file__), Path(model.__file__), Path(proposal.__file__), Path(alias_grade.__file__)):
         print(f'- SHA-256 `{path.name}` = `{hashlib.sha256(path.read_bytes()).hexdigest()}`')
+    print('\nSupersedes the [earlier sweep](20261220-144452-56b1118.md). '
+          'The grader now enforces the D7 start-up discard before checking capture coherence.')
     print('\nOne sine from a zero crossing and reset, with no wanted tone. '
           'Each row measures the second half of a continuous ideal-loop run. '
           'The 255-tap integer candidate supplies the rounded PCM. '
