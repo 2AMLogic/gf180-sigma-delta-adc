@@ -252,6 +252,17 @@ only after both grades are qualified. Pending that result, the external
 attenuation figures are planning examples, and a supported blocker
 envelope remains a prerequisite to a pin-performance claim.
 
+**Complete-alias failure at 8192 Hz.** A wanted DC input of
+`(12/125)/1.05` in reference units and `g = 1.05, r = 3/8` exposes a failure
+inside the proposed matching envelope. At the planning pin level
+−78.8888 dBFS and phase π/6, the 500-word blocker-induced alias at 7808 Hz
+is −77.82516 dBFS before rounding and −78.12893 dBFS after rounding.
+The 2000-word capture gives the same verdict. This candidate requires
+more than 78.8888 dB of external attenuation for a 0 dBFS source to
+exclude the failing level. The two passes 1 dB lower cover only the
+tested drive, phase and ratios. Include the paired DC case when #2 and
+#3 qualify the pin mask. [DC and blocker record](../../sim/behavioral/records/20261220-165618-369dc9b.md)
+
 **Integration limitation for ratification.** The 8 kHz passband ends at
 the 16 kS/s Nyquist frequency. A finite filter passing the band edge
 cannot reject an arbitrary full-scale blocker immediately above it.
@@ -597,6 +608,19 @@ distinguish the two CIC timings. They are deliberate over-limit tests
 of the grader alongside the passing matching replays. The original free-running
 matching and two-tone cases remain pending because their bitstream periodicity
 or a conservative bound on their fold has yet to be established.
+
+**Free-running DC counterexample.** With nominal coefficients and a
+constant +0.192 V differential input (`12/125` reference units), exact
+rational updates return both states to reset after 500 clocks. The first
+non-DC line is 8192 Hz. Subtract the known DC component from the settled
+unrounded PCM and grade a full 125-word output period with the actual
+strobe phase. The folded power is **1.071250175e−9 V²** against
+**6.339572770e−10 V²** allowed. The independent complex sum of transition
+and stopband lines agrees word by word, including the cross term.
+The 255-tap candidate therefore fails row 3.5 under a DC input within the
+linear range. Issue #2 must demonstrate a correction on the implemented
+chain, repeat the blocker and frequency-response grades, and integrate
+the available circuit streams from #3. [DC and blocker record](../../sim/behavioral/records/20261220-165618-369dc9b.md)
 
 The serial behavioral FIR reads the pre-edge CIC history at the D7
 address on each clock and includes the last product before rounding.

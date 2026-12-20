@@ -104,6 +104,16 @@ fractional-cycle records near both output endpoints. They also cover a
 captures that would grade start-up words. The physical pin
 mask remains pending.
 
+## Free-running DC and blocker counterexamples
+
+`python3 -B sim/behavioral/dc_alias_check.py` reproduces the
+[DC and blocker record](records/20261220-165618-369dc9b.md). It exits 1 for the
+current 255-tap candidate. Exact state recurrence at 0.192 V DC allows
+the settled serial PCM to be graded over a whole output period. The
+second case grades the 8192 Hz blocker with paired wanted-only controls
+at two pin levels and two record lengths. The planning level fails before
+rounding in both lengths.
+
 ## Spectral qualification regression
 
 `test_spectral_qualification.py` exercises the PCM estimator and the
