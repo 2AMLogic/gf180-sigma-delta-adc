@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Supplemental specification feasibility check for EE findings F1, F4 and F5.
+"""Supplemental specification feasibility check for the loop and decimator.
 
 Use the ideal loop and one candidate symmetric integer FIR. The checks give
 planning evidence for issues #2 and #3; they have no circuit or RTL model.
 """
+import cmath
 import hashlib
 import math
 from pathlib import Path
@@ -105,24 +106,84 @@ def response_check():
     return pb_min, pb_max, worst
 
 
-def folded_weights(n):
-    """Squared quantized-chain response on exactly the modulator FFT bins."""
+def windowed_bins(samples):
+    """One-sided complex DFT bins with unit-RMS periodic Hann normalization."""
+    n = len(samples)
+    w = math.tau / n
+    scale = 1 / (n * math.sqrt(3 / 8))
+    bins = model.fft_radix2([
+        complex(sample * (0.5 - 0.5 * math.cos(w * i)))
+        for i, sample in enumerate(samples)
+    ])
+    return [value * scale for value in bins[:n // 2 + 1]]
+
+
+def fold_response(n):
+    """Quantized chain response, including the phase of the output strobe."""
     size = n // CIC_R
-    taps = [tap / FIR_SCALE for tap in TAPS] + [0.0] * (size - len(TAPS))
-    fir = model.rfft_mag2(taps)
-    return [cic_gain(k * model.FS_HZ / n) ** 2 * fir[min(k % size, size - k % size)]
+    taps = [complex(tap / FIR_SCALE) for tap in TAPS] + [0j] * (size - len(TAPS))
+    fir = model.fft_radix2(taps)
+    # CIC4's four moving averages delay by 2(R-1) input clocks. The first
+    # retained FIR result samples the filtered input at index DECIM-1.
+    phase_step = math.tau * (model.DECIM - 1 - 2 * (CIC_R - 1)) / n
+    return [cic_gain(k * model.FS_HZ / n) * fir[k % size] * cmath.exp(1j * phase_step * k)
             for k in range(n // 2 + 1)]
 
 
+def folded_powers(bins, response):
+    """Return total, transition-only and stopband-only powers in DAC units²."""
+    n = 2 * (len(bins) - 1)
+    output_size = n // model.DECIM
+    first_fold = math.floor(model.BW_HZ * n / model.FS_HZ) + 1
+    first_stop = math.ceil(24000 * n / model.FS_HZ)
+    transition = [0j] * output_size
+    stop = [0j] * output_size
+    for k in range(first_fold, len(bins)):
+        band = transition if k < first_stop else stop
+        value = bins[k] * response[k]
+        band[k % output_size] += value
+        # A real-input interior bin also contributes its conjugate, even
+        # when both land at the same output bin (DC or output Nyquist).
+        if k < n // 2:
+            band[-k % output_size] += value.conjugate()
+    return (sum(abs(a + b) ** 2 for a, b in zip(transition, stop)),
+            sum(abs(a) ** 2 for a in transition), sum(abs(b) ** 2 for b in stop))
+
+
+def coherent_alias_cases():
+    """Judge's two-tone reproduction through the nominal 1-bit loop."""
+    period = round(model.FS_HZ / 1000)
+    wanted = model.tone(0.8, 1, period)
+    blocker_15k = [0.0026342015927499356 / model.V_REF_V *
+                   math.cos(math.tau * 15000 * i / model.FS_HZ - 2.035592505524126)
+                   for i in range(period)]
+    blocker_17k = [0.004974662533492532 / model.V_REF_V *
+                   math.cos(math.tau * 17000 * i / model.FS_HZ - 2.7258838600724618)
+                   for i in range(period)]
+    settle = 32768
+    response = fold_response(N_CLOCKS)
+    first_fold = math.floor(model.BW_HZ * N_CLOCKS / model.FS_HZ) + 1
+    for name, sign in (('reinforcing', 1), ('cancelling', -1)):
+        drive = [a + b + sign * c for a, b, c in zip(wanted, blocker_15k, blocker_17k)]
+        bits = model.loop(drive * ((settle + N_CLOCKS) // period), model.COEF)[0][settle:]
+        bins = windowed_bins(bits)
+        # The independent-bin estimate drops cross terms between aliases.
+        independent = (abs(bins[-1] * response[-1]) ** 2 +
+                       2 * sum(abs(bins[k] * response[k]) ** 2
+                               for k in range(first_fold, len(bins) - 1)))
+        total, _, _ = folded_powers(bins, response)
+        yield name, independent * model.V_REF_V ** 2, total * model.V_REF_V ** 2
+
+
 def sampled_spectral_check():
-    weights = folded_weights(N_CLOCKS)
-    first_fold = int(model.BW_HZ * N_CLOCKS / model.FS_HZ) + 1
-    first_stop = math.ceil(24000 * N_CLOCKS / model.FS_HZ)
+    response = fold_response(N_CLOCKS)
+    tone_bin = round(model.F_TONE_HZ * N_CLOCKS / model.FS_HZ)
     worst_sqnr = (math.inf, None)
     worst_q = (0.0, None)
     worst_fold = (0.0, None, 0.0, 0.0)
     nominal = None
     for amp in (0.8, 10 ** (-3 / 20)):
+        drive = model.tone(amp, tone_bin, N_CLOCKS)
         for g in MATCH_GAIN:
             for r in R_GRID:
                 # x1/a1 and x2/a2 make the bitstream depend only on g and r.
@@ -130,19 +191,20 @@ def sampled_spectral_check():
                 # test in modulator_check.py exercises the physical ratios.
                 coef = dict(model.COEF, b1=model.COEF['a1'] * g,
                             c1=r * model.COEF['a2'] / model.COEF['a1'])
-                result = model.measure(amp, coef, N_CLOCKS)
+                bits = model.loop(drive, coef)[0]
+                bins = windowed_bins(bits)
+                psd = [2 * abs(value) ** 2 for value in bins]
+                psd[0] *= 0.5
+                psd[-1] *= 0.5
+                signal, noise = model.sqnr(psd, tone_bin)
                 key = (amp, g, r)
                 scale = (model.V_REF_V / g) ** 2
-                q_power = result['p_noise'] * scale
+                q_power = noise * scale
                 # Grade the larger of pin-referred and PCM-referred noise
                 # so neither reference convention can hide a failed fold limit.
                 fold_scale = max(scale, model.V_REF_V ** 2)
-                transition = sum(p * h for p, h in zip(result['psd'][first_fold:first_stop],
-                                                        weights[first_fold:first_stop])) * fold_scale
-                stop = sum(p * h for p, h in zip(result['psd'][first_stop:],
-                                                  weights[first_stop:])) * fold_scale
-                folded = transition + stop
-                worst_sqnr = min(worst_sqnr, (result['sqnr_db'], key))
+                folded, transition, stop = (p * fold_scale for p in folded_powers(bins, response))
+                worst_sqnr = min(worst_sqnr, (10 * math.log10(signal / noise), key))
                 worst_q = max(worst_q, (q_power, key))
                 worst_fold = max(worst_fold, (folded, key, transition, stop))
                 if amp == 0.8 and g == 1.0 and r == R_NOM:
@@ -213,6 +275,8 @@ def main():
     print('\nCommand: `python3 -B sim/behavioral/proposal_check.py`')
     for path in (Path(__file__), Path(model.__file__)):
         print(f'\nSHA-256 `{path.name}`: `{hashlib.sha256(path.read_bytes()).hexdigest()}`')
+    print('\nSupersedes the [independent-bin feasibility run](20261220-101638-cc9661f.md). '
+          'The row 3.5 grader now keeps the relative phase of aliases at each output bin.')
     print('\nAll results are behavioral. For the filter, the committed integers are a feasibility witness.')
     pb_min, pb_max, (margin, f) = response_check()
     print(f'\nCandidate: {len(TAPS)} taps, sum {sum(TAPS)}, coefficient extrema {min(TAPS)} to {max(TAPS)}.')
@@ -226,10 +290,21 @@ def main():
     print(f'\nWorst ideal SQNR {sqnr[0]:.4f} dB at (amplitude, g, r) = {sqnr[1]}.')
     print(f'Worst input-referred in-band quantization noise {q[0]:.6e} V² at {q[1]} '
           f'(allocation {Q_LIMIT:.6e} V²).')
-    print(f'Worst folded noise (larger of pin- and PCM-referred) {folded[0]:.6e} V² at {folded[1]} '
-          f'(transition {folded[2]:.6e}, stopband {folded[3]:.6e} V²; allocation {FOLD_LIMIT:.6e} V²).')
-    print(f'Nominal 0.8-reference folded noise {nominal[0]:.6e} V² '
-          f'(transition {nominal[1]:.6e}, stopband {nominal[2]:.6e} V²).', flush=True)
+    print(f'\nWorst phase-preserving folded noise (larger of pin- and PCM-referred) '
+          f'{folded[0]:.6e} V² at {folded[1]} (allocation {FOLD_LIMIT:.6e} V²).')
+    for label, (total, transition, stop) in (
+        ('Worst case', (folded[0], folded[2], folded[3])), ('Nominal 0.8-reference case', nominal)
+    ):
+        print(f'{label}: total {total:.6e}, transition alone {transition:.6e}, '
+              f'stopband alone {stop:.6e}, cross term {total - transition - stop:+.6e} V².')
+    print('\nCoherent 15 and 17 kHz aliases on the nominal 1 kHz drive (pre-rounding):')
+    alias_verdicts = {}
+    for name, independent, total in coherent_alias_cases():
+        passed = total <= FOLD_LIMIT
+        alias_verdicts[name] = passed
+        print(f'- {name}: independent-bin estimate {independent:.6e} V², '
+              f'phase-preserving {total:.6e} V² ({"PASS" if passed else "FAIL"} against row 3.5).',
+              flush=True)
     level, blocker_gain, pcm = blocker_check()
     print(f'\n15 kHz blocker at {level:.2f} dBFS, all 25 wide-stress ratio sets, '
           f'worst bitstream fundamental gain {blocker_gain[0]:+.4f} dB at {blocker_gain[1]}.')
@@ -244,6 +319,7 @@ def main():
         'sampled matching SQNR': sqnr[0] > model.SQNR_MIN_DB,
         'quantization allocation': q[0] <= Q_LIMIT,
         'folded noise allocation': folded[0] <= FOLD_LIMIT,
+        'coherent alias regression': alias_verdicts == {'reinforcing': False, 'cancelling': True},
         'sampled blocker gain': blocker_gain[0] <= 1.75,
         'rounded blocker alias': pcm[0] <= -78,
         'DC and rounding': dc == [-32768, -4096, 4096, 32767] and ties == [-1, 0, 0, 1],
