@@ -56,18 +56,32 @@ def required_coverage(short_words, long_words):
             if abs(k - k0) > 4 and (k <= guard or abs(k - k0) <= guard)}
 
 
+def valid_power_bound(value):
+    """A measured power bound must be finite and nonnegative."""
+    if isinstance(value, bool):
+        return False
+    try:
+        return math.isfinite(value) and value >= 0
+    except (TypeError, OverflowError):
+        return False
+
+
 def coverage_metrics(signal_lower, residual, required, bounds, *,
                      remaining_total_error=None, remaining_spur_error=None):
     """Apply circuit bounds across the entire long residual spectrum."""
-    if signal_lower is None or not required.issubset(bounds):
+    if not valid_power_bound(signal_lower) or signal_lower == 0:
+        return None
+    if not required.issubset(bounds):
         return None
     # Short-record agreement does not supply either remaining-band bound.
     for error in (remaining_total_error, remaining_spur_error):
-        if error is None or not math.isfinite(error) or error < 0:
+        if not valid_power_bound(error):
             return None
     conservative = residual.copy()
     # Bounds may also cover leakage outside the minimum required intervals.
     for k, bound in bounds.items():
+        if not valid_power_bound(bound):
+            return None
         conservative[k] = max(residual[k], bound)
     total_upper = sum(conservative.values()) + remaining_total_error
     spur_upper = largest_spur_power(conservative) + remaining_spur_error
@@ -158,8 +172,19 @@ class SpectralQualification(unittest.TestCase):
                 del incomplete[min(required)]
                 self.assertIsNone(coverage_metrics(
                     signal_lower, model_residual, required, incomplete, **errors))
-                self.assertIsNone(coverage_metrics(
-                    None, model_residual, required, bounds, **errors))
+                spur_bin = round(spur_hz * LONG_WORDS / F_OUT_HZ)
+                invalid_bounds = (None, math.nan, math.inf, -math.inf, -1.0, "missing", True)
+                for invalid in invalid_bounds:
+                    with self.subTest(bin_bound=invalid):
+                        bad_bounds = bounds.copy()
+                        for k in range(spur_bin - 4, spur_bin + 5):
+                            bad_bounds[k] = invalid
+                        self.assertIsNone(coverage_metrics(
+                            signal_lower, model_residual, required, bad_bounds, **errors))
+                for invalid in (*invalid_bounds, 0.0):
+                    with self.subTest(tone_bound=invalid):
+                        self.assertIsNone(coverage_metrics(
+                            invalid, model_residual, required, bounds, **errors))
                 bounded_sndr, bounded_sfdr = coverage_metrics(
                     signal_lower, model_residual, required, bounds, **errors)
                 self.assertLess(bounded_sndr, SNDR_TARGET_DB)
@@ -178,6 +203,14 @@ class SpectralQualification(unittest.TestCase):
         self.assertAlmostEqual(bounded_sndr, model_long)
         self.assertGreater(bounded_sndr, SNDR_TARGET_DB)
         self.assertGreater(bounded_sfdr, SFDR_TARGET_DB)
+
+        # An optional leakage bin follows the same power-bound rule.
+        extra_bin = max(required) + 1
+        bounds[extra_bin] = 0.0
+        self.assertEqual(coverage_metrics(model_signal, model_residual, required, bounds, **errors),
+                         (bounded_sndr, bounded_sfdr))
+        bounds[extra_bin] = math.nan
+        self.assertIsNone(coverage_metrics(model_signal, model_residual, required, bounds, **errors))
 
     def test_remaining_band_requires_model_error_bounds(self):
         # Both short comparisons agree within 3 dB, and the long model

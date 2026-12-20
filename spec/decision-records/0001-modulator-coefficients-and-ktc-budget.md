@@ -613,11 +613,13 @@ large-signal drive also require `W_upper ≤ S_lower·10^(−80/10)` for
 independently established aggregate full-band upper bound may be used
 if it bounds both the total residual and the largest spur, including
 contributions across the interval edges.
-If any required coverage, applicable remaining-band error bound or
-signal-power bound is missing, the associated spectral qualification
-stays pending. If a conservative bound exceeds a target's allowed power,
-the model cannot qualify that row until tighter circuit evidence or a
-qualifying long circuit record establishes a pass.
+Every supplied per-bin power bound and remaining-band error allowance
+must be finite and nonnegative. The tone-power lower bound must be
+finite and strictly positive to grade these driven tests. The associated
+spectral qualification stays pending if any required bound is missing or
+any supplied bound is unusable. If a conservative bound exceeds a
+target's allowed power, the model cannot qualify that row until tighter
+circuit evidence or a qualifying long circuit record establishes a pass.
 
 **Synthetic qualification regression.** The [spectral qualification test](../../sim/behavioral/test_spectral_qualification.py)
 uses a −3 dBFS, 1 kHz sine and Gaussian white noise (RMS
