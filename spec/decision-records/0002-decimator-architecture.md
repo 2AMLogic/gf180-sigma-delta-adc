@@ -7,7 +7,7 @@
 - **Evidence**: the ideal-loop bitstream noise spectrum of behavioral record
   [`sim/behavioral/records/20261220-125601-4a2fbfd.md`](../../sim/behavioral/records/20261220-125601-4a2fbfd.md)
   and analytic filter responses. The supplemental [integer-filter
-  feasibility record](../../sim/behavioral/records/20261220-155925-cee7c16.md)
+  feasibility record](../../sim/behavioral/records/20261220-162357-7df4599.md)
   exercises a concrete 255-tap candidate and settled PCM arithmetic in
   Python. RTL and circuit qualification are pending.
 - **Spec lines affected**: `spec/target-spec.md` §3, rows 3.1–3.8 (all new;
@@ -164,7 +164,7 @@ input including the wanted signal must also stay within row 2.7.
 DR-0001 §2 gives the DC gain range `b1/a1 = 0.8182…1.2222` in the
 ratio sweep. Its maximum corresponds to `20·log10(1.1/0.9) = +1.7430 dB`.
 The table uses +1.75 dB as an illustrative gain, rounded up from DC.
-The [single-blocker sweep](../../sim/behavioral/records/20261220-155925-1882545.md)
+The [single-blocker sweep](../../sim/behavioral/records/20261220-162643-7df4599.md)
 rules it out as a broadband upper bound even in the ideal model. At
 150 kHz and ±1.60 V, the `(1.1, 1.1, 1.1, 0.9)` ratio multipliers give
 `b1/a1 = 1` at DC and **+3.53066 dB** fundamental gain at the blocker.
@@ -175,6 +175,8 @@ and drive needs its own evidence before the pin limit can be published.
 | Blocker | Folded frequency | Minimum digital attenuation | Isolated-line planning attenuation for a 0 dBFS source at +1.75 dB gain (rounded up to 0.01 dB) |
 |---|---|---|---|
 | Just above 8 kHz | Just below 8 kHz | approaches −0.1 dB | approaches 79.85 dB |
+| 8062.5 Hz | 7937.5 Hz | 0.212891 dB | ≥ 79.54 dB |
+| 8093.75 Hz | 7906.25 Hz | 0.369336 dB | ≥ 79.39 dB |
 | 15 kHz | 1 kHz | 34.94375 dB | ≥ 44.81 dB |
 | 20 kHz | 4 kHz | 59.975 dB | ≥ 19.78 dB |
 | 24 kHz | 8 kHz | 80 dB | 0 dB |
@@ -201,7 +203,7 @@ the first alias band and the stopband, including aliases at DC and
 Nyquist. Pin levels beyond the coverage of the complete-alias evidence
 remain pending.
 
-The [supplemental behavioral check](../../sim/behavioral/records/20261220-155925-cee7c16.md)
+The [supplemental behavioral check](../../sim/behavioral/records/20261220-162357-7df4599.md)
 uses a coherent 15 kHz tone at −44.81 dBFS from reset for 2¹⁸ clocks
 at nominal and all 24 wide-stress ratio sets. The largest settled
 analog-input-to-ideal-bitstream gain is +1.7431 dB. With the integer FIR
@@ -214,30 +216,41 @@ The wide-stress corner gives **−77.98325 dBFS** in 512 retained words and
 attenuation gives −78.95024 and −78.99667 dBFS in those runs.
 This is a sampled recovery at that frequency and corner.
 
-The same [blocker record](../../sim/behavioral/records/20261220-155925-1882545.md)
-adds 72 complete-alias observations at 8062.5 Hz and 15 kHz. At each
-frequency it tests the planning pin level and 1 dB below it at nominal
-`(g,r)` and the two sampled matching endpoints
-`(0.95, 0.27613636)` and `(1.05, 0.50416667)`. For each setting it tests
-blocker phases 0 and π/2 rad with wanted input off, +0.5 reference DC
-or a 0.5-reference sine at the aliased frequency. Each paired run has
-the same wanted waveform, corner and reset-to-strobe timing as its
-blocker-off control. Grade the final 512 words of 262,144 clocks before
-and after rounding. All 72 sampled grades pass both PCM limits.
+The same [blocker record](../../sim/behavioral/records/20261220-162643-7df4599.md)
+also samples the complete alias at the planning pin level and 1 dB
+below it at 8062.5 Hz, 8093.75 Hz and 15 kHz. It uses nominal
+`(g,r)` and all four combinations of the matching-envelope endpoints
+`g = 0.95, 1.05` and `r = 0.27613636, 0.50416667`. Each setting
+uses blocker phases 0 and π/2 rad and, at 8093.75 Hz, 13/3 rad (the
+phase of the counterexample). Each is tested with wanted input off,
++0.5 reference DC or a 0.5-reference sine at the alias frequency.
+Each pair shares the wanted waveform, ideal-loop ratios and
+reset-to-strobe timing. Grade the final 512 words of 262,144 clocks
+before and after rounding. All 210 sampled grades pass both PCM
+limits, including 45 observations at each of the two 8093.75 Hz levels.
 
 | Blocker | Planning pin level (dBFS) | Worst sampled level before rounding (dBFS) | Worst sampled level after rounding (dBFS) |
 |---|---:|---:|---:|
 | 8062.5 Hz | −79.537109 | −79.18295 | −79.00357 |
+| 8093.75 Hz | −79.380664 | −79.18556 | −79.19086 |
 | 15 kHz | −44.806250 | −86.25488 | −85.42527 |
 
-These maxima cover 18 observations at each planning level. The earlier
-wide-stress failures remain part of the evidence. The sampled matching
-results leave the between-sample behavior, the remaining wanted drives
-and phases, and PVT unqualified. #3 and #2 still have to establish the
-frequency-dependent pin limits using the complete alias in the actual
-implementation, including bounds on the measurement uncertainty and
-coverage between sampled conditions. Publish the maximum verified pin
-level and its applicable conditions only after both grades are qualified.
+These maxima cover 30 observations at each planning level, except
+8093.75 Hz with 45. The earlier 8093.75 Hz −77.6406640625 dBFS
+failure remains a counterexample to grading the isolated line alone.
+The new planning-level samples give at least 1.00 dB of observed
+complete-alias margin at the three frequencies. A continuous
+frequency, drive and phase envelope requires further coverage or
+conservative bounds.
+The earlier wide-stress failures, including at the 8062.5 Hz
+and 8125 Hz planning levels, remain part of the evidence. #3 and #2
+still have to establish the frequency-dependent pin limits using the
+complete alias in the implementation, including bounds on measurement
+uncertainty, coverage between sampled conditions, and circuit PVT.
+Publish the maximum verified pin level and its applicable conditions
+only after both grades are qualified. Pending that result, the external
+attenuation figures are planning examples, and a supported blocker
+envelope remains a prerequisite to a pin-performance claim.
 
 **Integration limitation for ratification.** The 8 kHz passband ends at
 the 16 kS/s Nyquist frequency. A finite filter passing the band edge
@@ -530,7 +543,7 @@ limit in D3.
 ### Quantized feasibility candidate
 
 The earlier envelope describes a design trade-off. The supplemental
-[behavioral record](../../sim/behavioral/records/20261220-155925-cee7c16.md)
+[behavioral record](../../sim/behavioral/records/20261220-162357-7df4599.md)
 and [`proposal_check.py`](../../sim/behavioral/proposal_check.py) exercise
 an actual symmetric 255-tap, signed 17-bit FIR at 128 kS/s, with integer
 sum 262144 and scale 2⁻¹⁸. A linear programming design (SciPy 1.18.1,
@@ -624,9 +637,9 @@ Issue #2 must repeat the reset and final-tap checks on the retargeted RTL.
   attenuation from the worst complete aliases before and after rounding,
   using #3's blocker-only streams and aligned pairs for nonzero wanted
   inputs. Check coherence on the retained interval after D7 discard.
-  Replay the recorded 8062.5 Hz
-  pin-level miss and the 150 kHz unity-DC-gain corner on the implemented
-  filter as controls when deriving the qualified mask.
+  Replay the recorded 8062.5 Hz pin-level miss, the 8093.75 Hz
+  isolated-line false pass and the 150 kHz unity-DC-gain corner on the
+  implemented filter as controls when deriving the qualified mask.
 - Verify the RTL against the bit-exact `Decimator` model with the
   behavioral bitstream and D6's known DC codes. At 256 taps compare every
   MAC input against the frame's starting sample history, including taps
@@ -634,7 +647,9 @@ Issue #2 must repeat the reset and final-tap checks on the retargeted RTL.
   integrator at edges 31, 63, …, and that the FIR uses the prior
   frame's final CIC sample as its newest sample. Check the last product participates, every strobe from
   reset matches D7, and a second reset restarts the same discard count.
-  Apply MAC values immediately below and at each half-LSB tie (`−2²¹−1`,
+  Check the earliest contributing input clock with the D7 impulse
+  regression, then use #3's settling bound to report the first settled
+  integrated word and its time from reset. Apply MAC values immediately below and at each half-LSB tie (`−2²¹−1`,
   `−2²¹`, `2²¹−1`, `2²¹`), expecting −1, 0, 0, +1 respectively, and
   explicitly test both saturation rails. Enforce the pins in `reuse.lock.json`.
   Issue #4 then records the placed digital activity power and routed

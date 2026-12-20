@@ -48,18 +48,26 @@ steady DC codes and half-LSB rounding ties. These are Python feasibility
 checks. Circuit model, mismatch, final RTL timing and routed results
 remain qualification tests in #2, #3 and #4.
 
-The [supplemental record](records/20261220-155925-cee7c16.md) includes
+The [supplemental record](records/20261220-162357-7df4599.md) includes
 the current hashes of both scripts and exact periodic-replay row 3.5 results.
 The re-run reproduces every prior supplemental numerical result and verdict.
 In the regression, 15 and 17 kHz fold onto the same 1 kHz output bin.
 The reinforcing replay exceeds the allocation and the cancelling replay
 passes. Both would pass if their aliases were added as powers. The
 97-clock right rotation of the reinforcing replay also fails with the
-pinned four-clock CIC register delay and fixed strobes. The serial PCM model reads the pre-edge CIC history on each MAC
-clock. A direct moving-average and convolution reference checks the
+pinned four-clock CIC register delay and fixed strobes. For a short
+periodic replay, fold FIR taps modulo the CIC period before the FFT.
+The periodic FFT helpers accept a power-of-two record length of at
+least 256 clocks. The 4096-clock regression checks the same filtered
+fold as an 8192-clock repetition of that record.
+The serial PCM model reads the pre-edge CIC history on each MAC clock.
+A direct moving-average and convolution reference checks the
 255-tap candidate and a 256-tap timing fixture. The fixture resets on a
 would-be strobe and checks every output edge through word 34 (active
-edge 8703) after both resets. For the 100 matching streams, the first
+edge 8703) after both resets. The impulse test checks the earliest
+contributing decision clock (edge 159) at word 34 for 256 taps.
+The integrated start-up rule in DR-0002 D7 additionally needs the
+circuit settling edge. For the 100 matching streams, the first
 4096 clocks beyond each capture are compared with the start of the
 replay. All 100 diverge. The free-running fold remains pending. The phase +2 rad
 band-edge regression reproduces the former Hann false pass and checks the
@@ -70,19 +78,20 @@ versions used for that run.
 ## Single-blocker sweep
 
 `python3 -B sim/behavioral/blocker_sweep.py` reproduces the
-[blocker record](records/20261220-155925-1882545.md). It measures bitstream
+[blocker record](records/20261220-162643-7df4599.md). It measures bitstream
 gain and rounded PCM at five coherent frequencies, two drives and three
-sets of ratios. The complete-alias table adds 72 observations at
-8062.5 Hz and 15 kHz with nominal and two matching-envelope settings,
-two phases, two pin levels and wanted input off, DC or a coincident
-sine. All these sampled cases pass both the unrounded and rounded grades.
+sets of ratios. The complete-alias table adds 210 observations at
+8062.5 Hz, 8093.75 Hz and 15 kHz with nominal and all four matching-envelope
+corners, two phases (three for the 8093.75 Hz counterexample frequency),
+two pin levels and wanted input off, DC or a coincident sine.
+All these sampled cases pass both the unrounded and rounded grades.
 The −6000 dBFS display floor denotes zero estimated PCM amplitude. The 8062.5 Hz case exceeds the −78 dBFS limit at the
 isolated-line planning level in two record lengths at the wide-stress corner.
 At 150 kHz a corner with unity DC gain exceeds the +1.75 dB allowance.
 
 The sweep uses the isolated-fundamental planning allocation from DR-0002 D3
-to choose its drives. Its PASS and FAIL entries cover the sampled rounded
-PCM. `alias_grade.py` grades the complete blocker-only bin, or the
+to choose its drives. Its first table grades rounded PCM and its second table grades
+both the unrounded and rounded PCM. `alias_grade.py` grades the complete blocker-only bin, or the
 blocker-induced error when a wanted input is present. For the latter,
 supply an aligned wanted-only stream (`wanted_only_bits`). It subtracts
 the unrounded outputs for one grade and the final signed PCM words for

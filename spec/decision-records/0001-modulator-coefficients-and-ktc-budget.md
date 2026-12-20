@@ -8,7 +8,7 @@
   [`sim/behavioral/records/20261220-125601-4a2fbfd.md`](../../sim/behavioral/records/20261220-125601-4a2fbfd.md),
   script [`sim/behavioral/modulator_check.py`](../../sim/behavioral/modulator_check.py)
   (sha256 `447abb40…1f8974`, printed in the record). The supplemental
-  [matching and quantized-filter feasibility record](../../sim/behavioral/records/20261220-155925-cee7c16.md)
+  [matching and quantized-filter feasibility record](../../sim/behavioral/records/20261220-162357-7df4599.md)
   uses the same ideal loop and adds a spectral matching study. Circuit and
   silicon evidence is pending.
 - **Spec lines affected**: `spec/target-spec.md` rows 2.4–2.7, 2.9
@@ -366,8 +366,8 @@ non-idealities of #3 have to live on against the 74 dB row.
   With external ideal references of 0.65 V and 2.65 V, the nominal
   voltage distances to the rails at VDD = 2.97 V are 0.65 V and 0.32 V.
   Check the loaded DAC switches and reference/CM headroom at that
-  supply and the other corner points; these voltage distances alone
-  establish no switch or OTA settling margin. Establish the effective gain
+  supply and the other corner points. Establish actual switch and OTA
+  settling margins as well as the effective gain
   `g = b1/a1` and the four physical ratios by the acceptance rule in §5,
   including sampling switch and extracted routing parasitics. The pinned
   PDK's MIM Monte Carlo section cannot supply the relative variation of
@@ -714,7 +714,7 @@ as its nominal value. This caps the effective feedback-range drive at
 coordinates `x1/a1`, `x2/a2` the loop depends on `g` and
 `r = a1·c1/a2`; keep the full stressed `r` interval
 `[(3/8)·0.9²/1.1, (3/8)·1.1²/0.9] = [0.276136…, 0.504167…]`.
-The [supplemental record](../../sim/behavioral/records/20261220-155925-cee7c16.md)
+The [supplemental record](../../sim/behavioral/records/20261220-162357-7df4599.md)
 samples five gain values across the proposed matching interval and ten
 `r` values covering both endpoints, intermediate values and nominal.
 At 0.8 reference and −3 dBFS, each of the 100 cases uses a coherent 1 kHz tone
