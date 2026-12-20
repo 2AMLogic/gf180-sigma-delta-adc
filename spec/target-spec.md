@@ -27,9 +27,11 @@
 - **Simulated, never measured.** Every figure quoted as evidence is
   simulated. Nothing is measured until silicon exists (`measurements/` is
   empty).
-- **Evidence codes.** **B** behavioral model of the ideal loop
+- **Evidence codes.** **B** behavioral model
   ([`sim/behavioral/`](../sim/behavioral/README.md)); **T** transistor-level
-  ngspice; **P** post-layout; **RTL** cocotb and gate-level simulation. The
+  ngspice; **P** post-layout; **RTL** cocotb and gate-level simulation.
+  B results distinguish the ideal loop from the circuit-calibrated,
+  cross-checked model defined in DR-0001 §4. The
   current behavioral evidence is record
   [`20261220-095510-72d674e`](../sim/behavioral/records/20261220-095510-72d674e.md).
   The supplemental [matching and integer-filter feasibility run](../sim/behavioral/records/20261220-101638-cc9661f.md)
@@ -43,7 +45,7 @@
 | # | Condition | Value | Test condition |
 |---|---|---|---|
 | 1.1 | Supply voltage `VDD` / `VSS` | **3.3 V ± 10 % (2.97–3.63 V)** across `-40 °C` to `125 °C`, `gf180mcuD` 3.3 V CMOS devices and MIM capacitors | evaluate electrical performance at the 45 PVT points below. Row 2.8 specifies a nominal power limit and row 2.10 grades one routed footprint |
-| 1.2 | PVT grid | process `tt`, `ff`, `ss`, `fs`, `sf` × `-40`, `27`, `125 °C` × `2.97`, `3.30`, `3.63 V` | T and P evidence, one result per point. Identify the typical point and each metric's worst observed T point for post-layout spectral anchors |
+| 1.2 | PVT grid | process `tt`, `ff`, `ss`, `fs`, `sf` × `-40`, `27`, `125 °C` × `2.97`, `3.30`, `3.63 V` | T extraction, loaded swing and short circuit/model cross-checks at all 45 points. Use circuit-calibrated B long records at each passing point or qualifying long T runs. Identify the typical point and the worst point per metric for P extraction, cross-check and long-record re-evaluation (DR-0001 §4) |
 | 1.3 | Reference and common mode | `V_REFP − V_REFN = 2.0 V` around `VCM = 1.65 V`, supplied from outside the block | ideal sources in T and P; reference noise is not part of this block |
 | 1.4 | MIM capacitor corner | `cap_mim_2f0fF` of the installed PDK; noise and swing rows use the corner that makes them worst (`ff` for noise: −10 % capacitance) | T with the PDK `mimcap` library sections |
 
@@ -54,10 +56,10 @@
 | 2.1 | Modulator clock `f_s` | **4.096 MHz** | — | measure the input period (244.140625 ns), count 256 rising edges between output strobes and measure their 62.5 µs interval in RTL simulation |
 | 2.2 | Decimation ratio and oversampling ratio | **`f_s / f_out = 256`, `N = f_s/(2·f_B) = 256`** (README: `OSR = 128`) | Deferred `N = 512` stretch at 4.096 MHz and 4 kHz bandwidth (README: `OSR = 256`) | Count 32 × 8 clocks per nominal output strobe (128 → 16 kS/s). For future stretch verification, count 64 clocks per CIC sample (64 kS/s) and eight CIC samples per FIR output (8 kS/s), or 512 clocks per output strobe |
 | 2.3 | Signal bandwidth and output rate | **`f_B = 8 kHz`, `f_out = f_s/256 = 16 kS/s`** | 4 kHz, 8 kS/s in the deferred row 2.2 mode | The recoverable tone band is below 8 kHz for arbitrary phase. The 8 kHz filter-response endpoint is graded in row 3.3. Count output strobes in RTL simulation |
-| 2.4 | Fixed-tone SNDR / ENOB | **`SNDR ≥ 74 dB` (`ENOB ≥ 12.0 bits`)** at `f_in = 1 kHz`, `-3 dBFS` differential, over `0–8 kHz` | `SNDR ≥ 84 dB` (`13.7 bits`) | FFT of the decimated output, ≥ 2^16 output samples, coherent tone, 4-term Blackman-Harris window, DC and tone bins excluded as stated per record; T at all 45 points, P at the anchors; report any amplitude-sweep peak separately. B gives the quantization floor |
-| 2.5 | Dynamic range | **`≥ 78 dB`** | `≥ 86 dB` | `DR = 10·log10(P_0dBFS / P_N)` with `P_N` the input-referred thermal plus quantization noise in `0–8 kHz`; grade the unweighted decimated SNDR at `-60 dBFS` plus 60 dB with circuit noise included. Reconcile with the noise budget of [DR-0001](decision-records/0001-modulator-coefficients-and-ktc-budget.md) with component estimates checked at `125 °C` |
-| 2.6 | SFDR | **`≥ 80 dB`** at `f_in = 1 kHz`, `-3 dBFS`, over `0–8 kHz` | `≥ 90 dB` | FFT of the decimated output, worst spur in `0–8 kHz` relative to the tone; T at all 45 points |
-| 2.7 | Differential input range | **`±1.60 V` differential (`0.8·V_REF`, `-1.94 dBFS`, written `-2 dBFS`) around `VCM = 1.65 V`**, linear; full scale `0 dBFS = ±2.0 V` differential | — | B: integrator swing at `-2 dBFS` (row 2.9) and sampled ideal spectral margin with `0.95 ≤ b1/a1 ≤ 1.05` (DR-0001 §5). T: demonstrate that effective input/DAC matching range with the pinned PDK models across all 45 points and mismatch Monte Carlo; rows 2.4 and 2.6 must hold at `-2 dBFS` with circuit noise and the actual decimator |
+| 2.4 | Fixed-tone SNDR / ENOB | **`SNDR ≥ 74 dB` (`ENOB ≥ 12.0 bits`)** at `f_in = 1 kHz`, `-3 dBFS` differential, over `0–8 kHz` | `SNDR ≥ 84 dB` (`13.7 bits`) | FFT of the decimated output, ≥ 2^16 output samples, coherent tone, 4-term Blackman-Harris window, DC and tone bins excluded as stated per record. Use circuit-calibrated B with a passing T cross-check or a qualifying long T run at every one of the 45 points. Repeat with P evidence at the anchors (DR-0001 §4). Report any amplitude-sweep peak separately. Ideal B gives the quantization floor |
+| 2.5 | Dynamic range | **`≥ 78 dB`** | `≥ 86 dB` | `DR = 10·log10(P_0dBFS / P_N)` with `P_N` the input-referred thermal plus quantization noise in `0–8 kHz`; grade the unweighted decimated SNDR at `-60 dBFS` plus 60 dB with circuit noise included, using the long-record and cross-check protocol in DR-0001 §4. Reconcile with the noise budget of [DR-0001](decision-records/0001-modulator-coefficients-and-ktc-budget.md) with component estimates checked at `125 °C` |
+| 2.6 | SFDR | **`≥ 80 dB`** at `f_in = 1 kHz`, `-3 dBFS`, over `0–8 kHz` | `≥ 90 dB` | FFT of the decimated output, worst spur in `0–8 kHz` relative to the tone; use the same long-record and cross-check protocol as row 2.4 at all 45 points and P anchors |
+| 2.7 | Differential input range | **`±1.60 V` differential (`0.8·V_REF`, `-1.94 dBFS`, written `-2 dBFS`) around `VCM = 1.65 V`**, linear; full scale `0 dBFS = ±2.0 V` differential | — | B: integrator swing at `-2 dBFS` (row 2.9) and sampled ideal spectral margin with `0.95 ≤ b1/a1 ≤ 1.05` (DR-0001 §5). T: demonstrate that effective input/DAC matching range with the pinned PDK models across all 45 points and mismatch Monte Carlo. Rows 2.4 and 2.6 must also pass at `-2 dBFS` with circuit noise and the actual decimator, using the DR-0001 §4 qualification protocol at this drive |
 | 2.8 | Total active power, analog modulator + digital decimator | **`≤ 3.5 mW`** at `tt`, `27 °C`, `3.3 V` | `≤ 2.0 mW` | analog: mean `VDD` current of the modulator over ≥ 2^14 clocks in T; digital: gate-level power of the placed-and-routed decimator with the modulator bitstream as activity; multiply mean current by VDD and report analog power, digital power and their sum for one channel at 16 kS/s. External reference-driver power is excluded. Combine #3 analog current and #4 placed digital activity records against the 3.5 mW total. DR-0001 §4 gives planning allocations |
 | 2.9 | Integrator output swing | **from post-reset edge 0, up to `-2 dBFS`, each integrator's differential peak-to-peak envelope is ≤ 70 % of VDD and each node's envelope is ≤ 70 % of its available symmetric linear OTA range about VCM** | — | B assumes 1.40 Vpp linear range per node and checks both limits with `python3 -I sim/behavioral/modulator_check.py` from zero state on the 1 kHz tone starting at a rising zero crossing and at either peak, and on each of 129 DC levels from −0.8 to +0.8 `V_REF`. Grade every updated state at nominal ratios, eight single-ratio changes and all 16 joint ±10 % endpoints for `(b1,a1,c1,a2)`. T must characterize each loaded OTA’s linear range and check both fractions from reset for ≥ 2^14 clocks at all 45 points ([DR-0001](decision-records/0001-modulator-coefficients-and-ktc-budget.md) §4) |
 | 2.10 | Macro area, modulator + routed digital decimator | **`≤ 0.40 mm²`** | `≤ 0.25 mm²` | `klt` area of the DRC-clean, LVS-matched modulator-plus-decimator layout. Report integrated macro width, height and bounding-box area, using #3 analog and #4 placed digital evidence |
@@ -95,21 +97,28 @@ input/DAC gain recovers a minimum of 95.28 dB at the sampled spectral
 cases. The candidate 255-tap FIR in DR-0002 §3 passes the sampled integer
 response, folded-noise and rounded PCM blocker checks.
 
-Circuit and RTL qualification is a subsequent milestone. Issues #2 and
-#3 depend on this proposed specification; issue #4 depends on the
-implemented digital partition. The following evidence is required for
-the implemented converter. Its status is pending for every listed row.
+This proposed-specification milestone defines the design-to limits and
+test conditions of issue #1. Circuit, RTL and physical qualification
+requires the implementations in issues #2–#4. The qualification
+evidence in the table is pending. Issue #2 waits on #1's ratified
+decimator requirements, #3 is also blocked by #1, and #4 waits on #2.
+Requiring implementation qualification of these rows before the initial
+target specification can merge would create a dependency cycle. The
+initial specification and the subsequent implementation evidence each
+need their applicable reviews.
 
 | Rows | Required qualification | Owner |
 |---|---|---|
-| 1.1–1.4, 2.4–2.7, 2.9 | Pinned GF180 netlists and PDK bench, 45-point loaded swing and settling, MIM mismatch distribution and matching constraint, decimated SNDR, DR and SFDR at the stated drives, post-layout spectral anchors | #3, with decimator from #2 |
+| 1.1–1.4, 2.9 | Pinned GF180 netlists, model sections and bench, 45-point loaded linear range about VCM, swing from reset and settling with actual phase timing; worst PVT per metric (DR-0001 §4) | #3 |
+| 2.4–2.7 | PDK mismatch Monte Carlo and extracted effective gain ratios, noise-inclusive SNDR and SFDR at −3 dBFS and ±1.60 V, DR at −60 dBFS; 45-point calibrated model with passing short T spectral cross-checks and post-layout anchors (DR-0001 §§4–5) | #3, with decimator from #2 |
 | 2.8, 2.10 | Analog nominal current, placed digital activity power, combined channel power and integrated DRC-clean/LVS-matched macro dimensions | #3 and #4, integration |
 | 3.1, 3.3–3.5 | Implemented integer coefficients, quantized response and all non-ideal spectral sums, frequency-dependent maximum pin level and actual rounded PCM blocker results | #2 with #3 |
 | 2.1–2.3, 2.11, 3.2, 3.6–3.8 | Bit-exact RTL from reset, actual clock/strobe periods, last-tap inclusion and addressing, first usable word 34 at edge 8703 for 256 taps, polarity, DC codes, rounding ties and saturation | #2 |
 
 If circuit or RTL evidence exposes a failed target, record the result
-and revisit the design through a decision record. The proposal sets
-the acceptance limits needed by the dependent implementation issues.
+and revisit the design through a decision record. Reporting a row as
+qualified requires the applicable evidence in this table. The proposed
+limits and the ideal behavioral results do not establish those passes.
 
 - **Not in this block:** the on-die bandgap and reference buffer and any
   input mux or PGA (README, "Not being built yet").

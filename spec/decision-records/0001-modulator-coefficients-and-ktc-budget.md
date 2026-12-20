@@ -291,15 +291,96 @@ non-idealities of #3 have to live on against the 74 dB row.
 - **Comparator.** At the nominal tone the second integrator reaches
   0.0368·V_REF (0.074 V differential peak). Recheck comparator offset and
   hysteresis at this smaller signal level in #3.
-- **Noise, settling, charge injection and finite gain** are verified at the
-  45 PVT points in T and compared against the behavioral loop extended with
-  the upstream model's non-ideality parameters (finite gain as a leaky pole,
-  settling error, charge-injection offset and gain error, `kT/C` variance,
-  comparator offset and hysteresis, jitter). Pin the model sections, device
-  netlists, bench and toolchain in the existing `sim/harness` framework.
-  Record the 45-point T grid with the worst result and its PVT identity
-  for each spectral, settling and swing metric; reproduce those anchors
-  and the typical point with extracted netlists (P).
+- **Noise, settling, charge injection and finite gain** are characterized at
+  the 45 PVT points in T. The spectral qualification uses the
+  transistor-calibrated behavioral model and cross-check below. Pin the
+  model sections, device netlists, bench and toolchain in the existing
+  `sim/harness` framework.
+
+### Spectral qualification: transistor/behavioral evidence split (rows 2.4–2.7)
+
+Adopt the cross-check approach of
+[sky130 DR-001 at `9e7fbce1`](https://github.com/2AMLogic/sky130-sigma-delta-adc/blob/9e7fbce1cecad19c9907977535ad8bae1cd82695/spec/decisions/DR-001-evidence-split.md).
+A long spectral record at 16 kS/s needs 2^16 retained PCM words, or
+16,777,216 modulator clocks plus startup. At 256 taps the 33 discarded
+words add 8448 clocks, for 16,785,664 clocks (4.098 s of circuit time).
+Use short T transients to validate a non-ideal behavioral model, then
+use that model for the long records. The following is the proposed
+qualification protocol for #3 in conjunction with the implemented
+decimator from #2.
+
+1. **Extract parameters at each of the 45 PVT points.** Use the GF180
+   switched-capacitor bench with the specified reference, common mode
+   and MIM sections. Extract effective capacitor ratios, finite OTA DC
+   gain, loaded linear range, phase-dependent settling, charge-injection
+   offset and gain error, sampled `kT/C` and OTA thermal/flicker noise,
+   comparator offset and hysteresis, decision time and clock jitter.
+   Include voltage-dependent distortion and clipping where observed.
+   Record each parameter's extraction bench and units, including noise
+   bandwidth and correlation assumptions. Use the actual ratio
+   distribution from §5 for mismatch cases.
+2. **Short full-loop cross-check at every PVT point.** Run T and the
+   corner-specific non-ideal model from reset with the same input and
+   clock phases, at 1 kHz and each of −3 dBFS, 0.8 reference (±1.60 V)
+   and −60 dBFS. Capture the integrator states at the end of each
+   integrate phase and both decision streams. Pass both bitstreams
+   through the same implementation-verified, bit-exact decimator of
+   #2, with its actual Q18 taps, rounding, saturation and startup
+   discard. Start with 2^10 retained PCM words per drive (15.625 Hz
+   bins, 64 coherent tone cycles, 270,592 modulator clocks including
+   33 discarded words at 256 taps, 66.063 ms of circuit time). This
+   reduces the per-drive T clock count by a factor of 62 relative to
+   the long test. Batch the 45-point grid through `sim/harness`.
+   Record elapsed time for the first T run to size the subsequent batch.
+3. **Compare on matched records.** Use the same four-term Blackman-Harris
+   window, coherent tone bin, DC and tone exclusions, power normalization
+   and frequency band in T and the model. Require absolute disagreement
+   ≤ 3 dB in SNDR at each drive and in SFDR at the two large-signal
+   drives. Compare the settled differential integrator waveforms at
+   the same phase and report the equivalent per-node peak-to-peak envelopes.
+   Their utilization of the smaller of the two T-characterized node
+   linear ranges must agree within 5 percentage points for each
+   integrator (use peak absolute differential voltage as the
+   equivalent per-node peak-to-peak envelope). Compare
+   envelopes from reset and record the actual T node excursions and
+   settling independently against row 2.9. For the stochastic tests,
+   include noise in T (sampled transient noise or calibrated noise
+   injection from independently extracted noise data) and the model,
+   with documented seeds and noise bandwidths. If short-record variance
+   obscures agreement, extend both matched records or repeat with
+   independent seeds, report the spread and require the same
+   tolerances. A noise-free transient alone cannot cross-check
+   noise-inclusive SNDR or DR.
+4. **Grade the long records.** Only a model that passes the short
+   cross-check at the corresponding PVT point and drive can supply its
+   long-record qualification metric. Run at least 2^16 retained PCM
+   words using the same circuit-derived parameters and decimator
+   (0.24414 Hz bins, 4096 coherent 1 kHz cycles at exactly 2^16 words).
+   Grade SNDR/ENOB and SFDR at −3 dBFS and 0.8 reference, and DR at
+   −60 dBFS with noise included. Retain the short T and long calibrated B
+   bitstream spectra before decimation for DR-0002 §3's folded-noise
+   check, along with the corresponding rounded PCM spectra. Report cross-check discrepancies
+   alongside the long-record margins to the spec rows. A failure or a
+   missing cross-check leaves the associated spectral claim pending
+   until the model is corrected and rechecked or a qualifying
+   long-record circuit run is available.
+5. **Post-layout anchors and records.** Report each metric's worst
+   schematic PVT identity and the typical point. At the union of those
+   points, repeat parameter extraction and the same short cross-check
+   on extracted netlists, then re-evaluate the long records using the
+   refreshed parameters. Keep append-only evidence with the netlist,
+   PDK/tool, bench and decimator pins, PVT identity, amplitude, clock,
+   noise method and seeds, record lengths, FFT conventions, T and
+   behavioral numbers, cross-check status and resulting row verdict.
+   Identify these long results as circuit-calibrated behavioral
+   simulations, including for the extracted-netlist case.
+
+The 3 dB spectral tolerance follows the sibling precedent. The
+initial short-record length and 5 percentage-point waveform tolerance
+are proposed model-validation conditions for this port. Changes to
+those conditions require a decision record with supporting evidence.
+The 74 dB SNDR and other converter qualification limits are applied
+independently of the cross-check tolerances.
 
 ## 5. Behavior at and beyond the input range
 
