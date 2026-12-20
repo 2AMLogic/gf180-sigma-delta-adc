@@ -2,14 +2,18 @@
 
 Behavioral model of the ideal modulator loop: `modulator_check.py`, the
 testbench behind `spec/decision-records/0001-…` and `0002-…`, and its
-records under `records/` (append-only). Standard-library Python only, so it
-runs in a fresh agent container with no third-party package. The optional
-filter design studies use NumPy and SciPy, and the exact tone check uses mpmath.
+records under `records/` (append-only). The modulator script uses the Python
+standard library. Behavioral test discovery and the recursive-filter checks
+also use NumPy, SciPy and mpmath.
 
 ## What it checks
 
 ```
-python3 -IB -m unittest discover -s sim/behavioral      # spectral, coherent-folding and ratio-sweep regressions
+# Complete behavioral test discovery from a fresh Python environment
+uv run --no-project --with numpy==2.5.5 --with scipy==1.18.1 --with mpmath==1.4.1 python -IB -m unittest discover -s sim/behavioral
+# With the same packages installed in the active Python environment
+python3 -IB -m unittest discover -s sim/behavioral
+
 python3 -I sim/behavioral/modulator_check.py            # full run
 python3 -I sim/behavioral/modulator_check.py --quick    # short records, smoke only
 python3 -I sim/behavioral/modulator_check.py --write-record sim/behavioral/records
@@ -45,8 +49,10 @@ quantized CIC5 ÷64, equalizer and elliptic ÷4. The grader retains every DC
 input, checks all 21 former failures and the original control independently,
 and grades both pre-rounding outputs and PCM16 for the blocker sweeps.
 `free_tone_cycles.py` establishes state recurrence from reset for 102
-free-running tone experiments at explicitly adjusted phases. Qualification
-of the original unadjusted-phase streams remains open.
+free-running tone experiments at explicitly adjusted phases. The `replays`
+command also requires 102 sufficient upper bounds at the original phases.
+It accepts `--workers` to grade ratios in parallel.
+[Original-phase method, command and results](records/20261220-225425-1627feb.md)
 
 The FIR studies below preserve the previous architectures and their controls.
 
@@ -82,8 +88,8 @@ requires the circuit settling edge.
 
 The script compares 4096 clocks past each matching or two-tone capture
 with the start of its periodic replay. All 102 free-running tone
-streams diverge. Their folded power remains pending. The band-edge
-regression keeps the original filter's phase +2 rad case and reproduces
+streams diverge. Their folded power for this historical FIR remains pending.
+The band-edge regression keeps the original filter's phase +2 rad case and reproduces
 the former Hann false pass before checking the exact periodic FAIL.
 
 ## Single-blocker sweep

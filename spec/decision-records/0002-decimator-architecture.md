@@ -13,7 +13,8 @@
   establishes a conflict between the proposed one-multiplier FIR and
   row 3.5. The [replacement record](../../sim/behavioral/records/20261220-221050-b34d858.md)
   grades a fifth-order CIC with a recursive low-pass, including all 850 DC inputs.
-  The original unadjusted free-running tone phases and implementation qualification remain open.
+  All 102 original-phase free-running tone inputs also pass the ideal-loop bound.
+  [Original-phase record](../../sim/behavioral/records/20261220-225425-1627feb.md)
 - **Spec lines affected**: `spec/target-spec.md` §3, rows 3.1–3.8 (all new;
   this record originates them). RTL adaptation, cocotb verification and pin
   enforcement belong to issue #2; this PR adds no RTL, no `reuse.lock.json`
@@ -68,6 +69,14 @@ one-multiplier 512-tap FIR that exceeded the folded-noise limit on 21 DC
 inputs. D2–D4 define the same numeric limits and pin stimulus conditions.
 The former architectures and their measured behavioral failures follow
 as design history.
+
+**Original-phase tone qualification.** The largest long-time upper bound over
+the 100 single-tone and two multitone inputs is 3.656e−10 V², against
+6.340e−10 V² allocated. It occurs at 0.8 reference amplitude, input/DAC
+gain 41/40 and loop ratio 121/240. The check starts from reset, retains
+the original phases and combines coherent aliases at the registered strobe.
+It bounds unresolved spectral content and fixed-point roundoff.
+[Derivation, commands and results](../../sim/behavioral/records/20261220-225425-1627feb.md)
 
 **Transfer function and fixed arithmetic.** Map comparator decisions to ±1
 before the first integrator. All five integrators use the pre-edge state of
@@ -626,9 +635,8 @@ in the individual bounds. Apply it in both pin- and PCM-referred units,
 using the larger result. For a pass, the resulting upper bound must be
 at most 6.339573e-10 V² at every required condition. For a fail, establish
 an actual folded power or a sufficient lower bound above the limit.
-The replay powers below apply to their replay periods. Qualification of
-the free-running streams still needs the corresponding bounds on their
-actual band outputs or an exact periodic grade.
+The replay powers below apply to their replay periods. The original-phase
+record above gives the free-running bound for the selected recursive filter.
 
 Use clock-aligned records with a whole number of decimation frames and
 phase-preserving complex FFT coefficients. Keep both signs of the bins
@@ -756,9 +764,8 @@ the retired undelayed CIC phase it passed at 5.562271e-10 V². With the
 registered CIC it fails at **6.411152e-10 V²** against 6.339573e-10 V².
 These exact circular results exercise the alias bookkeeping and
 distinguish the two CIC timings. They are deliberate over-limit tests
-of the grader alongside the passing matching replays. The original free-running
-matching and two-tone cases remain pending because their bitstream periodicity
-or a conservative bound on their fold has yet to be established.
+of the grader alongside the passing matching replays. This FIR study left
+the original free-running matching and two-tone cases pending.
 
 **Free-running DC counterexample.** With nominal coefficients and a
 constant +0.192 V differential input (`12/125` reference units), exact
@@ -801,8 +808,7 @@ as do the reinforcing, cancelling, and rotated 15/17 kHz replays.
 The two free-running 15/17 kHz streams diverge from the corresponding
 replays at offsets 0 and 14 clocks, and all 100 single-tone streams
 diverge within 834 clocks. The verified period belongs to the +0.192 V DC case.
-The free-running tone cases still need an established period or a
-conservative upper bound. See the [revised record](../../sim/behavioral/records/20261220-172105-4a13e82.md).
+Free-running tone power for this historical FIR remained unqualified. See the [revised record](../../sim/behavioral/records/20261220-172105-4a13e82.md).
 
 The serial [timing regression](../../sim/behavioral/test_proposal_check.py)
 compares every strobe with four delayed moving averages and independent
@@ -873,8 +879,8 @@ precision of the existing 512-tap coefficients within their
 
 **Disposition.** Keep both FIR candidates as regression controls. The
 replacement above passes the full DC family and the sampled joint response,
-blocker and periodic-tone checks. The original unadjusted free-running
-tones still require sufficient upper bounds.
+blocker and periodic-tone checks. The bound above also qualifies the original
+free-running tone grid on the replacement filter.
 
 ## 4. What issue #2 inherits
 
@@ -892,8 +898,7 @@ actual output phase. Enforce the pins in REUSE.md.
 ## 5. Outstanding qualification
 
 The proposed filter has a behavioral witness at 256 clocks per word.
-The original-phase free-running tone bounds, the qualified pin mask and
-the integrated host discard count remain open. #2 supplies RTL evidence,
-#3 supplies transistor-level settling, matching and non-ideal bitstreams,
+The circuit-qualified pin mask and integrated host discard count remain open.
+#2 supplies RTL evidence, #3 supplies transistor-level settling, matching and non-ideal bitstreams,
 and #4 supplies timing, placed activity power and routed dimensions.
 Issue #2 remains dependent on the ratified specifications in #1.

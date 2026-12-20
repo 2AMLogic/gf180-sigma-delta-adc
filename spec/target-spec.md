@@ -107,9 +107,10 @@ input/DAC gain recovers a minimum of 95.28 dB at the sampled spectral
 cases. The prior 512-tap FIR exceeded the folded-noise allocation on 21 DC
 inputs. The proposed CIC5 and recursive filter passes all 850 inputs at the
 same limit, including the +0.192 V control. Its worst upper folded power is
-7.99e−11 V² at −90/127 V_REF, against 6.34e−10 V² allowed. The original-phase
-replay and free-running evidence have different coverage. The record gives
-the exact phases, periods and outstanding bounds.
+7.99e−11 V² at −90/127 V_REF, against 6.34e−10 V² allowed. The worst bound for
+the 102 original-phase free-running tone inputs is 3.656e−10 V² at 0.8 reference amplitude,
+input/DAC gain 41/40 and loop ratio 121/240.
+[Original-phase tone record](../sim/behavioral/records/20261220-225425-1627feb.md)
 
 At 8192 Hz the replacement passes the entire sampled DC-plus-blocker grid
 before and after PCM rounding. Across all 1746 blocker cases the worst
@@ -144,7 +145,7 @@ The nominal spectral tests still require the full qualification below.
 | 2.8, 2.10 | 1.061 mA total current allowance at 3.3 V, planning power allocations and estimated 0.027 mm² MIM plate area. DR-0002 digital planning range: 0.35–0.40 mm² placed (0.259 mm² cells) and 0.67–1.16 mW, so both the 0.40 mm² integrated area and the 1.0 mW digital allocation are at risk | **Pending.** Analog nominal current, placed digital activity power, combined channel power and integrated DRC-clean/LVS-matched macro dimensions | #3 and #4, integration |
 | 3.1, 3.3 | CIC5 and recursive low-pass pass the digital response checks at 256 clocks/word | **Pending RTL.** Verify the implemented integer response and schedule | #2 |
 | 3.4 | 1746 sampled blocker cases pass both grades, including all 1440 observations at 8192 Hz | **Pending.** Frequency-dependent maximum pin level from the worst complete blocker-only aliases and paired blocker-induced errors before and after PCM rounding, covering admitted drives, phases, effective ratios and PVT | #2 with #3 |
-| 3.5 | All 850 exact DC cases pass. Passing tone evidence covers 103 replays and 102 free-running experiments at documented phases | **Partially verified under B.** The 102 original unadjusted-phase streams diverge on continuation. They need a sufficient bound. Repeat on implemented coefficients and qualifying non-ideal bitstreams | #1 behavioral, #2 with #3 |
+| 3.5 | All 850 exact DC cases, 103 periodic replays and 102 original-phase free-running tone bounds pass under B | **Pending implementation and circuit qualification.** Repeat on implemented coefficients and qualifying non-ideal bitstreams | #2 with #3 |
 | 2.1–2.3, 2.11, 3.2, 3.6–3.8 | External clock and word rates specified. Bit-exact arithmetic and reset timing tested for the proposed 64 × 4 chain | **Pending.** Verify the RTL sample history, first strobe phase and spacing from reset, digital discard count, polarity, DC codes, rounding ties and saturation. Combine the verified input history with #3’s worst analog settling edge for row 3.7 | #1 timing, #2 RTL, #3 analog settling |
 
 For integration, the proposed ±1.60 V linear input range and the blocker
