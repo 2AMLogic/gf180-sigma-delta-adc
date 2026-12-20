@@ -5,9 +5,9 @@
 - **Date**: 2026-12-20
 - **Decided by**: Loom Builder agent, issue #1
 - **Evidence**: behavioral model B only, record
-  [`sim/behavioral/records/20261220-091110-48c07a3.md`](../../sim/behavioral/records/20261220-091110-48c07a3.md),
+  [`sim/behavioral/records/20261220-092652-cb8f52c.md`](../../sim/behavioral/records/20261220-092652-cb8f52c.md),
   script [`sim/behavioral/modulator_check.py`](../../sim/behavioral/modulator_check.py)
-  (sha256 `0231109b…b82854`, printed in the record). Nothing here is
+  (sha256 `152aa0a5…e39480`, printed in the record). Nothing here is
   transistor-level or measured.
 - **Spec lines affected**: `spec/target-spec.md` rows 2.4, 2.5, 2.7, 2.9
   (all new; this record originates them).
@@ -45,43 +45,54 @@ y[n]    = +1 if x2[n] ≥ 0, else −1
 ratio the second integrator applies to the first integrator's output
 (`C_S,x1/C_I2`) and `a2` its DAC ratio (`C_S,dac2/C_I2`). `y = +1` is the
 decimator input `din = 1` ([DR-0002](0002-decimator-architecture.md) §4).
-The first integrator samples the input and the DAC on equal capacitors,
+At nominal ratios the first integrator samples the input and the DAC on equal capacitors,
 `b1 = a1`, so the signal gain from input to bitstream mean is `b1/a1 = 1`
 and the decimator's full scale `±1.0` is `±V_REF`.
 
-**D2. Coefficients `b1 = a1 = a2 = 1/8`, `c1 = 3/8`.** Capacitor ratios:
-first integrator `C_S,in = C_S,dac1 = C_S`, `C_I1 = 8·C_S`; second
-integrator `C_S,x1 : C_S,dac2 : C_I2 = 3 : 1 : 8`. At the specified unity input gain, the loop's decisions
-depend only on the ratio `r = a1·c1/a2` (§1); `a1` and `a2` then set the
-physical size of the two states. `r = 3/8` sits inside the admissible band
-with the lowest swing of the family: towards larger `r` the second
-integrator's swing climbs steeply (58 % of rail at `r = 1/2`, 81 % at
-`r = 11/20`), towards smaller `r` the first integrator's climbs (55 % at
-`1/3`, 66 % at `1/4`), and the ±10 % coefficient band of `3/8`
-(`0.3375–0.4125`) stays clear of both ends (§2).
+**D2. Coefficients `b1 = a1 = 1/16`, `c1 = 3/16`, `a2 = 1/32`.**
+Use first-stage capacitor ratios `C_S,in : C_S,dac1 : C_I1 = 1 : 1 : 16`
+and second-stage ratios `C_S,x1 : C_S,dac2 : C_I2 = 6 : 1 : 32`.
+These preserve the nominal input gain and the previous loop ratio
+`r = a1·c1/a2 = 3/8`. Relative to the previous (1/8, 1/8, 3/8, 1/8)
+design, the first state is halved and the second quartered for the same
+input and ratio multipliers (§1). This buys headroom at the cost of
+larger integrating capacitors and higher first-stage OTA noise referred
+to the input (§3–4).
 
-**D3. Swing rule.** Grade two peak-to-peak envelopes for each integrator
-at the `-2 dBFS` tone, in each ±10 % single-coefficient corner, and at
-each steady-state DC level in `±0.8·V_REF`. With balanced outputs about
-`VCM`, the differential envelope is `2·max|x|·V_REF` and each output
-node requires half that voltage. The limits are 70 % of VDD for the
-differential envelope and 70 % of the available linear range about VCM
-for the per-node envelope. The behavioral model assumes 1.40 Vpp of
-linear range per node for both OTAs (§4).
+**D3. Swing rule and ratio variations.** A common MIM density scale
+cancels within each ratio. A change in a shared integrating capacitor
+moves that stage's two ratios together. The two sampling capacitors are
+distinct: their local mismatch can move their ratios in opposite directions.
+Equal nominal input and DAC capacitors therefore do not enforce `b1 = a1`
+on silicon. As a deterministic stress test, vary each **effective ratio**
+by ±10%. With the denominators held nominal, separate numerator changes
+can realize each of the 16 joint sign combinations. The 10% is an
+engineering tolerance on ratios, independent of the absolute MIM process
+corner. The record also retains the eight one-at-a-time changes.
+Estimating mismatch correlations and yield requires #3's device models.
+
+At nominal and each of the 24 variations, apply the 1 kHz, 0.8-reference
+tone and scan 129 DC levels from −0.8 to +0.8 (second half of each DC
+record). With balanced outputs about VCM the differential envelope is
+`2·max|x|·V_REF` and each node requires half that voltage. Grade each
+integrator against 70% of VDD and 70% of the assumed symmetric linear
+range of 1.40 Vpp per node. Each column below gives the separate maximum
+for each integrator, which can occur at different corners.
 
 | Case | Integrator 1 / 2, % of 3.3 V rail | Integrator 1 / 2, % of 1.40 Vpp per node |
 |---|---|---|
-| `-2 dBFS`, 1 kHz | 52.4 / 35.7 | 61.8 / 42.0 |
-| Worst of eight coefficient corners, per integrator | 55.3 / 44.5 | 65.2 / 52.4 |
-| Worst of 129 DC levels, per integrator | 49.6 / 29.5 | 58.5 / 34.8 |
+| Nominal tone | 26.2 / 8.9 | 30.9 / 10.5 |
+| Tone, worst ratio variations | 31.8 / 40.4 | 37.5 / 47.6 |
+| Nominal ratios, worst DC levels | 24.8 / 7.4 | 29.2 / 8.7 |
+| DC, worst ratio variations and levels | 31.1 / 50.2 | 36.6 / 59.1 |
 
-At `VDD,min = 2.97 V` the nominal tone uses 58.2 % / 39.6 % of the rail.
+At `VDD,min = 2.97 V` the nominal tone uses 29.1% / 9.9% of the rail.
 
 **D4. Ideal quantization floor.** Brick-wall in-band, quantization-only
 SQNR over `0–8 kHz`, coherent 1 kHz tone, Hann window, `2^20` clocks:
-**98.37 dB at `-2 dBFS`** and **100.71 dB at `-3 dBFS`** (in-band noise
-`1.862e-10 V²` and `8.519e-11 V²` against signal power `1.280 V²` and
-`1.002 V²`). Peak over the amplitude sweep 101.12 dB at `-4.4 dBFS`. These
+**98.37 dB at `-2 dBFS`** and **100.69 dB at `-3 dBFS`** (in-band noise
+`1.861e-10 V²` and `8.546e-11 V²` against signal power `1.280 V²` and
+`1.002 V²`). Peak over the amplitude sweep 101.08 dB at `-4.4 dBFS`. These
 are not SNDR: no thermal noise, no non-ideality.
 
 **D5. First sampling capacitor `C_S = 1 pF` (planning value), floor
@@ -89,7 +100,7 @@ are not SNDR: no thermal noise, no non-ideality.
 typical MIM corner (103.2 dB at the `ff` corner, −10 % capacitance).
 
 **D6. Noise budget** as tabled in §3: 66 % of the `DR ≥ 78 dB` budget is
-allocated, 34 % held in reserve; the planning values use 32 %.
+allocated, 34 % held in reserve; the planning values use 44 %.
 
 ## 1. Why only `r` matters, and what the coefficients scale
 
@@ -122,22 +133,23 @@ same DC scan as the gates):
 
 | `b1 / a1 / c1 / a2` | tone, integrator 1 / 2 | worst DC level | SQNR |
 |---|---|---|---|
-| `0.5 / 0.5 / 0.5 / 0.5` (upstream, `r = 1/2`) | 198.7 / 232.8 | 197.0 / 212.1 | 96.83 dB |
-| `1/8 / 1/8 / 1/4 / 1/8` (`r = 1/4`) | 65.7 / 26.4 | 64.6 / 25.5 | 97.08 dB |
-| `1/8 / 1/8 / 1/3 / 1/8` (`r = 1/3`) | 54.7 / 30.0 | 54.5 / 30.3 | 97.27 dB |
-| `1/8 / 1/8 / 3/8 / 1/8` (**chosen**) | 52.4 / 35.7 | 49.6 / 29.5 | 98.37 dB |
-| `1/8 / 1/8 / 7/16 / 1/8` (`r = 7/16`) | 48.9 / 42.3 | 47.7 / 38.2 | 98.38 dB |
-| `1/8 / 1/8 / 1/2 / 1/8` (`r = 1/2`) | 49.7 / 58.2 | 49.2 / 53.0 | 96.83 dB |
-| `1/8 / 1/8 / 11/20 / 1/8` (`r = 11/20`) | 50.3 / 81.1 | 49.1 / 68.0 | 95.20 dB |
+| `0.5 / 0.5 / 0.5 / 0.5` (upstream, `r = 1/2`) | 198.7 / 232.8 | 197.0 / 212.1 | 96.84 dB |
+| `1/8 / 1/8 / 1/4 / 1/8` (`r = 1/4`) | 65.7 / 26.4 | 64.6 / 25.5 | 97.11 dB |
+| `1/8 / 1/8 / 1/3 / 1/8` (`r = 1/3`) | 54.7 / 30.0 | 54.5 / 30.3 | 97.25 dB |
+| `1/8 / 1/8 / 3/8 / 1/8` (previous proposal) | 50.9 / 32.8 | 49.6 / 29.5 | 98.28 dB |
+| `1/16 / 1/16 / 3/16 / 1/32` (**chosen**, 2²⁰-clock tone) | 26.2 / 8.9 | 24.8 / 7.4 | 98.37 dB |
+| `1/8 / 1/8 / 7/16 / 1/8` (`r = 7/16`) | 48.9 / 42.3 | 47.7 / 38.2 | 98.44 dB |
+| `1/8 / 1/8 / 1/2 / 1/8` (`r = 1/2`) | 49.7 / 58.2 | 49.2 / 53.0 | 96.84 dB |
+| `1/8 / 1/8 / 11/20 / 1/8` (`r = 11/20`) | 50.3 / 81.1 | 49.1 / 68.0 | 95.22 dB |
 
-SQNR is within 1.4 dB across `r = 1/4 … 7/16`, so the swing decides. The
-admissible band under the 70 % rule with margin is roughly
-`r ∈ [1/3, 0.48]`: below it the first integrator grows (`r = 1/4` leaves
-only 4 points of margin, and its −10 % corner less), above it the second
-integrator grows (`r = 11/20` fails outright). `3/8` has the lowest combined
-swing of the band, integer capacitor ratios (`3 : 1 : 8`), and a ±10 %
-band from `0.3375` to `0.4125` that stays inside it; `7/16` is admissible
-and is the fallback if #3 finds a reason to prefer it.
+The previous proposal passed the eight single-ratio tests. At the joint
+multipliers `(1.1, 0.9, 1.1, 0.9)` in `(b1,a1,c1,a2)` order, however,
+it needs 187.1% of the assumed second OTA range on the 2¹⁸-clock tone.
+Across the joint endpoints, `r` spans 0.2761–0.5042 and the input-to-DAC
+gain `b1/a1` spans 0.8182–1.2222. A ±10% sweep of `r` alone misses these
+cases. D2 changes the two state scales while retaining the feedback
+dynamics at every corresponding endpoint. With the new ratios the same
+tone at the cited endpoint needs 46.8% of the second OTA range.
 
 The second integrator therefore uses two different sampling capacitors
 (`c1 ≠ a2`). With equal capacitors (`c1 = a2`, the upstream integrator
@@ -180,8 +192,8 @@ choice is not set by `kT/C`: the first OTA's own sampled noise and the
 second integrator's noise scale with the same capacitors, and practical
 limits (switch charge injection, summing-node parasitics, matching) sit
 well above 0.054 pF. `C_S = 1 pF` is 18.5× the floor, costs about
-0.013 mm² of MIM area for the whole modulator at the planning sizes of §4,
-and leaves the OTA noise planning value at 5.3 % of the budget.
+0.023 mm² of MIM plate area for the whole modulator at the planning sizes of §4,
+and leaves the OTA noise planning value at 17.2 % of the budget.
 
 **The capacitor.** `cap_mim_2f0fF` of `gf180mcuD` at open_pdks
 `f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7`
@@ -195,7 +207,7 @@ capacitance; the model's voltage-dependence line is commented out and is
 not available to a simulation. A 1 pF capacitor is 22.3 µm square, about
 497 µm², at the typical corner and 25 °C; at the `ff` corner the same
 geometry gives 0.9 pF and `P_kT/C = 9.54e-11 V²` (103.2 dB), the worst
-case for row 2.5.
+MIM noise case for row 2.5.
 
 **Budget.** `P_0dBFS = 2.0 V²`; `DR ≥ 78 dB` allows `P_N = 3.170e-8 V²`
 (178.0 µV rms) of input-referred in-band noise. Allocations are ceilings a
@@ -205,41 +217,41 @@ the rest.
 
 | Term | Allocation | Planning value | Basis of the planning value |
 |---|---|---|---|
-| Quantization, ideal loop at `-2 dBFS` | 10 % = 3.17e-9 V² | 1.862e-10 V² (0.59 %) | measured, record |
+| Quantization, ideal loop at `-2 dBFS` | 10 % = 3.17e-9 V² | 1.861e-10 V² (0.59 %) | measured, record |
 | `kT/C`, first-integrator sampling (`4kT/C_S`) | 5 % = 1.585e-9 V² | 8.589e-11 V² (0.27 %) | §3, `C_S = 1 pF` |
-| OTA thermal noise, first integrator | 25 % = 7.92e-9 V² | 1.684e-9 V² (5.31 %) | `(4/3)·kT/C_L,eff·(1/a1 + 2)²/N` with `C_L,eff = 1.7 pF`: a single-pole OTA settled to 9.2 time constants in half a clock has noise bandwidth `1/(4τ)` and `g_m·τ = C_L,eff`, input noise `16kT/(3g_m)`; `1/a1 + 2` is the ratio of total integrating-node capacitance to `C_S` |
+| OTA thermal noise, first integrator | 25 % = 7.92e-9 V² | 5.457e-9 V² (17.21 %) | `(4/3)·kT/C_L,eff·(1/a1 + 2)²/N` with `C_L,eff = 1.7 pF`: a single-pole OTA settled to 9.2 time constants in half a clock has noise bandwidth `1/(4τ)` and `g_m·τ = C_L,eff`, input noise `16kT/(3g_m)`; `1/a1 + 2` is the ratio of total integrating-node capacitance to `C_S` |
 | OTA flicker noise, first integrator | 10 % = 3.17e-9 V² | allocation taken as the value | unshaped; needs the OTA's device sizes (#3) |
 | Second-integrator sampling and OTA noise | 1 % = 3.17e-10 V² | allocation taken as the value | shaped by one differentiator at the bitstream, `π²/(3N²) = 5.0e-5` (−43 dB) of the same power unshaped |
 | Jitter, reference, charge injection, settling, decimator rounding and aliasing | 15 % = 4.75e-9 V² | allocation taken as the value | 16-bit rounding alone is 3.10e-10 V² (0.98 %); decimator folding 7.2e-11 V² ([DR-0002](0002-decimator-architecture.md)); 50 ps rms jitter at 8 kHz is −112 dB |
-| **Total** | **66 %** | **1.020e-8 V² (32.2 %)** | planning `DR ≈ 82.9 dB`, `SNDR ≈ 81.0 dB` at `-2 dBFS` before distortion |
+| **Total** | **66 %** | **1.397e-8 V² (44.1 %)** | planning `DR ≈ 81.6 dB`, `SNDR ≈ 79.6 dB` at `-2 dBFS` before distortion |
 
 The 10 % quantization ceiling corresponds to `SQNR ≥ 86.1 dB` at `-2 dBFS`;
-the ideal loop has 12 dB of margin on it, which is the margin the circuit
+the nominal ideal loop has 12 dB of margin on it, which is the margin the circuit
 non-idealities of #3 have to live on against the 74 dB row.
 
 ## 4. Consequences for the modulator design (issue #3)
 
-- **OTA output range.** At the nominal tone the integrators require 0.865
-  and 0.588 Vpp per node. The largest requirement in the coefficient
-  sweep is 0.9122 Vpp, which requires at least `0.9122/0.70 ≈ 1.303 Vpp`
-  of symmetric linear range. This proposal budgets **1.40 Vpp per node**
-  (VCM ±0.70 V). A 1.20 Vpp range would use 72.1 % at the nominal first
-  integrator and fail. The sibling `gf180-opamp` target of 2.3 Vpp is a
-  feasibility reference. Issue #3 must characterize each loaded OTA at
-  all 45 PVT points. At each point use twice the smaller linear
-  excursion from VCM as the available per-node range and verify both
-  70 % limits with the observed swing.
-- **Planning capacitor sizes** (ratios are the decision; values are a
-  starting point): `C_S = 1 pF`, `C_I1 = 8 pF`; second integrator unit
-  `u = 0.25 pF`: `C_S,dac2 = 0.25 pF`, `C_S,x1 = 0.75 pF`, `C_I2 = 2 pF`.
-  Total MIM area about 0.013 mm², 3.3 % of the 0.40 mm² row. The first OTA
-  drives `C_L,eff ≈ 1.7 pF` alone and up to 3.5 pF with the second
-  integrator's sampling capacitors on its output; the noise line above uses
-  the smaller, noisier figure.
-- **Comparator.** The quantizer input is the second integrator's output,
-  which swings about ±0.29·V_REF = ±0.59 V differential at `-2 dBFS`;
-  comparator offset and hysteresis are referred to that and shaped by one
-  differentiator.
+- **OTA output range.** The nominal tone requires 0.432 and 0.147 Vpp
+  per node. The largest observed envelope is 0.82805 Vpp on integrator 2
+  at DC +0.8, for multipliers (1.1, 0.9, 1.1, 0.9). At 70% utilization
+  this requires at least 1.183 Vpp of symmetric linear range. The design
+  assumption is 1.40 Vpp per node (VCM ±0.70 V). Issue #3 must
+  characterize the loaded OTAs at all 45 PVT points. At each point,
+  use twice the smaller linear excursion from VCM as the available
+  per-node range. Check the two swing fractions and use mismatch Monte
+  Carlo to establish the joint distribution of the four physical ratios.
+- **Planning capacitor sizes per side.** First stage: two 1 pF sampling
+  capacitors and `C_I1 = 16 pF`. Second stage: use a 0.125 pF unit,
+  `C_S,dac2 = 0.125 pF`, `C_S,x1 = 0.75 pF`, `C_I2 = 4 pF`.
+  Both sides total 45.75 pF, or about 0.023 mm² of active MIM plate at
+  2 fF/µm². Switches, OTAs, routing, capacitor spacing and the digital
+  block still need layout before grading area. The nominal noise budget
+  uses the planning load `C_L,eff = 1.7 pF` and the revised noise gain
+  `1/a1 + 2 = 18`. Verify the load, settling and input-referred noise
+  with the sized circuit in #3.
+- **Comparator.** At the nominal tone the second integrator reaches
+  0.0736·V_REF (0.147 V differential peak). Recheck comparator offset and
+  hysteresis at this smaller signal level in #3.
 - **Noise, settling, charge injection and finite gain** are verified at the
   45 PVT points in T and compared against the behavioral loop extended with
   the upstream model's non-ideality parameters (finite gain as a leaky pole,
@@ -249,22 +261,26 @@ non-idealities of #3 have to live on against the 74 dB row.
 ## 5. Behavior at and beyond the input range
 
 - **DC inputs inside `±0.8·V_REF`:** steady-state swing stays under the
-  70 % rule at all 129 levels scanned (worst 49.6 % / 29.5 %). The check
+  70 % rule at all 129 levels scanned (nominal ratios: 24.8% / 7.4% of rail; corner maxima in D3). The check
   measures the second half of a 2^14-clock record per level, so the
   switch-on step response is excluded; a step from zero to a full-scale DC
   level does overshoot, as any second-order loop does, and the decimator
   discards the start-up words anyway
   ([DR-0002](0002-decimator-architecture.md) §5).
-- **DC inputs beyond the range (reported, not graded):** `u = 0.9` reads
-  56.1 % / 58.1 %, still under the rule; at `u = 0.95` the second
-  integrator reaches 82.1 %; at `u = 1.0` the bitstream is a constant `+1`
-  and the second integrator ramps without bound, as it must for any 1-bit
-  loop at exactly full-scale DC. Row 2.7's linear range stops at
-  `0.8·V_REF`.
+- **DC inputs beyond the range (nominal, reported only):** `u = 0.9`
+  uses 28.0% / 14.5% of rail and `u = 0.95` uses 27.7% / 20.5%. At
+  `u = 1.0` the second integrator ramps without bound. Row 2.7's
+  linear range stops at `0.8·V_REF`.
 - **Tones beyond the range:** the amplitude sweep keeps SQNR above 90 dB to
   `-0.92 dBFS`; the ideal loop does not overload below `-1 dBFS`.
-- **Coefficient sensitivity:** all eight ±10 % corners keep both
-  integrators under 56 % of rail and SQNR between 91.5 and 100.9 dB.
+- **Spectral limit under mismatch.** The 24 sensitivity runs at the
+  0.8-reference tone span 72.22–100.99 dB ideal SQNR. The lowest is at
+  (1.1, 0.9, 0.9, 1.1), where the effective input is
+  `0.8·1.1/0.9 = 0.978` of the feedback range. This drive puts the simulated ideal SQNR below the 74 dB target even before
+  accounting for thermal noise. Passing the swing test and the
+  nominal SQNR gates leaves spectral performance at such mismatch open:
+  #3 must establish achievable input/DAC matching and verify rows 2.4,
+  2.6 and 2.7 at the specified drive with circuit noise and decimation.
 
 ## 6. Alternatives considered
 
@@ -273,12 +289,11 @@ non-idealities of #3 have to live on against the 74 dB row.
 - **(b) Reduce the input range to the upstream's `-6 dBFS` instead.**
   Rejected: the README fixes `±1.60 V`; changing a target is not this
   record's to do, and `0.5·V_REF` would cost the SNR row 4 dB of signal.
-- **(c) `r = 7/16`, `1/3` or `1/4`.** Admissible except `1/4`, which leaves
-  too little margin on the first integrator; `7/16` trades a lower first
-  integrator swing for a higher second; `1/3` is higher on the first and
-  lower on the second. `3/8` has the lowest combined swing (§2).
-- **(d) `r = 1/2` or above.** Rejected: second-integrator swing 58 % to
-  81 % of rail at `-2 dBFS`, SQNR falling.
+- **(c) Other nominal loop ratios.** In the original 1/8 state-scale
+  family, 1/4 costs first-stage swing and 7/16 costs second-stage swing
+  (§2). The 3/8 choice retains nominal SQNR with the revised capacitors.
+- **(d) `r = 1/2` or above in the original family.** Second-integrator
+  swing reaches 58–81% of rail at `-2 dBFS`.
 - **(e) A larger `C_S` than 1 pF.** `kT/C` is already 0.27 % of the budget;
   more capacitance buys nothing the budget needs and costs OTA drive.
 - **(f) A single-coefficient second integrator.** Cannot scale `x1` and

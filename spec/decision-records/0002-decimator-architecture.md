@@ -5,7 +5,7 @@
 - **Date**: 2026-12-20
 - **Decided by**: Loom Builder agent, issue #1
 - **Evidence**: the ideal-loop bitstream noise spectrum of behavioral record
-  [`sim/behavioral/records/20261220-091110-48c07a3.md`](../../sim/behavioral/records/20261220-091110-48c07a3.md)
+  [`sim/behavioral/records/20261220-092652-cb8f52c.md`](../../sim/behavioral/records/20261220-092652-cb8f52c.md)
   and analytic filter responses. No decimator RTL exists in this repository
   yet; nothing here is simulated RTL and nothing is measured.
 - **Spec lines affected**: `spec/target-spec.md` §3, rows 3.1–3.8 (all new;
@@ -38,10 +38,10 @@ Two consequences of the rates drive every number below.
   is no "elsewhere" band to grade at a lower floor as in the upstream's
   `DR-006`; the transition band is where a practical filter cannot comply.
 - **The loop's noise rises as `f⁴` to about 0.5 MHz, then flattens.** The
-  record's ideal-loop spectrum at `-2 dBFS` (V²/Hz): 3.3e-16 at 2 kHz,
-  6.1e-14 at 8 kHz, 6.3e-13 at 16 kHz, 1.7e-11 at 32 kHz, 1.5e-10 at
+  record's ideal-loop spectrum at `-2 dBFS` (V²/Hz): 2.9e-16 at 2 kHz,
+  6.1e-14 at 8 kHz, 6.4e-13 at 16 kHz, 1.7e-11 at 32 kHz, 1.5e-10 at
   64 kHz, 3.8e-9 at 128 kHz, 7.4e-8 at 256 kHz, 7.3e-7 at 512 kHz,
-  1.8e-6 at 1–2 MHz. In-band quantization noise `P_q` is 1.862e-10 V²;
+  1.8e-6 at 1–2 MHz. In-band quantization noise `P_q` is 1.861e-10 V²;
   the noise above 8 kHz is of the order of the signal power itself.
 
 ## Decision
@@ -55,36 +55,54 @@ passband droop (−0.223 dB at 8 kHz) and supplies the stopband; its
 coefficients are regenerated for the new rate.
 
 **D2. Passband (row 3.3): `0–8 kHz`, ripple `≤ 0.1 dB` peak-to-peak, unity
-DC gain.** The upstream row 8 value, kept because it is 1.2 % of amplitude
-and therefore far below every noise allocation in
-[DR-0001](0001-modulator-coefficients-and-ktc-budget.md).
+DC gain.** The upstream row 8 value limits the passband amplitude variation to
+a factor of 1.0116. Grade the endpoint with the filter response;
+samples of a Nyquist-frequency sine depend on its phase.
 
-**D3. Stopband (row 3.4): `≥ 80 dB` from `24 kHz` to `f_s/2`, whole chain.
-Transition band `8–24 kHz` allowed.** Basis: the stopband's folded noise
-must stay negligible against the in-band quantization noise, and an
-out-of-band tone at 0 dBFS must land below the dynamic-range floor. With
-the record's spectrum, an ideal-brickwall stopband at `A` dB after a
-linear-dB transition to 24 kHz folds `3.5e-11 V²` at `A = 40 dB`,
-`3.5e-12` at 50 dB, `3.7e-13` at 60 dB, `4.5e-14` at 70 dB and `1.1e-14`
-at 80 dB. At 80 dB the stopband contributes 1.143e-14 V², or
-`10·log10(1.862e-10 / 1.143e-14) = 42.1 dB` below `P_q`. A 0 dBFS
-interferer attenuated by 80 dB lands below the −78 dB dynamic-range
-floor. The upstream's alias-band figure was 90 dB for an 80 dB target; 80 dB
-here follows the same "target plus margin" habit at this port's 74 dB SNDR
-row.
+**D3. External tones and the first alias band (row 3.4).** A tone at
+15 kHz folds to 1 kHz. For one blocker at the ADC pins, its level in dBFS
+plus the digital chain gain in dB gives its folded level. To keep this
+component at or below −78 dBFS, use the following minimum digital
+attenuation, referred to unity DC gain. For `8 < f < 24` kHz,
+`A_min(f) = −0.1 + 80.1·(f−8)/16` dB with `f` in kHz. From 24 kHz to
+the modulator Nyquist (2.048 MHz), require at least 80 dB. The allowance
+of 0.1 dB gain at the lower edge accommodates row 3.3's ripple.
+
+| Blocker | Folded frequency | Minimum digital attenuation | External attenuation needed for a 0 dBFS source |
+|---|---|---|---|
+| Just above 8 kHz | Just below 8 kHz | approaches −0.1 dB | approaches 78.1 dB |
+| 15 kHz | 1 kHz | 34.94375 dB | ≥ 43.05625 dB |
+| 20 kHz | 4 kHz | 59.975 dB | ≥ 18.025 dB |
+| 24 kHz | 8 kHz | 80 dB | 0 dB for the alias limit |
+
+The guaranteed maximum pin level for one blocker is
+`min(0, A_min(f) − 78)` dBFS. For a weaker source subtract its existing
+attenuation from the external requirement, flooring the result at zero.
+The input including the wanted signal must also stay within row 2.7.
+The wide-transition planning model gives 35.79 dB at 15 kHz, requiring
+42.21 dB externally for that particular response. Use the 43.06 dB
+design allowance until the implemented response is verified.
+
+**Integration limitation for ratification.** The 8 kHz passband ends at
+the 16 kS/s Nyquist frequency. A finite filter passing the band edge
+cannot reject an arbitrary full-scale blocker immediately above it.
+An application using the full passband must supply the specified input
+spectrum. An application that relies on an external low-pass filter
+for blocker protection needs a guard band between its wanted signals
+and blockers. Row 3.5 separately budgets broadband modulator noise.
 
 **D4. Folded noise (row 3.5): total out-of-band noise folded into `0–8 kHz`
 `≤ 2 %` of the dynamic-range budget, `≤ 6.34e-10 V²`, computed with the
 record's spectrum.** The chosen chain (D1, D3, transition to 24 kHz) folds
-**7.191e-11 V²** = 0.23 % of the budget = 0.39·`P_q`.
+**7.205e-11 V²** = 0.23 % of the budget = 0.39·`P_q`.
 
 **D5. The transition band is where the decimator's cost is paid, and it is
 bounded.** With the transition allowed to run 8 → 24 kHz, the folded noise
-is 7.191e-11 V², of which 7.190e-11 comes from the transition band and
+is 7.205e-11 V², of which 7.204e-11 comes from the transition band and
 1.143e-14 from the stopband. The total lies 4.1 dB below the ideal
 `-2 dBFS` in-band quantization noise. Adding it to that noise lowers
 the estimated ideal SQNR from 98.37 to 97.0 dB. A transition ending at
-8.5 kHz gives 1.416e-12 V² folded power and a 0.03 dB SQNR penalty.
+8.5 kHz gives 1.430e-12 V² folded power and a 0.03 dB SQNR penalty.
 Both analytic envelopes fit the allocation. Issue #2 grades its actual
 quantized response under row 3.5.
 
@@ -135,7 +153,9 @@ Discard the first `ceil(N_taps/8) + 1` strobed words after each reset.
 This conservative allowance covers the FIR history at eight CIC samples
 per frame and the four-stage CIC settling transient. At 256 taps, discard
 words 1–33 and grade word 34 onward. At 128 taps, discard 1–17 and grade
-from word 18. Check strobe phase and spacing even during discard. The
+from word 18. At maximum length, the first retained word is at edge
+`255 + 33·256 = 8703`, the 8704th active edge (2.125 ms in clock periods).
+Check strobe phase and spacing even during discard. The
 filter group delay is `62 + 16·(N_taps − 1)` input clocks (2094 clocks,
 0.51 ms, at 128 taps), separate from serial readout latency.
 
@@ -161,7 +181,7 @@ filter group delay is `62 + 16·(N_taps − 1)` input clocks (2094 clocks,
   which is the CIC-plus-FIR chain. Its folded noise is not the problem:
   the record computes 1.1e-11 V² (0.03 % of the budget) for it, because its
   droop also attenuates the noise just above 8 kHz.
-- **(c) CIC order 4, `R = 64`, FIR ÷ 4.** Admissible: folded noise 5.85e-11 V²
+- **(c) CIC order 4, `R = 64`, FIR ÷ 4.** Admissible: folded noise 5.86e-11 V²
   with the 8–24 kHz transition (0.18 % of the budget), and a 64 kS/s FIR
   input whose Nyquist is 32 kHz leaves only 8 kHz of transition room before
   the stopband must start at 24 kHz. Not chosen: the CIC droop to equalize
@@ -183,29 +203,33 @@ filter group delay is `62 + 16·(N_taps − 1)` input clocks (2094 clocks,
 For each decimator model `H(f)` the record sums, over every FFT bin above
 8 kHz of the `-2 dBFS` run (3.906 Hz bins), the bin's power times
 `|H(f)|²`, because every such bin folds into `0–8 kHz`. Models: the `sinc³`
-of D2's alternative; CIC order 4 (`|sin(πRf/f_s)/(R·sin(πf/f_s))|⁴`) times an
+alternative in §2; CIC order 4 (`|sin(πRf/f_s)/(R·sin(πf/f_s))|⁴`) times an
 FIR that is unity to 8 kHz, falls linearly in dB to `A` at `f_stop` and
 holds `A` to the CIC output rate's Nyquist, repeating every CIC output rate.
+This planning model omits FIR passband compensation, leaving 0.223 dB
+of CIC droop at 8 kHz. Verification of the 0.1 dB ripple and the D3
+mask requires the quantized, compensated response in #2.
 
 | Chain model | Transition band (V²) | Stopband (V²) | Total folded (V²) | vs `P_q` | % of DR budget |
 |---|---|---|---|---|---|
-| `sinc³`, ratio 256 | — | 1.053e-11 | 1.053e-11 | −12.5 dB | 0.03 % |
-| **CIC4 `R = 32`, FIR ÷ 8, 80 dB, transition to 24 kHz (rows 3.1–3.4)** | 7.190e-11 | 1.143e-14 | **7.191e-11** | −4.1 dB | **0.23 %** |
-| CIC4 `R = 32`, FIR ÷ 8, 80 dB, transition to 8.5 kHz | 1.410e-12 | 5.855e-15 | 1.416e-12 | −21.2 dB | 0.00 % |
-| CIC4 `R = 64`, FIR ÷ 4, 80 dB, transition to 24 kHz | 5.841e-11 | 8.039e-14 | 5.849e-11 | −5.0 dB | 0.18 % |
-| CIC4 `R = 32`, FIR ÷ 8, 40 dB, transition to 24 kHz | 2.017e-10 | 3.527e-11 | 2.369e-10 | +1.0 dB | 0.75 % |
-| CIC4 `R = 32`, FIR ÷ 8, 60 dB, transition to 24 kHz | 1.082e-10 | 3.665e-13 | 1.085e-10 | −2.3 dB | 0.34 % |
+| `sinc³`, ratio 256 | — | 1.054e-11 | 1.054e-11 | −12.5 dB | 0.03 % |
+| **CIC4 `R = 32`, FIR ÷ 8, 80 dB, transition to 24 kHz (rows 3.1–3.4)** | 7.204e-11 | 1.143e-14 | **7.205e-11** | −4.1 dB | **0.23 %** |
+| CIC4 `R = 32`, FIR ÷ 8, 80 dB, transition to 8.5 kHz | 1.424e-12 | 5.855e-15 | 1.430e-12 | −21.1 dB | 0.00 % |
+| CIC4 `R = 64`, FIR ÷ 4, 80 dB, transition to 24 kHz | 5.852e-11 | 8.039e-14 | 5.860e-11 | −5.0 dB | 0.18 % |
+| CIC4 `R = 32`, FIR ÷ 8, 40 dB, transition to 24 kHz | 2.020e-10 | 3.527e-11 | 2.372e-10 | +1.1 dB | 0.75 % |
+| CIC4 `R = 32`, FIR ÷ 8, 60 dB, transition to 24 kHz | 1.084e-10 | 3.665e-13 | 1.088e-10 | −2.3 dB | 0.34 % |
 
 Row 3.5's bound is 6.34e-10 V². With the wide-transition envelope, a
-uniform rise in out-of-band PSD of 10 dB gives 7.191e-10 V² and fails.
-The uniform-rise margin is only `10·log10(6.34e-10/7.191e-11) = 9.45 dB`.
+uniform rise in out-of-band PSD of 10 dB gives 7.205e-10 V² and fails.
+The uniform-rise margin is only `10·log10(6.34e-10/7.205e-11) = 9.44 dB`.
 For spectra of different shapes, integrate the bin powers as above.
 
 Using the same full-run spectrum and 8–24 kHz transition, evaluating
-`folded_noise` at 30 and 31 dB gives totals of 6.848e-10 and 5.931e-10 V²,
+`folded_noise` at 30 and 31 dB gives totals of 6.851e-10 and 5.935e-10 V²,
 respectively. Thus 31 dB is the minimum whole-dB attenuation for this
 idealized response to meet row 3.5. Row 3.4 also protects the converter
-from full-scale interferers, which sets the higher 80 dB requirement.
+from single-tone interferers, which sets the mask and external input
+limit in D3.
 
 ## 4. What issue #2 inherits
 
@@ -215,7 +239,11 @@ from full-scale interferers, which sets the higher 80 dB requirement.
   `decimator_coef.v` through a retargeted `design_fir.py` (`FS = 4.096 MHz`,
   `BW = 8 kHz`, `FOUT = 16 kS/s`, passband / transition / stopband as rows
   3.3–3.4), and judge the quantized integers with a retargeted `response.py`
-  against rows 3.3, 3.4 and 3.5 (the last by the sum of §3).
+  against rows 3.3, 3.4 and 3.5. For D3, use the folded FIR frequency
+  at 128 kS/s and the CIC response at the original frequency. Check both
+  ends of each band and the 15 kHz blocker explicitly. Refine local
+  minima of attenuation minus the mask between grid points. Report digital attenuation and the required
+  external attenuation, then grade broadband noise with the sum in §3.
 - Verify the RTL against the bit-exact `Decimator` model with the
   behavioral bitstream and D6's known DC codes. At 256 taps compare every
   MAC input against the frame's starting sample history, including taps
@@ -228,7 +256,7 @@ from full-scale interferers, which sets the higher 80 dB requirement.
 ## 5. What this record does not decide
 
 The FIR tap count, coefficient width and scale (beyond the rules carried
-over in §1), whether the transition band is wide or steep (D5), the
+over in §1), the transition shape within the D3 mask (D5), the
 synthesis and place-and-route results, and any measured value.
 
 Issue #2 grades row 3.5 with the ideal-loop spectrum through the actual
