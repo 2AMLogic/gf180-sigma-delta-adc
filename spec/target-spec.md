@@ -47,7 +47,7 @@
 | 1.1 | Supply voltage `VDD` / `VSS` | **3.3 V ± 10 % (2.97–3.63 V)** across `-40 °C` to `125 °C`, `gf180mcuD` 3.3 V CMOS devices and MIM capacitors | evaluate electrical performance at the 45 PVT points below. Row 2.8 specifies a nominal power limit and row 2.10 grades one routed footprint |
 | 1.2 | PVT grid | process `tt`, `ff`, `ss`, `fs`, `sf` × `-40`, `27`, `125 °C` × `2.97`, `3.30`, `3.63 V` | T extraction, loaded swing and short circuit/model cross-checks at all 45 points. Use circuit-calibrated B long records with passing cross-check and circuit-derived full-band bounds at each point or qualifying long T runs. Identify the typical point and the worst point per metric for P extraction, cross-check, full-band bounds and long-record re-evaluation (DR-0001 §4) |
 | 1.3 | Reference and common mode | `V_REFP − V_REFN = 2.0 V` around `VCM = 1.65 V`, supplied from outside the block | ideal sources in T and P; reference noise is not part of this block |
-| 1.4 | MIM capacitor corner | `cap_mim_2f0fF` of the installed PDK; noise and swing rows use the corner that makes them worst (`ff` for noise: −10 % capacitance) | T with explicit MOS and `mimcap_typical`, `mimcap_ff`, `mimcap_ss` library selections at each of the 45 PVT points for loaded swing and settling, checking the corner multipliers and reporting the worst MIM corner per metric (DR-0001 §4) |
+| 1.4 | MIM capacitor corner | `cap_mim_2f0fF` of the installed PDK with xschem instance `model=cap_mim_2f0_m4m5_noshield`; noise and swing rows use the corner that makes them worst (`ff` for noise: −10 % capacitance) | T with explicit MOS and `mimcap_typical`, `mimcap_ff`, `mimcap_ss` library selections at each of the 45 PVT points for loaded swing and settling, checking the M4–M5 subcircuit identity in schematic and extracted netlists and the corner multipliers, and reporting the worst MIM corner per metric (DR-0001 §§3–4) |
 
 ## 2. Converter targets
 
@@ -162,5 +162,6 @@ differences, each deliberate:
   the same-PDK sibling's 2.3 Vpp output-swing target. Row 2.9’s behavioral
   range assumption and required PVT characterization are given in DR-0001.
 - gf180mcu PDK at open_pdks `f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7`,
-  `libs.tech/ngspice/sm141064_mim.spice`: the `cap_mim_2f0fF` capacitor used in
+  `libs.tech/ngspice/sm141064_mim.spice`: the `cap_mim_2f0_m4m5_noshield`
+  subcircuit for the `cap_mim_2f0fF` symbol used in
   [DR-0001](decision-records/0001-modulator-coefficients-and-ktc-budget.md).

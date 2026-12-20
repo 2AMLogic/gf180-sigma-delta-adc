@@ -209,19 +209,82 @@ well above 0.054 pF. `C_S = 1 pF` is 18.5× the floor, costs about
 0.027 mm² of MIM plate area for the whole modulator at the planning sizes of §4,
 and leaves the OTA noise planning value at 17.2 % of the budget.
 
-**The capacitor.** `cap_mim_2f0fF` of `gf180mcuD` at open_pdks
-`f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7`
-(`libs.tech/ngspice/sm141064_mim.spice`, section `cap_mim_new`, model
-`cap_mim_2f0_m2m3_noshield`): per square of side `s`,
+**The capacitor.** Use the `cap_mim_2f0fF` xschem symbol from
+`gf180mcuD` at open_pdks `f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7`
+with the instance property `model=cap_mim_2f0_m4m5_noshield` and
+`spiceprefix=X`. The symbol in
+`libs.tech/xschem/symbols/cap_mim_2f0fF.sym` emits
+`@spiceprefix@name @pinlist @model c_width=@W c_length=@L m=@m`.
+Its default model name `cap_mim_2f0fF` is undefined in the selected SPICE
+library sections. The explicit M4–M5 model in
+`libs.tech/ngspice/sm141064_mim.spice` (section `cap_mim_new`) matches
+the five-metal variant's extraction rule in
+`libs.tech/magic/gf180mcuD.tech:4181` and the generic-symbol equivalence
+in `libs.tech/netgen/gf180mcuD_setup.tcl:343–345`. Check this device
+identity in the schematic and extracted netlists in #3 and #4.
+
+For a square of side `s`,
 `C = 1.99 fF/µm² · s² + 0.2383 fF/µm · 4s`, times the `mimcap` corner
 (`typical` 1.0, `ss` 1.1, `ff` 0.9); usable to 6 V. Temperature
 coefficient `tc1 = 1.46e-5 /°C`, `tc2 = −5.55e-8 /°C²`: +0.09 % at
 `125 °C` relative to 25 °C, so the hot corner does not reduce the
 capacitance; the model's voltage-dependence line is commented out and is
-not available to a simulation. A 1 pF capacitor is 22.3 µm square, about
-497 µm², at the typical corner and 25 °C; at the `ff` corner the same
-geometry gives 0.9 pF and `P_kT/C = 9.54e-11 V²` (103.2 dB), the worst
+not available to a simulation. A nominal 1 pF capacitor is approximately
+22.3 µm square, about 497 µm², at the typical corner and 25 °C; the
+budget conservatively uses 1.0 pF typical and 0.9 pF at the `ff`
+corner, giving `P_kT/C = 9.54e-11 V²` (103.2 dB) at `ff`, the worst
 MIM noise case for row 2.5.
+
+**M4–M5 model check (2026-12-20).** The earlier draft specified the
+M2–M3 subcircuit. Its density, perimeter and temperature parameters agree
+with those of the M4–M5 subcircuit, so the planning calculation above
+still applies. A direct ngspice 47 AC check on the pinned M4–M5 model,
+using 22.3 µm square plates at DC biases of −1.6, 0 and +1.6 V,
+gave the following capacitances from `−Im(I(V))/(2π · 1 MHz)`.
+
+| MIM section | Temperature | −1.6 V (pF) | 0 V (pF) | +1.6 V (pF) |
+|---|---:|---:|---:|---:|
+| `mimcap_typical` | 25 °C | 1.010863460 | 1.010863460 | 1.010863460 |
+| `mimcap_ff` | 25 °C | 0.909777114 | 0.909777114 | 0.909777114 |
+| `mimcap_ss` | 25 °C | 1.111949806 | 1.111949806 | 1.111949806 |
+| `mimcap_typical` | 125 °C | 1.011778291 | 1.011778291 | 1.011778291 |
+
+Reproduce this check with the following deck (replace `<models>` with
+the pinned variant's `libs.tech/ngspice` directory). Run
+`ngspice -n -b mim-check.cir` for each listed section and temperature.
+
+```spice
+M4-M5 MIM model check
+.include "<models>/design.ngspice"
+.lib "<models>/sm141064.spice" typical
+.lib "<models>/sm141064.spice" mimcap_typical
+.temp 25
+V1 p1 0 dc -1.6 ac 1
+V2 p2 0 dc 0 ac 1
+V3 p3 0 dc 1.6 ac 1
+XC1 p1 0 cap_mim_2f0_m4m5_noshield c_width=22.3e-6 c_length=22.3e-6 m=1
+XC2 p2 0 cap_mim_2f0_m4m5_noshield c_width=22.3e-6 c_length=22.3e-6 m=1
+XC3 p3 0 cap_mim_2f0_m4m5_noshield c_width=22.3e-6 c_length=22.3e-6 m=1
+.control
+set numdgt=12
+ac lin 1 1meg 1meg
+let c1=-imag(i(v1))/(2*pi*frequency)
+let c2=-imag(i(v2))/(2*pi*frequency)
+let c3=-imag(i(v3))/(2*pi*frequency)
+let ratio=c1/c2
+print c1 c2 c3 ratio
+quit
+.endc
+.end
+```
+
+The instance lines follow the pinned xschem symbol's format. Substituting
+its default model name `cap_mim_2f0fF` caused ngspice to exit 1 with
+`unknown subckt`. The explicit model completed each run and reproduced
+the corner multipliers and temperature dependence. The identical
+capacitance across bias is a limitation of the active capacitor
+equation in this PDK. Independent voltage-coefficient evidence remains
+required by §4.
 
 **Budget.** `P_0dBFS = 2.0 V²`; `DR ≥ 78 dB` allows `P_N = 3.170e-8 V²`
 (178.0 µV rms) of input-referred in-band noise. Allocations are ceilings a
@@ -636,15 +699,32 @@ behavioral feasibility. **Acceptance rule for the matching limit.**
 
 *Why PDK Monte Carlo alone is insufficient.* In the pinned `gf180mcuD`
 model (`f6eeac7d`), section `mimcap_statistical` draws one global
-multiplier (`mc_c_cox_2p0ff`) that every `cap_mim_2f0_m2m3_noshield`
-instance shares. Two capacitors of equal geometry therefore always have a
-ratio of exactly 1, whatever the seed (checked in ngspice 47 with
-`sw_stat_global=1`, `sw_stat_mismatch=1`, `cap_mc_skew=3`: absolute values
-varied by about ±1% across four seeds, ratio 1.000000 in each). That Monte
-Carlo exercises the common-scale term, which cancels (D3), and shows
-nothing about local pair mismatch, switch charge-injection asymmetry or
-routing parasitics. A run showing no `g` violations from it is not
-evidence.
+multiplier (`mc_c_cox_2p0ff`) that every `cap_mim_2f0_m4m5_noshield`
+instance shares through `c_c0`. Two capacitors of equal geometry
+therefore always have a ratio of exactly 1, whatever the seed.
+
+The earlier observation (commit `a1dc2b1`) used
+`cap_mim_2f0_m2m3_noshield` in ngspice 47 with `sw_stat_global=1`,
+`sw_stat_mismatch=1`, `cap_mc_skew=3`: absolute values varied by about
+±1% across four seeds, ratio 1.000000 in each. On 2026-12-20 the check
+was repeated on the M4–M5 model pinned in §3 using that section's deck
+at 25 °C, replacing `mimcap_typical` with `mimcap_statistical`,
+adding `.param sw_stat_global=1 sw_stat_mismatch=1 cap_mc_skew=3`,
+and setting `.options seed=1` through `.options seed=4` before a fresh
+ngspice invocation for each seed.
+
+| Seed | C at −1.6 V (pF) | C at 0 V (pF) | C at +1.6 V (pF) | C1/C2 |
+|---:|---:|---:|---:|---:|
+| 1 | 1.038763858 | 1.038763858 | 1.038763858 | 1.000000000 |
+| 2 | 1.035596113 | 1.035596113 | 1.035596113 | 1.000000000 |
+| 3 | 1.008901099 | 1.008901099 | 1.008901099 | 1.000000000 |
+| 4 | 1.010540737 | 1.010540737 | 1.010540737 | 1.000000000 |
+
+The corrected-device Monte Carlo reproduces the unity-ratio
+observation with varying absolute capacitance. It exercises the
+common-scale term, which cancels (D3). Local pair mismatch, switch
+charge-injection asymmetry and routing parasitics still require the
+qualification below.
 
 *What #3 must supply.* At each of the 45 PVT points, use effective
 ratios extracted from the pinned netlists with routing parasitics, with

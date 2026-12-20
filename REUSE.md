@@ -52,7 +52,7 @@ No file is copied from either.
 
 | Source | Pin | What is used |
 |---|---|---|
-| gf180mcu, variant `gf180mcuD`, installed by ciel from open_pdks | open_pdks `f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7` | the MIM capacitor `cap_mim_2f0fF` (xschem symbol; model `cap_mim_2f0_m2m3_noshield` in `libs.tech/ngspice/sm141064_mim.spice`, section `cap_mim_new`) whose density, perimeter term, corners and temperature coefficients [DR-0001](spec/decision-records/0001-modulator-coefficients-and-ktc-budget.md) §3 quotes |
+| gf180mcu, variant `gf180mcuD`, installed by ciel from open_pdks | open_pdks `f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7` | the MIM capacitor `cap_mim_2f0fF` (xschem symbol with instance property `model=cap_mim_2f0_m4m5_noshield`; subcircuit in `libs.tech/ngspice/sm141064_mim.spice`, section `cap_mim_new`, matching the GF180D M4–M5 extraction rule) whose density, perimeter term, corners and temperature coefficients [DR-0001](spec/decision-records/0001-modulator-coefficients-and-ktc-budget.md) §3 quotes |
 
 The PDK pin is the same open_pdks commit the sibling `gf180-sar-adc` pins
 in its `sim/toolchain.json`.
