@@ -126,14 +126,22 @@ def periodic_bins(samples):
     a line at bin k lands only in bin k and the 8 kHz edge is unambiguous.
     """
     n = len(samples)
+    if n < model.DECIM or n & (n - 1):
+        raise ValueError("the periodic record must contain a power of two clocks and at least one PCM frame")
     bins = model.fft_radix2([complex(sample) for sample in samples])
     return [value / n for value in bins[:n // 2 + 1]]
 
 
 def fold_response(n):
     """Quantized chain response, including the phase of the output strobe."""
+    if n < model.DECIM or n & (n - 1):
+        raise ValueError("the periodic record must contain a power of two clocks and at least one PCM frame")
     size = n // CIC_R
-    taps = [complex(tap / FIR_SCALE) for tap in TAPS] + [0j] * (size - len(TAPS))
+    # Circular filtering wraps every tap into the CIC period. A periodic
+    # replay can be shorter than the FIR, so accumulate overlapping taps.
+    taps = [0j] * size
+    for index, tap in enumerate(TAPS):
+        taps[index % size] += tap / FIR_SCALE
     fir = model.fft_radix2(taps)
     # The pinned register order delays the four moving averages by another
     # four input clocks. The FIR uses the last CIC sample of the preceding
@@ -344,9 +352,9 @@ def main():
     print('\nCommand: `python3 -B sim/behavioral/proposal_check.py`')
     for path in (Path(__file__), Path(model.__file__)):
         print(f'\nSHA-256 `{path.name}`: `{hashlib.sha256(path.read_bytes()).hexdigest()}`')
-    print('\nSupersedes the [registered CIC replay run](20261220-131452-c949d8b.md). '
-          'The matching sweep now checks whether the captured bitstream continues '
-          'as replayed. A serial behavioral FIR computes the PCM at the last tap. '
+    print('\nSupersedes the [previous matching and integer-filter run](20261220-155925-cee7c16.md). '
+          'Circular FIR coefficients now accumulate into short CIC replay periods. '
+          'The matching sweep checks whether the captured bitstream continues as replayed. '
           'Free-running folded power still requires periodicity or a conservative bound.')
     print('\nAll results are behavioral. For the filter, the committed integers are a feasibility witness.')
     pb_min, pb_max, (margin, f) = response_check()

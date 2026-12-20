@@ -339,8 +339,33 @@ per frame and the four-stage CIC settling transient. At 256 taps, discard
 words 1–33 and grade word 34 onward. At 128 taps, discard 1–17 and grade
 from word 18. At maximum length, the first retained word is at edge
 `255 + 33·256 = 8703`, the 8704th active edge (2.125 ms in clock periods).
-Check strobe phase and spacing even during discard. The
-filter group delay is `66 + 16·(N_taps − 1)` input clocks (2098 clocks,
+Check strobe phase and spacing even during discard.
+
+For integrated start-up, let `S` be the first post-reset input-clock
+edge from which #3 establishes the settled modulator decision stream
+under the applicable circuit conditions. A frame numbered `j` from zero
+uses its newest CIC sample at edge `256j − 1`. The earliest input
+edge contributing to the last FIR tap is
+`256j − 1 − 32·(N_taps − 1) − 4 − 4·31`. The four-clock pipeline
+delay and 125-clock moving-average support are both included.
+The first word eligible for integrated qualification is therefore
+the one-based index
+
+```
+1 + max(ceil(N_taps/8) + 1, ceil((S + 129 + 32·(N_taps − 1))/256))
+```
+
+at edge `256·(word − 1) + N_taps − 1`. This is a conservative
+minimum discard based on the last possible nonzero tap. For 256 taps,
+word 34 first depends on input edge 159. The behavioral impulse
+regression checks the unrounded MAC at this exact boundary. Report
+the worst circuit settling edge, first eligible word, and its
+time from reset across the qualified conditions. Confirm the first
+eligible words also meet the applicable output tests. Until #3
+establishes settling and #2 verifies the actual chain, integrated
+first-settled-word evidence is pending.
+
+The filter group delay is `66 + 16·(N_taps − 1)` input clocks (2098 clocks,
 0.5122 ms, at 128 taps; 4146 clocks, 1.0122 ms, at 256 taps). Add
 `N_taps` input clocks for serial readout from the last CIC sample at
 the preceding frame boundary to the output strobe.

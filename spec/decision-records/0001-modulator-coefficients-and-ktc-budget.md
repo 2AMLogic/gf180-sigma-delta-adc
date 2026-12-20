@@ -302,6 +302,27 @@ the rest.
 | Jitter, reference, charge injection, settling, decimator rounding and aliasing | 15 % = 4.75e-9 V² | allocation taken as the value | 16-bit rounding alone is 3.10e-10 V² (0.98 %); decimator folding 7.2e-11 V² ([DR-0002](0002-decimator-architecture.md)); 50 ps rms jitter at 8 kHz is −112 dB |
 | **Total** | **66 %** | **1.397e-8 V² (44.1 %)** | planning `DR ≈ 81.6 dB`, `SNDR ≈ 79.6 dB` at `-2 dBFS` before distortion |
 
+**Deferred spectral stretches (rows 2.4 and 2.5).** The README's 84 dB
+SNDR and 86 dB DR stretches cannot be supported by this nominal
+16 kS/s, 8 kHz noise budget. At 125 °C the estimated first OTA thermal
+term alone is 5.457e-9 V². For the two stretch goals, the total allowed
+noise (plus distortion for SNDR) would be:
+
+| Stretch | Allowed in-band power | First OTA planning term / allowance |
+|---|---:|---:|
+| 86 dB DR, full-scale sine reference | `2.0 / 10^(86/10) = 5.024e-9 V²` | 109 % |
+| 84 dB SNDR at −3 dBFS | `2.0 · 10^(-3/10) / 10^(84/10) = 3.991e-9 V²` | 137 % |
+
+The estimated first OTA term on its own corresponds to 85.64 dB DR
+and 82.64 dB SNDR at −3 dBFS, before sampling noise, flicker,
+quantization, or distortion. The full 1.397e-8 V² planning sum gives
+81.56 dB DR and 78.56 dB SNDR at −3 dBFS before distortion. The
+74 dB SNDR and 78 dB DR design-to tests remain in force for the
+nominal mode. The 84/86 dB stretch objectives are deferred to a
+future design decision with a closed revised noise budget and
+qualification at its stated bandwidth, rate, and drive. The README
+continues to record the original aspirational stretch numbers.
+
 **Second-integrator referral.** Eliminating `x1` from the two loop updates
 of D1 gives an equivalent input amplitude of `|z−1|/(b1·c1)` times an
 additive differential step at the `x2` update; with `b1 = 1/16` and
@@ -336,9 +357,17 @@ non-idealities of #3 have to live on against the 74 dB row.
   With 8 pF the same peaks are 0.6302 and 0.6538 Vpp respectively.
   The latter requires at least 0.934 Vpp of symmetric linear range at
   70% utilization. B assumes 1.40 Vpp per node (VCM ±0.70 V). Issue #3 must
-  characterize the loaded OTAs at all 45 PVT points. At each point,
-  use twice the smaller linear excursion from VCM as the available
-  per-node range. Check the two swing fractions. Establish the effective gain
+  characterize the loaded OTAs from reset at all 45 PVT points and at
+  each of the three explicit MIM corners. At each point, use twice the
+  smaller linear excursion from VCM as the available per-node range.
+  Check the two swing fractions. Record min/max voltage on each of
+  the four output nodes, its margin to the characterized linear limits
+  and both rails, and settled error in both non-overlapping phases.
+  With external ideal references of 0.65 V and 2.65 V, the nominal
+  voltage distances to the rails at VDD = 2.97 V are 0.65 V and 0.32 V.
+  Check the loaded DAC switches and reference/CM headroom at that
+  supply and the other corner points; these voltage distances alone
+  establish no switch or OTA settling margin. Establish the effective gain
   `g = b1/a1` and the four physical ratios by the acceptance rule in §5,
   including sampling switch and extracted routing parasitics. The pinned
   PDK's MIM Monte Carlo section cannot supply the relative variation of

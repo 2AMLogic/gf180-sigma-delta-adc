@@ -89,6 +89,54 @@ class FoldedNoise(unittest.TestCase):
                         held = word
                     self.assertEqual(word, held)
 
+    def test_first_retained_words_depend_only_on_settled_history(self):
+        # At max taps, word 34 reads CIC history ending at edge 8447.
+        # The earliest input is 8447 - 255*32 - 4 - 4*31 = 159.
+        # An impulse one clock earlier affects word 33 but cannot affect
+        # word 34. The boundary impulse must affect word 34's full MAC.
+        taps = [1 << 15 if k in (0, 1, 5, 6, 249, 250, 254, 255) else 0
+                for k in range(256)]
+        bits = [-1] * 8704
+
+        def words(impulse_edge=None):
+            drive = bits.copy()
+            if impulse_edge is not None:
+                drive[impulse_edge] = 1
+            return [word for word, valid in proposal.pcm_edges(
+                drive, taps, rounded=False) if valid]
+
+        baseline = words()
+        early = words(158)
+        boundary = words(159)
+        self.assertNotEqual(early[32], baseline[32])
+        self.assertEqual(early[33], baseline[33])
+        self.assertEqual(boundary[33] - baseline[33], taps[-1] / (1 << 22))
+
+    def test_short_period_folds_fir_taps_into_cic_period(self):
+        # 4096 clocks give 128 CIC samples, fewer than the 255 FIR taps.
+        # A circular replay and repetitions of that replay have the same
+        # phase-preserving grade, including coherent aliases.
+        n = 4096
+        samples = [math.cos(math.tau * 15 * i / n) +
+                   math.sin(math.tau * 17 * i / n + 0.7) for i in range(n)]
+        short_response = proposal.fold_response(n)
+        long_response = proposal.fold_response(2 * n)
+        for k, value in enumerate(short_response):
+            self.assertAlmostEqual(abs(value - long_response[2 * k]), 0.0, places=10)
+        short = proposal.folded_powers(proposal.periodic_bins(samples), short_response)
+        long = proposal.folded_powers(proposal.periodic_bins(samples * 2), long_response)
+        for actual, expected in zip(short, long):
+            self.assertAlmostEqual(actual, expected, places=12)
+        self.assertGreater(short[0], 0.0)
+
+    def test_periodic_fft_rejects_unsupported_lengths(self):
+        for n in (0, 128, 3 * proposal.model.DECIM):
+            with self.subTest(n=n):
+                with self.assertRaisesRegex(ValueError, "power of two"):
+                    proposal.fold_response(n)
+                with self.assertRaisesRegex(ValueError, "power of two"):
+                    proposal.periodic_bins([0] * n)
+
     def test_cross_band_aliases_at_output_dc_and_nyquist(self):
         # One kHz input bins. A unity response isolates the alias bookkeeping.
         bins = [0j] * 2049

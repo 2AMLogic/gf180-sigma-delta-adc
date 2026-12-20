@@ -13,7 +13,8 @@
 
 - **Target / Stretch / Test condition.** Every row has a numeric target, a
   stretch value where the README draft has one, and the test that will judge
-  it. Every value is a proposed design-to limit. Section 4 records the
+  it. Nominal targets are proposed design-to limits. Deferred stretches
+  require a subsequent design decision and qualification. Section 4 records the
   present evidence and the outstanding implementation qualification for
   each group of rows. Ratification of a design-to limit establishes the
   acceptance test for implementation. Reporting that the converter meets
@@ -50,7 +51,7 @@
 |---|---|---|---|
 | 1.1 | Supply voltage `VDD` / `VSS` | **3.3 V ± 10 % (2.97–3.63 V)** across `-40 °C` to `125 °C`, `gf180mcuD` 3.3 V CMOS devices and MIM capacitors | evaluate electrical performance at the 45 PVT points below. Row 2.8 specifies a nominal power limit and row 2.10 grades one routed footprint |
 | 1.2 | PVT grid | process `tt`, `ff`, `ss`, `fs`, `sf` × `-40`, `27`, `125 °C` × `2.97`, `3.30`, `3.63 V` | T extraction, loaded swing and short circuit/model cross-checks at all 45 points. Use circuit-calibrated B long records with passing cross-check and circuit-derived full-band bounds at each point or qualifying long T runs. Identify the typical point and the worst point per metric for P extraction, cross-check, full-band bounds and long-record re-evaluation (DR-0001 §4) |
-| 1.3 | Reference and common mode | `V_REFP − V_REFN = 2.0 V` around `VCM = 1.65 V`, supplied from outside the block | ideal sources in T and P; reference noise is not part of this block |
+| 1.3 | Reference and common mode | `V_REFP − V_REFN = 2.0 V` around `VCM = 1.65 V`, supplied from outside the block | ideal sources in T and P; reference noise is excluded from the channel budget. Check reference switch and common-mode headroom and settling at each PVT and MIM corner (DR-0001 §4) |
 | 1.4 | MIM capacitor corner | `cap_mim_2f0fF` of the installed PDK with xschem instance `model=cap_mim_2f0_m4m5_noshield`; noise and swing rows use the corner that makes them worst (`ff` for noise: −10 % capacitance) | T with explicit MOS and `mimcap_typical`, `mimcap_ff`, `mimcap_ss` library selections at each of the 45 PVT points for loaded swing and settling, checking the M4–M5 subcircuit identity in schematic and extracted netlists and the corner multipliers, and reporting the worst MIM corner per metric (DR-0001 §§3–4) |
 
 ## 2. Converter targets
@@ -60,8 +61,8 @@
 | 2.1 | Modulator clock `f_s` | **4.096 MHz** | — | measure the input period (244.140625 ns), count 256 rising edges between output strobes and measure their 62.5 µs interval in RTL simulation |
 | 2.2 | Decimation ratio and oversampling ratio | **`f_s / f_out = 256`, `N = f_s/(2·f_B) = 256`** (README: `OSR = 128`) | Deferred `N = 512` stretch at 4.096 MHz and 4 kHz bandwidth (README: `OSR = 256`) | Count 32 × 8 clocks per nominal output strobe (128 → 16 kS/s). For future stretch verification, count 64 clocks per CIC sample (64 kS/s) and eight CIC samples per FIR output (8 kS/s), or 512 clocks per output strobe |
 | 2.3 | Signal bandwidth and output rate | **`f_B = 8 kHz`, `f_out = f_s/256 = 16 kS/s`** | 4 kHz, 8 kS/s in the deferred row 2.2 mode | The recoverable tone band is below 8 kHz for arbitrary phase. Row 3.3 grades the filter response at 8 kHz. For a full-scale 15 kHz blocker, row 3.4’s +1.75 dB planning example allocates 44.81 dB of external attenuation at the blocker, 7 kHz above the band edge. The verified pin mask is pending. Count output strobes in RTL simulation |
-| 2.4 | Fixed-tone SNDR / ENOB | **`SNDR ≥ 74 dB` (`ENOB ≥ 12.0 bits`)** at `f_in = 1 kHz`, `-3 dBFS` differential, over `0–8 kHz` | `SNDR ≥ 84 dB` (`13.7 bits`) | FFT of the decimated output, ≥ 2^16 output samples, coherent tone, periodic 4-term Blackman-Harris window, exclude DC bins 0–4 and tone bin ±4, include Nyquist. Use circuit-calibrated B with passing T cross-check and circuit-derived full-band bounds (short FFT exclusions and remaining-band model error) or a qualifying long T run at every one of the 45 points. For either route, missing required bounds leave SNDR/ENOB pending. These bounds must include voltage-dependent MIM ratio distortion remaining after differential cancellation. Repeat with P evidence at the anchors (DR-0001 §4). Report achieved SNDR and ENOB at the stated tone, drive and bandwidth, and any amplitude-sweep peak separately. Ideal B gives the quantization floor |
-| 2.5 | Dynamic range | **`≥ 78 dB`** | `≥ 86 dB` | `DR = 10·log10(P_0dBFS / P_N)` with `P_N` the input-referred thermal plus quantization noise in `0–8 kHz`; grade the unweighted decimated SNDR at `-60 dBFS` plus 60 dB with circuit noise included, using the long-record, cross-check and full-band bound protocol in DR-0001 §4. Reconcile with the noise budget of [DR-0001](decision-records/0001-modulator-coefficients-and-ktc-budget.md) with component estimates checked at `125 °C` |
+| 2.4 | Fixed-tone SNDR / ENOB | **`SNDR ≥ 74 dB` (`ENOB ≥ 12.0 bits`)** at `f_in = 1 kHz`, `-3 dBFS` differential, over `0–8 kHz` | Deferred `SNDR ≥ 84 dB` (`13.7 bits`) because the current noise budget exceeds the stretch allowance (DR-0001 §3) | FFT of the decimated output, ≥ 2^16 output samples, coherent tone, periodic 4-term Blackman-Harris window, exclude DC bins 0–4 and tone bin ±4, include Nyquist. Use circuit-calibrated B with passing T cross-check and circuit-derived full-band bounds (short FFT exclusions and remaining-band model error) or a qualifying long T run at every one of the 45 points. For either route, missing required bounds leave SNDR/ENOB pending. These bounds must include voltage-dependent MIM ratio distortion remaining after differential cancellation. Repeat with P evidence at the anchors (DR-0001 §4). Report achieved SNDR and ENOB at the stated tone, drive and bandwidth, and any amplitude-sweep peak separately. Ideal B gives the quantization floor |
+| 2.5 | Dynamic range | **`≥ 78 dB`** | Deferred `≥ 86 dB` because the current noise budget exceeds the stretch allowance (DR-0001 §3) | `DR = 10·log10(P_0dBFS / P_N)` with `P_N` the input-referred thermal plus quantization noise in `0–8 kHz`; grade the unweighted decimated SNDR at `-60 dBFS` plus 60 dB with circuit noise included, using the long-record, cross-check and full-band bound protocol in DR-0001 §4. Reconcile with the noise budget of [DR-0001](decision-records/0001-modulator-coefficients-and-ktc-budget.md) with component estimates checked at `125 °C` |
 | 2.6 | SFDR | **`≥ 80 dB`** at `f_in = 1 kHz`, `-3 dBFS`, over `0–8 kHz` | `≥ 90 dB` | FFT of the decimated output, largest nine-bin residual power sum in `0–8 kHz` relative to the tone; use row 2.4’s protocol at all 45 points and P anchors. SFDR remains pending until the spur bound includes residual voltage-dependent MIM ratio distortion (DR-0001 §4) |
 | 2.7 | Differential input range | **`±1.60 V` differential (`0.8·V_REF`, `-1.94 dBFS`, written `-2 dBFS`) around `VCM = 1.65 V`**, linear; full scale `0 dBFS = ±2.0 V` differential | — | B: integrator swing at `-2 dBFS` (row 2.9) and sampled ideal spectral margin with `0.95 ≤ b1/a1 ≤ 1.05` (DR-0001 §5). T: demonstrate `0.95 ≤ b1/a1 ≤ 1.05` at all 45 points by the matching acceptance rule in DR-0001 §5: a justified local pair-mismatch model with at least 1000 independent samples per point, recorded seeds, controls and a one-sided 95% confidence lower bound of at least 99.7% yield. The pinned PDK MIM statistical section applies one global multiplier to every instance, so it cannot show local capacitor mismatch and does not qualify this row. The limit and row remain pending until this evidence is available. Rows 2.4 and 2.6 must also pass at `-2 dBFS` with circuit noise and the actual decimator, using the DR-0001 §4 qualification protocol at this drive |
 | 2.8 | Total active power, analog modulator + digital decimator | **`≤ 3.5 mW`** at `tt`, `27 °C`, `3.3 V` | `≤ 2.0 mW` | analog: mean `VDD` current of the modulator over ≥ 2^14 clocks in T; digital: gate-level power of the placed-and-routed decimator with the modulator bitstream as activity; multiply mean current by VDD and report analog power, digital power and their sum for one channel at 16 kS/s. Report external reference-driver power separately when characterized. It is excluded from the channel budget. Combine #3 analog current and #4 placed digital activity records against the 3.5 mW total. DR-0001 §4 gives planning allocations |
@@ -121,11 +122,14 @@ requires the implementations in issues #2–#4. Issue #2 waits on #1's
 ratified decimator requirements, #3 is also blocked by #1, and #4 waits
 on #2. The initial specification and subsequent implementation evidence
 each need their applicable reviews. The table below records the
-qualification status independently of the proposal status.
+qualification status independently of the proposal status. The 84 dB
+SNDR and 86 dB DR spectral stretches are deferred: even the first OTA
+thermal planning estimate exceeds their total allowances (DR-0001 §3).
+The nominal spectral tests still require the full qualification below.
 
 | Rows | Current evidence | Qualification status and required evidence | Owner |
 |---|---|---|---|
-| 1.1–1.4, 2.9 | Ideal-loop swing with assumed 1.40 Vpp per-node OTA range, PDK MIM device and corner checks | **Pending.** Pinned GF180 netlists, explicit MOS and MIM model sections and bench, 45-point loaded linear range about VCM, swing from reset and settling with actual phase timing, worst PVT per metric and extracted-layout anchors (DR-0001 §4) | #3 |
+| 1.1–1.4, 2.9 | Ideal-loop swing with assumed 1.40 Vpp per-node OTA range, PDK MIM device and corner checks | **Pending.** Pinned GF180 netlists, explicit MOS and MIM model sections and bench, 45-point × 3 MIM-corner loaded linear range about VCM, swing from reset on all four nodes, headroom and settling with actual phase timing, worst PVT per metric and extracted-layout anchors (DR-0001 §4) | #3 |
 | 2.4–2.7 | Ideal SQNR, analytical noise budget and sampled matching envelope | **Pending.** Row 2.7 matching evidence per the DR-0001 §5 acceptance rule (local pair-mismatch model, recorded seeds, negative control, yield and confidence). Obtain extracted effective gain ratios, noise-inclusive SNDR and SFDR at −3 dBFS and ±1.60 V including an independent bound on residual MIM ratio distortion at both drives, DR at −60 dBFS, 45-point calibrated model with passing short T spectral cross-checks, circuit-derived excluded-band and remaining-band error bounds, and post-layout anchors (DR-0001 §§4–5) | #3, with decimator from #2 |
 | 2.8, 2.10 | 1.061 mA total current allowance at 3.3 V, planning power allocations and estimated 0.027 mm² MIM plate area | **Pending.** Analog nominal current, placed digital activity power, combined channel power and integrated DRC-clean/LVS-matched macro dimensions | #3 and #4, integration |
 | 3.1, 3.3 | Passing sampled response of the 255-tap integer candidate | **Pending.** Implemented integer coefficients and quantized response of the retargeted RTL | #2 |
@@ -138,8 +142,10 @@ pin limits await qualification. The usable arbitrary-phase tone band is
 below 8 kHz at 16 kS/s. The 44.81 dB external attenuation example at 15 kHz
 is conditional on the stated planning gain. The qualified blocker envelope
 must precede any claim of supported pin levels. Host software must discard
-words 1–33 after reset at the maximum tap count and allow additional
-analog settling established by #3. Report external reference-drive power
+words 1–33 after reset at the maximum tap count. Use the DR-0002 D7
+integrated start-up rule with #3's worst-case analog settling edge to
+establish and report the first settled output word and elapsed time.
+Integrated start-up evidence remains pending. Report external reference-drive power
 separately and report the integrated footprint's width and height after
 layout.
 
@@ -160,8 +166,8 @@ differences, each deliberate:
 |---|---|---|---|
 | Supply | 3.3 V ± 10 %, −40 to 125 °C | row 1.1, same | — |
 | `f_s`, `OSR` | `f_s = 4.096 MHz`, `OSR = 128` (16 kS/s, 8 kHz); stretch `OSR = 256` | rows 2.2–2.3: nominal decimation 256, `N = 256`. Deferred stretch `N = 512` halves the bandwidth and output rate at the same clock | `OSR = f_s/(2·f_B)` is 256 at these rates; 128 is half the nominal decimation ratio. Section 3 and the present behavioral evidence cover the nominal mode. The README text is not edited by this issue; the README row is corrected when the README is next touched |
-| SNDR / ENOB | ≥ 74 dB (≥ 12.0 bits) at 1 kHz, −3 dBFS, 8 kHz; stretch ≥ 84 dB | row 2.4, same | — |
-| Dynamic range | ≥ 78 dB; stretch ≥ 86 dB | row 2.5, same, with the definition made explicit | — |
+| SNDR / ENOB | ≥ 74 dB (≥ 12.0 bits) at 1 kHz, −3 dBFS, 8 kHz; stretch ≥ 84 dB | row 2.4, same nominal target, with 84 dB stretch deferred | 84 dB at −3 dBFS permits 3.991e-9 V² total; estimated first OTA thermal noise at 125 °C alone is 5.457e-9 V² (DR-0001 §3) |
+| Dynamic range | ≥ 78 dB; stretch ≥ 86 dB | row 2.5, same nominal target with the definition made explicit and 86 dB stretch deferred | 86 dB permits 5.024e-9 V² total, also below the first OTA estimate (DR-0001 §3) |
 | Input range | `V_REFP − V_REFN = 2.0 V`, `VCM = 1.65 V`, ±1.60 V differential (−2 dBFS) | row 2.7, same | `±1.60 V` is `0.8·V_REF = −1.94 dBFS`; "−2 dBFS" is kept as the row's label |
 | Power | ≤ 3.5 mW; stretch ≤ 2.0 mW | row 2.8, same | — |
 | Area | ≤ 0.40 mm²; stretch ≤ 0.25 mm² | row 2.10, same | — |
