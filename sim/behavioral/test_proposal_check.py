@@ -6,6 +6,7 @@ import unittest
 
 import alias_grade
 import blocker_sweep
+import dc_alias_check
 import proposal_check as proposal
 
 
@@ -26,6 +27,15 @@ def reference_words(bits, taps):
 
 
 class FoldedNoise(unittest.TestCase):
+    def test_free_running_nominal_dc_exceeds_fold_allocation(self):
+        cycle = dc_alias_check.dc_cycle()
+        drive = [float(dc_alias_check.DC)] * (3 * len(cycle))
+        self.assertEqual(proposal.model.loop(drive, proposal.model.COEF)[0], cycle * 3)
+        transition, stop, cross, total = dc_alias_check.folded_dc_powers()
+        self.assertAlmostEqual((transition + stop + cross) / total, 1.0, places=8)
+        self.assertAlmostEqual(total / 1.071250175e-9, 1.0, places=8)
+        self.assertGreater(total, proposal.FOLD_LIMIT)
+
     def test_reinforcing_and_cancelling_aliases_from_one_bit_loop(self):
         cases = {name: (independent, coherent)
                  for name, independent, coherent in proposal.coherent_alias_cases()}
@@ -203,6 +213,14 @@ class BandEdge(unittest.TestCase):
 
 class CompleteBlockerAlias(unittest.TestCase):
     """DR-0002 D3: the pin limit is graded on the complete PCM alias."""
+
+    def test_8192_hz_planning_level_fails_with_admitted_dc_input(self):
+        clocks, level, before, after = next(dc_alias_check.blocker_cases())
+        self.assertEqual(clocks, 256000)
+        self.assertAlmostEqual(level, -78.8888)
+        self.assertAlmostEqual(before, -77.825161, places=5)
+        self.assertGreater(before, alias_grade.LIMIT_DBFS)
+        self.assertLess(after, alias_grade.LIMIT_DBFS)
 
     def test_wanted_tone_in_alias_bin_uses_aligned_blocker_off_reference(self):
         clocks = 1 << 18
