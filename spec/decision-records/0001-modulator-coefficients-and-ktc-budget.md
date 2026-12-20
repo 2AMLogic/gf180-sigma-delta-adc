@@ -70,7 +70,8 @@ by ±10%. With the denominators held nominal, separate numerator changes
 can realize each of the 16 joint sign combinations. The 10% is an
 engineering tolerance on ratios, independent of the absolute MIM process
 corner. The record also retains the eight one-at-a-time changes.
-Estimating mismatch correlations and yield requires #3's device models.
+Estimating local mismatch correlations and yield requires a local
+pair-mismatch model or a validated bound under the acceptance rule in §5.
 The wide ±10% ratio sweep establishes the headroom stress cases. For
 converter spectral performance the design also needs matched input and DAC
 sampling ratios; §5 derives an additional matching requirement from the
@@ -254,11 +255,11 @@ non-idealities of #3 have to live on against the 74 dB row.
   70% utilization. B assumes 1.40 Vpp per node (VCM ±0.70 V). Issue #3 must
   characterize the loaded OTAs at all 45 PVT points. At each point,
   use twice the smaller linear excursion from VCM as the available
-  per-node range. Check the two swing fractions and use mismatch Monte
-  Carlo to establish the joint distribution of the four physical ratios.
-  Grade the effective gain `g = b1/a1` against the matching requirement in §5
-  using the PDK mismatch models, including sampling switch and extracted
-  routing parasitics.
+  per-node range. Check the two swing fractions. Establish the effective gain
+  `g = b1/a1` and the four physical ratios by the acceptance rule in §5,
+  including sampling switch and extracted routing parasitics. The pinned
+  PDK's MIM Monte Carlo section cannot supply the relative variation of
+  two capacitors (§5).
 - **Planning capacitor sizes per side.** First stage: two 1 pF sampling
   capacitors and `C_I1 = 16 pF`. Second stage: use a 0.125 pF unit,
   `C_S,dac2 = 0.125 pF`, `C_S,x1 = 0.75 pF`, `C_I2 = 8 pF`.
@@ -581,11 +582,47 @@ margin on the quantization allocation. The existing wide-tolerance swing
 stress tests and the 72.22 dB failure remain part of the evidence.
 
 The ±5% gain constraint is a circuit design requirement derived from
-behavioral feasibility. #3 must demonstrate it on effective ratios from
-its pinned PDK netlists, at each of the 45 PVT points and with mismatch
-Monte Carlo. Record the sample count, seeds, model settings, joint
-`(g,r)` distribution and any violations. Include parasitics in the
-extracted case. Check the actual ratio population and decimated SNDR and
+behavioral feasibility. **Acceptance rule for the matching limit.**
+
+*Why PDK Monte Carlo alone is insufficient.* In the pinned `gf180mcuD`
+model (`f6eeac7d`), section `mimcap_statistical` draws one global
+multiplier (`mc_c_cox_2p0ff`) that every `cap_mim_2f0_m2m3_noshield`
+instance shares. Two capacitors of equal geometry therefore always have a
+ratio of exactly 1, whatever the seed (checked in ngspice 47 with
+`sw_stat_global=1`, `sw_stat_mismatch=1`, `cap_mc_skew=3`: absolute values
+varied by about ±1% across four seeds, ratio 1.000000 in each). That Monte
+Carlo exercises the common-scale term, which cancels (D3), and shows
+nothing about local pair mismatch, switch charge-injection asymmetry or
+routing parasitics. A run showing no `g` violations from it is not
+evidence.
+
+*What #3 must supply.* One of the following, on effective ratios
+extracted from the pinned netlists with routing parasitics, at each of the
+45 PVT points:
+
+1. **Worst-case bound (deterministic).** A validated bound on
+   `|g − 1|`, stated with its contributors: local capacitor mismatch from a
+   cited foundry or measured pair-mismatch figure at the drawn geometry and
+   spacing, switch charge-injection asymmetry and extracted parasitic
+   ratio error, combined by direct sum. Accept when the full interval lies
+   within `[0.95, 1.05]`.
+2. **Statistical claim.** A local pair-mismatch model whose source,
+   area scaling and spatial correlation (for the layout's actual spacing
+   and orientation) are stated and justified. Draw it independently for
+   `C_S,in` and `C_S,dac1` and for the second-stage capacitors, and combine
+   it with the switch and parasitic terms. Accept when at least 1000
+   independent samples per PVT point give a one-sided 95%
+   Clopper–Pearson lower confidence bound of at least 99.7% on the fraction
+   with `0.95 ≤ g ≤ 1.05` (zero violations in 1000 samples just meets it).
+   Record the model, sample count, seeds, settings, joint `(g,r)`
+   distribution and every violation.
+
+When neither is available, row 2.7 and the matching limit remain pending
+and are not claimed as qualified. The numerical thresholds in item 2 are
+proposed acceptance criteria subject to ratification, not measured
+results.
+
+Check the ratio population under the accepted evidence above and decimated SNDR and
 SFDR at both specified amplitudes, with circuit noise included. A grid of
 ideal-loop samples establishes feasibility at those samples; physical
 matching, behavior between samples and spectral qualification remain open.
