@@ -8,6 +8,7 @@ runs in a fresh agent container with no third-party package.
 ## What it checks
 
 ```
+python3 -IB -m unittest discover -s sim/behavioral      # FFT edge and endpoint regressions
 python3 -I sim/behavioral/modulator_check.py            # full run, about 20 s
 python3 -I sim/behavioral/modulator_check.py --quick    # short records, smoke only
 python3 -I sim/behavioral/modulator_check.py --write-record sim/behavioral/records
@@ -20,9 +21,9 @@ stdout is the record's body.
 |---|---|
 | Estimator self-test: 1 kHz tone in white noise | SQNR within ±1.0 dB of the closed-form value |
 | Loop invariance: two coefficient sets with the same `a1·c1/a2` | bit-for-bit identical bitstreams |
-| Integrator swing at −2 dBFS (±1.60 V differential), 1 kHz | `2·max|x|·V_REF/VDD ≤ 70 %` for both integrators |
-| Swing in every ±10 % single-coefficient corner | same limit |
-| Swing at every DC level in `±0.8·V_REF`, steady state | same limit |
+| Integrator swing at −2 dBFS (±1.60 V differential), 1 kHz | Each integrator uses ≤ 70 % of the rail (differential envelope) and ≤ 70 % of the assumed 1.40 Vpp linear range about VCM (per-node envelope) |
+| Swing in every ±10 % single-coefficient corner | both limits |
+| Swing at every DC level in `±0.8·V_REF`, steady state | both limits |
 | Ideal quantization-limited SQNR, 0–8 kHz, Hann window, coherent tone | `> 82 dB` at −3 dBFS and at −2 dBFS |
 
 The same run prints the amplitude sweep, the noise budget of decision
@@ -39,7 +40,7 @@ to be quoted as SNDR.
 in the header and a JSON block at the end. `--write-record` never
 overwrites an existing record; a later record supersedes an earlier one by
 saying why, never by editing it. The record cited by the spec is
-[`records/20261220-085455-1f9dcca.md`](records/20261220-085455-1f9dcca.md).
+[`records/20261220-091110-48c07a3.md`](records/20261220-091110-48c07a3.md).
 
 When the script changes, commit it first and then run with
 `--write-record`, so the id's short SHA names a commit that contains the

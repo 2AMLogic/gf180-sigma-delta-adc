@@ -5,9 +5,9 @@
 - **Date**: 2026-12-20
 - **Decided by**: Loom Builder agent, issue #1
 - **Evidence**: behavioral model B only, record
-  [`sim/behavioral/records/20261220-085455-1f9dcca.md`](../../sim/behavioral/records/20261220-085455-1f9dcca.md),
+  [`sim/behavioral/records/20261220-091110-48c07a3.md`](../../sim/behavioral/records/20261220-091110-48c07a3.md),
   script [`sim/behavioral/modulator_check.py`](../../sim/behavioral/modulator_check.py)
-  (sha256 `3729c030…f24bae`, printed in the record). Nothing here is
+  (sha256 `0231109b…b82854`, printed in the record). Nothing here is
   transistor-level or measured.
 - **Spec lines affected**: `spec/target-spec.md` rows 2.4, 2.5, 2.7, 2.9
   (all new; this record originates them).
@@ -51,7 +51,7 @@ and the decimator's full scale `±1.0` is `±V_REF`.
 
 **D2. Coefficients `b1 = a1 = a2 = 1/8`, `c1 = 3/8`.** Capacitor ratios:
 first integrator `C_S,in = C_S,dac1 = C_S`, `C_I1 = 8·C_S`; second
-integrator `C_S,x1 : C_S,dac2 : C_I2 = 3 : 1 : 8`. The loop's decisions
+integrator `C_S,x1 : C_S,dac2 : C_I2 = 3 : 1 : 8`. At the specified unity input gain, the loop's decisions
 depend only on the ratio `r = a1·c1/a2` (§1); `a1` and `a2` then set the
 physical size of the two states. `r = 3/8` sits inside the admissible band
 with the lowest swing of the family: towards larger `r` the second
@@ -60,24 +60,28 @@ integrator's swing climbs steeply (58 % of rail at `r = 1/2`, 81 % at
 `1/3`, 66 % at `1/4`), and the ±10 % coefficient band of `3/8`
 (`0.3375–0.4125`) stays clear of both ends (§2).
 
-**D3. Swing rule.** *Swing fraction* = `2·max|x|·V_REF / VDD`: the
-integrator's differential peak-to-peak output over the rail. With the
-outputs symmetric about `VCM`, `max|x|·V_REF` is also each OTA output node's
-peak-to-peak excursion about `VCM`, so one number bounds both readings: the
-differential swing is at most 70 % of the rail, and each node swings at
-most 70 % of the rail. The row is graded at `-2 dBFS` (`A = 0.8·V_REF`), in
-every ±10 % single-coefficient corner, and at every DC level in
-`±0.8·V_REF` (steady state). **Result** (record, `VDD = 3.3 V`): first
-integrator 52.4 %, second 35.7 % at `-2 dBFS`; worst coefficient corner
-55.3 % (`c1 × 0.9`) and 44.5 % (`b1 × 1.1`); worst DC level 49.6 %
-(`u = −0.7875`) and 29.5 % (`u = +0.775`). At `VDD,min = 2.97 V` the
-`-2 dBFS` figures read 58.2 % / 39.6 %.
+**D3. Swing rule.** Grade two peak-to-peak envelopes for each integrator
+at the `-2 dBFS` tone, in each ±10 % single-coefficient corner, and at
+each steady-state DC level in `±0.8·V_REF`. With balanced outputs about
+`VCM`, the differential envelope is `2·max|x|·V_REF` and each output
+node requires half that voltage. The limits are 70 % of VDD for the
+differential envelope and 70 % of the available linear range about VCM
+for the per-node envelope. The behavioral model assumes 1.40 Vpp of
+linear range per node for both OTAs (§4).
+
+| Case | Integrator 1 / 2, % of 3.3 V rail | Integrator 1 / 2, % of 1.40 Vpp per node |
+|---|---|---|
+| `-2 dBFS`, 1 kHz | 52.4 / 35.7 | 61.8 / 42.0 |
+| Worst of eight coefficient corners, per integrator | 55.3 / 44.5 | 65.2 / 52.4 |
+| Worst of 129 DC levels, per integrator | 49.6 / 29.5 | 58.5 / 34.8 |
+
+At `VDD,min = 2.97 V` the nominal tone uses 58.2 % / 39.6 % of the rail.
 
 **D4. Ideal quantization floor.** Brick-wall in-band, quantization-only
 SQNR over `0–8 kHz`, coherent 1 kHz tone, Hann window, `2^20` clocks:
-**98.41 dB at `-2 dBFS`** and **100.72 dB at `-3 dBFS`** (in-band noise
-`1.844e-10 V²` and `8.50e-11 V²` against signal power `1.280 V²` and
-`1.002 V²`). Peak over the amplitude sweep 101.13 dB at `-4.4 dBFS`. These
+**98.37 dB at `-2 dBFS`** and **100.71 dB at `-3 dBFS`** (in-band noise
+`1.862e-10 V²` and `8.519e-11 V²` against signal power `1.280 V²` and
+`1.002 V²`). Peak over the amplitude sweep 101.12 dB at `-4.4 dBFS`. These
 are not SNDR: no thermal noise, no non-ideality.
 
 **D5. First sampling capacitor `C_S = 1 pF` (planning value), floor
@@ -89,27 +93,28 @@ allocated, 34 % held in reserve; the planning values use 32 %.
 
 ## 1. Why only `r` matters, and what the coefficients scale
 
-Multiplying both second-integrator coefficients by `1/k` multiplies `x2`
-by `k` and changes nothing else: `x2` enters the loop only through the sign
-of `x2`, so `y` is unchanged and so is `x1`. Likewise multiplying `b1` and
-`a1` by `1/m` while multiplying `c1` by `m` multiplies `x1` by `m` and
-leaves `y` and `x2` unchanged. Applied twice, the loop is fixed by
-`r = a1·c1/a2`, with `x1 ∝ a1` and `x2 ∝ a2`. The check gates this
-numerically: the upstream `(0.5, 0.5, 0.5, 0.5)` and `(1/8, 1/8, 1/2, 1/8)`,
+For zero initial states and positive scale factors, dividing both
+second-stage coefficients (`c1`, `a2`) by `k` divides every `x2` by `k`.
+Its sign is preserved, so `y` and `x1` are unchanged. Dividing both
+first-stage coefficients (`b1`, `a1`) by `m` divides `x1` by `m`.
+Multiplying `c1` by `m` then preserves the product `c1·x1`, hence also
+`x2` and `y`. At fixed input gain `b1/a1 = 1` the bitstream therefore
+depends only on `r = a1·c1/a2`, with `x1 ∝ a1` and `x2 ∝ a2`. The check compares
+the bitstreams and reports the state ratios. The upstream `(0.5, 0.5, 0.5, 0.5)` and `(1/8, 1/8, 1/2, 1/8)`,
 both `r = 1/2`, produce bit-for-bit identical bitstreams over 2^14 clocks at
 the same input, with states in the ratio 4.000 : 4.000.
 
 For reference only, a linear quantizer of gain `k` gives
 `NTF = (1−z⁻¹)² / (1 + (k·a2 − 2)z⁻¹ + (1 − k·a2 + k·a1·c1)z⁻²)` and
-`STF = b1·c1·z⁻²` over the same denominator. A 1-bit quantizer has no fixed
+`STF = k·b1·c1·z⁻²` over the same denominator. A 1-bit quantizer has no fixed
 gain, so the record's numbers come from the nonlinear simulation, not from
 this formula; the upstream record `DR-007` measured the linear estimate
 3 dB optimistic for the same loop.
 
 ## 2. Why the upstream coefficients do not carry over
 
-The upstream loop is `r = 1/2` at `a1 = a2 = 0.5`; its states are 4× this
-record's. At the upstream input limit (`-6 dBFS`) that fitted a 1.8 V
+The upstream loop is `r = 1/2` at `a1 = a2 = 0.5`. Its states are four
+times the scaled `r = 1/2` comparison case in §1. At the upstream input limit (`-6 dBFS`) that fitted a 1.8 V
 supply with a 1.2 V reference; at this port's `-2 dBFS` with a 2.0 V
 reference it does not fit any 3.3 V supply. Record, alternatives table at
 `-2 dBFS`, in % of the 3.3 V rail (alternative rows: `2^18`-clock tone,
@@ -117,13 +122,13 @@ same DC scan as the gates):
 
 | `b1 / a1 / c1 / a2` | tone, integrator 1 / 2 | worst DC level | SQNR |
 |---|---|---|---|
-| `0.5 / 0.5 / 0.5 / 0.5` (upstream, `r = 1/2`) | 198.7 / 232.8 | 197.0 / 212.1 | 96.88 dB |
+| `0.5 / 0.5 / 0.5 / 0.5` (upstream, `r = 1/2`) | 198.7 / 232.8 | 197.0 / 212.1 | 96.83 dB |
 | `1/8 / 1/8 / 1/4 / 1/8` (`r = 1/4`) | 65.7 / 26.4 | 64.6 / 25.5 | 97.08 dB |
-| `1/8 / 1/8 / 1/3 / 1/8` (`r = 1/3`) | 54.7 / 30.0 | 54.5 / 30.3 | 97.29 dB |
-| `1/8 / 1/8 / 3/8 / 1/8` (**chosen**) | 52.4 / 35.7 | 49.6 / 29.5 | 98.41 dB |
-| `1/8 / 1/8 / 7/16 / 1/8` (`r = 7/16`) | 48.9 / 42.3 | 47.7 / 38.2 | 98.41 dB |
-| `1/8 / 1/8 / 1/2 / 1/8` (`r = 1/2`) | 49.7 / 58.2 | 49.2 / 53.0 | 96.88 dB |
-| `1/8 / 1/8 / 11/20 / 1/8` (`r = 11/20`) | 50.3 / 81.1 | 49.1 / 68.0 | 95.47 dB |
+| `1/8 / 1/8 / 1/3 / 1/8` (`r = 1/3`) | 54.7 / 30.0 | 54.5 / 30.3 | 97.27 dB |
+| `1/8 / 1/8 / 3/8 / 1/8` (**chosen**) | 52.4 / 35.7 | 49.6 / 29.5 | 98.37 dB |
+| `1/8 / 1/8 / 7/16 / 1/8` (`r = 7/16`) | 48.9 / 42.3 | 47.7 / 38.2 | 98.38 dB |
+| `1/8 / 1/8 / 1/2 / 1/8` (`r = 1/2`) | 49.7 / 58.2 | 49.2 / 53.0 | 96.83 dB |
+| `1/8 / 1/8 / 11/20 / 1/8` (`r = 11/20`) | 50.3 / 81.1 | 49.1 / 68.0 | 95.20 dB |
 
 SQNR is within 1.4 dB across `r = 1/4 … 7/16`, so the swing decides. The
 admissible band under the 70 % rule with margin is roughly
@@ -163,7 +168,7 @@ is that times the bandwidth fraction `f_B/(f_s/2) = 1/N`:
 P_kT/C = 4·kT / (C_S · N),   N = f_s/(2·f_B) = 256
 ```
 
-With `kT = 5.4978e-21 J` at `398.15 K` and `C_S = 1 pF`: `2.199e-8 V²` per
+With `kT = 5.4971e-21 J` at `398.15 K` and `C_S = 1 pF`: `2.199e-8 V²` per
 clock band (148.3 µV rms), `8.589e-11 V²` in band (9.27 µV rms), 103.7 dB
 below the 0 dBFS sine power `2.0 V²`. The README's `OSR = 128` is not the
 `N` of this formula ([target-spec](../target-spec.md), "Oversampling
@@ -200,12 +205,12 @@ the rest.
 
 | Term | Allocation | Planning value | Basis of the planning value |
 |---|---|---|---|
-| Quantization, ideal loop at `-2 dBFS` | 10 % = 3.17e-9 V² | 1.844e-10 V² (0.58 %) | measured, record |
+| Quantization, ideal loop at `-2 dBFS` | 10 % = 3.17e-9 V² | 1.862e-10 V² (0.59 %) | measured, record |
 | `kT/C`, first-integrator sampling (`4kT/C_S`) | 5 % = 1.585e-9 V² | 8.589e-11 V² (0.27 %) | §3, `C_S = 1 pF` |
 | OTA thermal noise, first integrator | 25 % = 7.92e-9 V² | 1.684e-9 V² (5.31 %) | `(4/3)·kT/C_L,eff·(1/a1 + 2)²/N` with `C_L,eff = 1.7 pF`: a single-pole OTA settled to 9.2 time constants in half a clock has noise bandwidth `1/(4τ)` and `g_m·τ = C_L,eff`, input noise `16kT/(3g_m)`; `1/a1 + 2` is the ratio of total integrating-node capacitance to `C_S` |
 | OTA flicker noise, first integrator | 10 % = 3.17e-9 V² | allocation taken as the value | unshaped; needs the OTA's device sizes (#3) |
 | Second-integrator sampling and OTA noise | 1 % = 3.17e-10 V² | allocation taken as the value | shaped by one differentiator at the bitstream, `π²/(3N²) = 5.0e-5` (−43 dB) of the same power unshaped |
-| Jitter, reference, charge injection, settling, decimator rounding and aliasing | 15 % = 4.75e-9 V² | allocation taken as the value | 16-bit rounding alone is 3.10e-10 V² (0.98 %); decimator folding 7.1e-11 V² ([DR-0002](0002-decimator-architecture.md)); 50 ps rms jitter at 8 kHz is −112 dB |
+| Jitter, reference, charge injection, settling, decimator rounding and aliasing | 15 % = 4.75e-9 V² | allocation taken as the value | 16-bit rounding alone is 3.10e-10 V² (0.98 %); decimator folding 7.2e-11 V² ([DR-0002](0002-decimator-architecture.md)); 50 ps rms jitter at 8 kHz is −112 dB |
 | **Total** | **66 %** | **1.020e-8 V² (32.2 %)** | planning `DR ≈ 82.9 dB`, `SNDR ≈ 81.0 dB` at `-2 dBFS` before distortion |
 
 The 10 % quantization ceiling corresponds to `SQNR ≥ 86.1 dB` at `-2 dBFS`;
@@ -214,12 +219,16 @@ non-idealities of #3 have to live on against the 74 dB row.
 
 ## 4. Consequences for the modulator design (issue #3)
 
-- **OTA output range.** The 70 % rule bounds each integrator's differential
-  output at `0.70·VDD` = 2.31 V peak-to-peak at 3.3 V (2.08 V at 2.97 V),
-  i.e. 1.155 V peak-to-peak (1.04 V) on each output node. The nominal
-  coefficients use 0.86 V per node for the first integrator and 0.59 V for
-  the second. Any fully differential OTA with ≥ 1.2 V single-ended output
-  swing over PVT serves; the sibling `gf180-opamp` ratifies `≥ 2.3 Vpp`.
+- **OTA output range.** At the nominal tone the integrators require 0.865
+  and 0.588 Vpp per node. The largest requirement in the coefficient
+  sweep is 0.9122 Vpp, which requires at least `0.9122/0.70 ≈ 1.303 Vpp`
+  of symmetric linear range. This proposal budgets **1.40 Vpp per node**
+  (VCM ±0.70 V). A 1.20 Vpp range would use 72.1 % at the nominal first
+  integrator and fail. The sibling `gf180-opamp` target of 2.3 Vpp is a
+  feasibility reference. Issue #3 must characterize each loaded OTA at
+  all 45 PVT points. At each point use twice the smaller linear
+  excursion from VCM as the available per-node range and verify both
+  70 % limits with the observed swing.
 - **Planning capacitor sizes** (ratios are the decision; values are a
   starting point): `C_S = 1 pF`, `C_I1 = 8 pF`; second integrator unit
   `u = 0.25 pF`: `C_S,dac2 = 0.25 pF`, `C_S,x1 = 0.75 pF`, `C_I2 = 2 pF`.
@@ -255,7 +264,7 @@ non-idealities of #3 have to live on against the 74 dB row.
 - **Tones beyond the range:** the amplitude sweep keeps SQNR above 90 dB to
   `-0.92 dBFS`; the ideal loop does not overload below `-1 dBFS`.
 - **Coefficient sensitivity:** all eight ±10 % corners keep both
-  integrators under 56 % of rail and SQNR between 91.5 and 101.0 dB.
+  integrators under 56 % of rail and SQNR between 91.5 and 100.9 dB.
 
 ## 6. Alternatives considered
 
