@@ -31,6 +31,7 @@ HALF = (
 FIR_SCALE = 1 << 18
 TAPS = HALF + (33910,) + HALF[::-1]
 CIC_R = 32
+CIC_REGISTER_DELAY = 4  # three interstage registers and the pre-edge comb read
 FIR_RATE = model.FS_HZ / CIC_R
 MATCH_GAIN = (0.95, 0.975, 1.0, 1.025, 1.05)
 R_NOM = model.COEF['a1'] * model.COEF['c1'] / model.COEF['a2']
@@ -134,9 +135,12 @@ def fold_response(n):
     size = n // CIC_R
     taps = [complex(tap / FIR_SCALE) for tap in TAPS] + [0j] * (size - len(TAPS))
     fir = model.fft_radix2(taps)
-    # CIC4's four moving averages delay by 2(R-1) input clocks. The first
-    # retained FIR result samples the filtered input at index DECIM-1.
-    phase_step = math.tau * (model.DECIM - 1 - 2 * (CIC_R - 1)) / n
+    # The pinned register order delays the four moving averages by another
+    # four input clocks. The FIR uses the last CIC sample of the preceding
+    # frame; circularly retaining indices DECIM-1, 2*DECIM-1, ... gives that
+    # sequence, advanced by one output word relative to the serial strobe.
+    cic_delay = 2 * (CIC_R - 1) + CIC_REGISTER_DELAY
+    phase_step = math.tau * (model.DECIM - 1 - cic_delay) / n
     return [cic_gain(k * model.FS_HZ / n) * fir[k % size] * cmath.exp(1j * phase_step * k)
             for k in range(n // 2 + 1)]
 
@@ -192,13 +196,19 @@ def coherent_alias_cases():
         # Replay the retained clocks periodically as an explicit test input.
         # This exact circular grade is for the replay; the free-running loop
         # is not established to repeat this record.
-        bins = periodic_bins(bits)
-        # The independent-bin estimate drops cross terms between aliases.
-        independent = (abs(bins[-1] * response[-1]) ** 2 +
-                       2 * sum(abs(bins[k] * response[k]) ** 2
-                               for k in range(first_fold, len(bins) - 1)))
-        total, _, _ = folded_powers(bins, response)
-        yield name, independent * model.V_REF_V ** 2, total * model.V_REF_V ** 2
+        replays = [(name, bits)]
+        if name == 'reinforcing':
+            # The review's counterexample holds the strobes fixed and
+            # circularly delays the bitstream by 97 input clocks.
+            replays.append(('reinforcing, rotated right 97 clocks', bits[-97:] + bits[:-97]))
+        for replay_name, replay in replays:
+            bins = periodic_bins(replay)
+            # The independent-bin estimate drops cross terms between aliases.
+            independent = (abs(bins[-1] * response[-1]) ** 2 +
+                           2 * sum(abs(bins[k] * response[k]) ** 2
+                                   for k in range(first_fold, len(bins) - 1)))
+            total, _, _ = folded_powers(bins, response)
+            yield replay_name, independent * model.V_REF_V ** 2, total * model.V_REF_V ** 2
 
 
 def sampled_spectral_check():
@@ -246,31 +256,35 @@ def rounded_pcm(mac):
 
 
 def pcm_words(bits):
-    """Steady-state PCM via a direct CIC/FIR reference.
+    """PCM via a direct frame-start FIR and the pinned registered CIC.
 
-    Integrate unipolar bits, comb at R=32, remove midscale, FIR and round on
-    every eighth CIC sample. The serial MAC schedule is owned by #2.
+    The FIR calculation snapshots the history at frame start. Emit that
+    result on the last-tap edge; #2 verifies the serial MAC and addressing.
     """
     modulus_mask = (1 << 21) - 1
     i1 = i2 = i3 = i4 = 0
-    history = [0] * (len(TAPS) - 1)
+    history = [0] * len(TAPS)
     comb_delays = [0] * 4
     words = []
-    for edge, bit in enumerate(bits, 1):
-        i1 = (i1 + int(bit > 0)) & modulus_mask
-        i2 = (i2 + i1) & modulus_mask
-        i3 = (i3 + i2) & modulus_mask
-        i4 = (i4 + i3) & modulus_mask
-        if edge % CIC_R == 0:
+    for edge, bit in enumerate(bits):
+        fc = edge % model.DECIM
+        if fc == 0:
+            mac = sum(h * x for h, x in zip(TAPS, history))
+        if fc == len(TAPS) - 1:
+            words.append(rounded_pcm(mac))
+        if edge % CIC_R == CIC_R - 1:
+            # All registers read their pre-edge values, including the comb.
             value = i4
             for stage in range(4):
                 value, comb_delays[stage] = (value - comb_delays[stage]) & modulus_mask, value
-            history.append(value - (1 << 19))
-            if edge % model.DECIM == 0:
-                mac = sum(h * x for h, x in zip(TAPS, history[-len(TAPS):]))
-                words.append(rounded_pcm(mac))
+            history = [value - (1 << 19)] + history[:-1]
+        i1, i2, i3, i4 = (
+            (i1 + int(bit > 0)) & modulus_mask,
+            (i2 + i1) & modulus_mask,
+            (i3 + i2) & modulus_mask,
+            (i4 + i3) & modulus_mask,
+        )
     return words
-
 
 def peak_amplitude(samples, rate, frequency):
     w = 2 * math.pi * frequency / rate
@@ -304,9 +318,10 @@ def main():
     print('\nCommand: `python3 -B sim/behavioral/proposal_check.py`')
     for path in (Path(__file__), Path(model.__file__)):
         print(f'\nSHA-256 `{path.name}`: `{hashlib.sha256(path.read_bytes()).hexdigest()}`')
-    print('\nSupersedes the [Hann-guard run](20261220-121050-34e2257.md): '
-          'Hann leakage can cancel at output Nyquist and understate folded power. '
-          'The fold uses exact unwindowed periodic replays of the captured blocks. '
+    print('\nSupersedes the [previous periodic-replay run](20261220-125848-4a2fbfd.md): '
+          'the pinned CIC register order adds four input clocks of delay. '
+          'Both the complex fold and the direct PCM calculation now preserve this '
+          'phase, and the PCM calculation uses the frame-start history and last-tap strobe. '
           'Free-running loop grades remain PENDING without a demonstrated periodic '
           'record or conservative bound. The Hann estimator remains in use for SQNR.')
     print('\nAll results are behavioral. For the filter, the committed integers are a feasibility witness.')
@@ -356,7 +371,9 @@ def main():
         'sampled matching SQNR': sqnr[0] > model.SQNR_MIN_DB,
         'quantization allocation': q[0] <= Q_LIMIT,
         'periodic-replay folded noise allocation': folded_verdict(folded[0], periodic_record=True) == 'PASS',
-        'coherent alias regression': alias_verdicts == {'reinforcing': 'FAIL', 'cancelling': 'PASS'},
+        'coherent alias regression': alias_verdicts == {
+            'reinforcing': 'FAIL', 'reinforcing, rotated right 97 clocks': 'FAIL', 'cancelling': 'PASS',
+        },
         'sampled blocker gain': blocker_gain[0] <= 1.75,
         'rounded blocker alias': pcm[0] <= -78,
         'DC and rounding': dc == [-32768, -4096, 4096, 32767] and ties == [-1, 0, 0, 1],

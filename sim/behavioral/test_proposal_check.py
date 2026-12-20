@@ -1,5 +1,7 @@
 """Regression checks for coherent folded-noise accounting in row 3.5."""
+import cmath
 import math
+import random
 import unittest
 
 import proposal_check as proposal
@@ -11,8 +13,14 @@ class FoldedNoise(unittest.TestCase):
                  for name, independent, coherent in proposal.coherent_alias_cases()}
         # Direct circular CIC/FIR decimation of the two review bitstreams
         # gives these powers before rounding, using four circular moving
-        # averages, retaining every 32nd sample, then the circular FIR.
-        for name, expected in (('reinforcing', 9.21511078e-10), ('cancelling', 5.19192243e-11)):
+        # averages, a four-clock register delay, fixed CIC strobes, then
+        # the circular FIR. The rotated replay failed with the pinned RTL
+        # timing but passed at 5.562271e-10 V² without the register delay.
+        for name, expected in (
+            ('reinforcing', 9.01257651e-10),
+            ('reinforcing, rotated right 97 clocks', 6.41115210e-10),
+            ('cancelling', 7.20166247e-11),
+        ):
             with self.subTest(name=name):
                 independent, coherent = cases[name]
                 self.assertLess(independent, proposal.FOLD_LIMIT)
@@ -22,6 +30,27 @@ class FoldedNoise(unittest.TestCase):
                                  expected_verdict)
                 self.assertEqual(proposal.folded_verdict(coherent, periodic_record=False),
                                  'PENDING')
+
+    def test_registered_pcm_matches_delayed_moving_averages(self):
+        # Independent time-domain reference: four causal boxcars on the
+        # unipolar stream, delayed by four clocks as measured in the pinned
+        # RTL. The FIR takes the history before each output frame starts.
+        rng = random.Random(1234)
+        bits = [rng.choice((-1, 1)) for _ in range(64 * proposal.model.DECIM - 1)]
+        filtered = [int(bit > 0) for bit in bits]
+        for _ in range(4):
+            filtered = [sum(filtered[max(0, i - 31):i + 1]) for i in range(len(bits))]
+        cic = [filtered[edge - 4] - (1 << 19) for edge in range(31, len(bits), 32)]
+        history = [0] * len(proposal.TAPS) + cic
+        expected = []
+        for edge in range(len(proposal.TAPS) - 1, len(bits), proposal.model.DECIM):
+            start = edge // proposal.model.DECIM * 8
+            samples = reversed(history[start:start + len(proposal.TAPS)])
+            mac = sum(h * x for h, x in zip(proposal.TAPS, samples))
+            expected.append(proposal.rounded_pcm(mac))
+        self.assertEqual(proposal.pcm_words(bits), expected)
+        # A partial frame emits only once its last-tap edge is reached.
+        self.assertEqual(proposal.pcm_words(bits[:-1]), expected[:-1])
 
     def test_cross_band_aliases_at_output_dc_and_nyquist(self):
         # One kHz input bins. A unity response isolates the alias bookkeeping.
@@ -72,8 +101,11 @@ class BandEdge(unittest.TestCase):
         windowed = proposal.windowed_bins(samples)
         # Reproduce the retired one-bin guard: only three input bins are
         # nonzero, with the edge bin aliasing onto output Nyquist itself.
-        edge_term = windowed[edge] * response[edge]
-        above = proposal.folded_powers(windowed, response)[0]
+        # The historical guard also used the old, undelayed CIC phase.
+        old_response = [value * cmath.exp(1j * math.tau * 4 * k / self.N)
+                        for k, value in enumerate(response)]
+        edge_term = windowed[edge] * old_response[edge]
+        above = proposal.folded_powers(windowed, old_response)[0]
         old_power = (above + (2 * edge_term.real) ** 2) * proposal.model.V_REF_V ** 2
         self.assertLess(old_power, proposal.FOLD_LIMIT)
         self.assertAlmostEqual(old_power / 5.855165e-10, 1.0, delta=1e-6)
