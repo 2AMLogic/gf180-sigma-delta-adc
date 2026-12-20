@@ -267,7 +267,8 @@ unit RMS gain (the feasibility run uses a periodic Hann). Keep both signs
 of the bins strictly above 8 kHz in absolute frequency. For a record of
 `L` modulator clocks, there are `M = L/256` output words. Multiply each
 retained input coefficient at signed bin `k` by the complex CIC and
-quantized FIR response, including the phase at the retained output strobe.
+quantized FIR response, including the sample phase of the CIC history used
+by each FIR result. D7's serial MAC determines when that result is strobed.
 Sum those products at `k mod M` before squaring magnitudes. Count input
 Nyquist once and keep both members of each conjugate pair, including
 when they fold to the same output DC or Nyquist bin.
