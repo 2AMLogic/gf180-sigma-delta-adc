@@ -414,9 +414,15 @@ non-idealities of #3 have to live on against the 74 dB row.
 
 Adopt the cross-check approach of
 [sky130 DR-001 at `9e7fbce1`](https://github.com/2AMLogic/sky130-sigma-delta-adc/blob/9e7fbce1cecad19c9907977535ad8bae1cd82695/spec/decisions/DR-001-evidence-split.md).
-A long spectral record at 16 kS/s needs 2^16 retained PCM words, or
-16,777,216 modulator clocks plus startup. At 512 taps the 65 discarded
-words add 16,640 clocks, for 16,793,856 clocks (4.100 s of circuit time).
+A long spectral record at 16 kS/s needs 2^16 retained PCM words. In the
+proposed recursive chain (DR-0002), the number of active modulator
+clocks through the last strobe for `N` retained words is
+`256·(B + 10003 + N) + 64`. The first `B` frames blank the filter
+for analog settling, then 10003 words are discarded for digital settling.
+The final 64 clocks account for the registered MAC output. For `N = 65536`
+this takes 19,338,048 clocks (4.721203125 s), plus 256 clocks per blanking
+frame. Use the implemented first strobe and verified discard if #2
+revises the schedule.
 Use short T transients to validate a non-ideal behavioral model, then
 use that model for the long records. The following is the proposed
 qualification protocol for #3 in conjunction with the implemented
@@ -467,12 +473,12 @@ decimator from #2.
    and −60 dBFS. Capture the integrator states at the end of each
    integrate phase and both decision streams. Pass both bitstreams
    through the same implementation-verified, bit-exact decimator of
-   #2, with its actual Q18 taps, rounding, saturation and startup
+   #2, with its actual integer coefficients, rounding, saturation and startup
    discard. Start with 2^10 retained PCM words per drive (15.625 Hz
-   bins, 64 coherent tone cycles, 278,784 modulator clocks including
-   65 discarded words at 512 taps, 68.063 ms of circuit time). This
-   reduces the per-drive T clock count by a factor of about 60 relative to
-   the long test. Batch the 45-point grid through `sim/harness`.
+   bins, 64 coherent tone cycles). The proposed recursive schedule takes
+   2,822,976 clocks (689.203125 ms) plus 256 clocks (62.5 µs) per analog
+   blanking frame. Apply the same blanking and digital discard to both
+   captures. Batch the 45-point grid through `sim/harness`.
    Record elapsed time for the first T run to size the subsequent batch.
 3. **Compare on matched records.** Use the FFT convention below for both
    T and the model. Require absolute disagreement

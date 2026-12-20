@@ -42,17 +42,22 @@ to be quoted as SNDR.
 
 ## Proposed recursive decimator
 
-The [replacement study](records/20261220-221050-b34d858.md) gives the exact
-commands, numerical results and coverage for rows 3.1–3.8. Run
+The [near-edge qualification record](records/20261220-232716-b2ee1be.md)
+gives the commands and results for rows 3.1–3.8. Run
 `check_recursive_decimator.py response dc pcm replays blockers` for the
-quantized CIC5 ÷64, equalizer and elliptic ÷4. The grader retains every DC
-input, checks all 21 former failures and the original control independently,
-and grades both pre-rounding outputs and PCM16 for the blocker sweeps.
-`free_tone_cycles.py` establishes state recurrence from reset for 102
-free-running tone experiments at explicitly adjusted phases. The `replays`
-command also requires 102 sufficient upper bounds at the original phases.
-It accepts `--workers` to grade ratios in parallel.
-[Original-phase method, command and results](records/20261220-225425-1627feb.md)
+quantized CIC5 ÷64, equalizer and 19th-order elliptic ÷4. The `dc` gate
+grades the original 850 exact cases and 28,724 near-edge cases. It checks
+the +51/511 V_REF counterexample using both the signed fold and fixed-point
+outputs before rounding. The `pcm` gate cross-checks all 21 earlier FIR
+failures and the original +0.192 V control. The blocker sweep grades
+both fixed-point outputs before rounding and final PCM16.
+
+The `replays` command requires 102 sufficient upper bounds at the original
+phases. It accepts `--workers` to grade ratios in parallel. The
+[earlier recursive study](records/20261220-221050-b34d858.md) preserves the
+15th-order filter's results, including the explicitly adjusted phases from
+`free_tone_cycles.py`. The [original-phase derivation](records/20261220-225425-1627feb.md)
+also gives the method used for the revised coefficients.
 
 The FIR studies below preserve the previous architectures and their controls.
 

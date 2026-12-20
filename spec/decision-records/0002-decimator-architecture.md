@@ -11,10 +11,10 @@
   coefficients for the failing controls. The [DC-family and FIR feasibility
   record](../../sim/behavioral/records/20261220-174117-a2e8bfb.md)
   establishes a conflict between the proposed one-multiplier FIR and
-  row 3.5. The [replacement record](../../sim/behavioral/records/20261220-221050-b34d858.md)
-  grades a fifth-order CIC with a recursive low-pass, including all 850 DC inputs.
-  All 102 original-phase free-running tone inputs also pass the ideal-loop bound.
-  [Original-phase record](../../sim/behavioral/records/20261220-225425-1627feb.md)
+  row 3.5. The earlier [recursive-filter study](../../sim/behavioral/records/20261220-221050-b34d858.md)
+  and [original-phase derivation](../../sim/behavioral/records/20261220-225425-1627feb.md)
+  apply to the 15th-order filter. The [near-edge qualification record](../../sim/behavioral/records/20261220-232716-b2ee1be.md)
+  carries the counterexample, the revised filter and its verification.
 - **Spec lines affected**: `spec/target-spec.md` §3, rows 3.1–3.8 (all new;
   this record originates them). RTL adaptation, cocotb verification and pin
   enforcement belong to issue #2; this PR adds no RTL, no `reuse.lock.json`
@@ -61,22 +61,26 @@ Two consequences of the nominal rates drive every number below.
 ### Proposed replacement for issue #2
 
 Use a fifth-order CIC with R = 64 and M = 1 (4.096 MHz to 64 kS/s),
-a five-tap droop equalizer, and a 15th-order elliptic low-pass sampled
+a five-tap droop equalizer, and a 19th-order elliptic low-pass sampled
 every fourth tick (16 kS/s). The extra CIC order provides the required
 image rejection at 56 kHz. The recursive sections sharpen the transition
-immediately above 8 kHz with 15 feedback state words. This replaces the
-one-multiplier 512-tap FIR that exceeded the folded-noise limit on 21 DC
-inputs. D2–D4 define the same numeric limits and pin stimulus conditions.
-The former architectures and their measured behavioral failures follow
-as design history.
+immediately above 8 kHz with 19 feedback state words. Both earlier
+filters exceeded the row 3.5 budget on exact DC orbits. The 512-tap FIR
+failed 21 cases in its graded sweep. The 15th-order recursive filter
+passed that set but failed at +51/511 V_REF with nominal coefficients
+and at ±2/1023 V_REF with loop ratio 3/10. The revised filter's worst
+upper bound across 850 original and 28,724 additional exact DC cases
+is 3.221e−10 V² against 6.340e−10 V² allocated. Its digital settling
+and implementation costs are given below.
 
 **Original-phase tone qualification.** The largest long-time upper bound over
-the 100 single-tone and two multitone inputs is 3.656e−10 V², against
+the 100 single-tone and two multitone inputs is 1.322e−10 V², against
 6.340e−10 V² allocated. It occurs at 0.8 reference amplitude, input/DAC
 gain 41/40 and loop ratio 121/240. The check starts from reset, retains
 the original phases and combines coherent aliases at the registered strobe.
 It bounds unresolved spectral content and fixed-point roundoff.
-[Derivation, commands and results](../../sim/behavioral/records/20261220-225425-1627feb.md)
+[Derivation](../../sim/behavioral/records/20261220-225425-1627feb.md) ·
+[Revised bounds](../../sim/behavioral/records/20261220-232716-b2ee1be.md)
 
 **Transfer function and fixed arithmetic.** Map comparator decisions to ±1
 before the first integrator. All five integrators use the pre-edge state of
@@ -85,80 +89,85 @@ integrator. Relative to five causal length-64 boxcars this adds five input
 clocks of delay. At DC the CIC gain is 64⁵ = 2³⁰. Signed 32-bit modular
 integrators and comb differences recover the full bipolar sum, including
 +2³⁰. At 64 kS/s apply taps (10, −93, 422, −93, 10)/256 and round the Q38
-result to 32 fractional bits. Its zero-phase gain is
+result to 34 fractional bits. Its zero-phase gain is
 1 + (53/64)sin²(πf/64000) + (5/8)sin⁴(πf/64000).
 
 Let q denote a one-sample delay at 64 kS/s. The equalized sample x feeds
-a unity direct path and eight parallel sections, each with transfer
+a unity direct path and ten parallel sections, each with transfer
 (1−q)(b₀+b₁q)/(1+a₁q+a₂q²). One section is first order. The signed
-20-bit coefficients with 18 fractional bits in
+22-bit coefficients with 20 fractional bits in
 [`recursive_decimator.py`](../../sim/behavioral/recursive_decimator.py)
 are the proposed integers. To reproduce them, obtain (z,p,k) from
-`scipy.signal.ellip(15, .05, 90, 8000, fs=64000, output="zpk")`.
+`scipy.signal.ellip(19, .05, 78, 8000, fs=64000, output="zpk")`.
 For pole pᵢ, form Rᵢ = k·∏(1−zⱼ/pᵢ)/∏ⱼ≠ᵢ(1−pⱼ/pᵢ) and
 cᵢ = −Rᵢpᵢ/(1−pᵢ). Each upper-half-plane pole contributes
 (2Re cᵢ, −2Re(cᵢ·conj pᵢ), −2Re pᵢ, |pᵢ|²). The real pole contributes
-(cᵢ, 0, −pᵢ, 0). Round each value times 2¹⁸ to the nearest integer.
+(cᵢ, 0, −pᵢ, 0). Round each value times 2²⁰ to the nearest integer.
 Differencing x makes the linear DC gain exactly one after quantization.
 
-Round each full section sum once, half up, to a signed 40-bit state with
-32 fractional bits. Sum x and the section outputs at full precision.
-Round half up by shifting 17 bits and saturate to signed PCM16. For a
+Round each full section sum once, half up, to a signed 42-bit state with
+34 fractional bits. Sum x and the section outputs in 45 bits.
+Round half up by shifting 19 bits and saturate to signed PCM16. For a
 complex pole of radius ρ and angle θ, the inverse-denominator impulse is
 bounded by ρⁿ/|sin θ|. For the real pole the envelope is ρⁿ. Summing these
-geometric series bounds section roundoff, propagation of the equalizer
-roundoff, worst state magnitude (75.21 full scales), and omitted history.
-The worst arithmetic error is 1.017e−7 full scale. The code and
-[behavioral record](../../sim/behavioral/records/20261220-221050-b34d858.md)
-give the bounds and fixed-point cross-checks.
+geometric series bounds section roundoff, propagation of equalizer
+roundoff and worst state magnitude (71.72 full scales). The worst
+arithmetic error is 1.437e−7 full scale. For a complex pole p, the full
+section's impulse response at n ≥ 2 is
+`Im[p^(n−1)·(p−1)·(b₀p+b₁)]/Im[p]`. Bound the numerator by
+its modulus and sum the resulting geometric series from the available
+history length. The first-order section uses
+`b₀(p−1)·p^(n−1)`. This bounds omitted history using the actual
+quantized numerator as well as the poles.
 
-**Schedule and startup.** Each tick needs 30 full products (2 + 7×4).
-Split each coefficient into a signed upper and an unsigned lower 10-bit
-digit. A shared signed 40×11 multiplier and 62-bit accumulator take 60
-of the 64 clocks per tick. Use the rounded section sum including both
-partial products and update its local history on the final accumulation.
+**Schedule and startup.** Each tick needs 38 products (2 + 9×4).
+A shared signed 42×22 multiplier and a 66-bit accumulator use 38 of
+64 clocks at one product per clock. Store the signed feedback terms
+−a₁ and −a₂ in the coefficient ROM so all terms enter the same
+accumulation. Update the section history with its rounded final sum.
 The equalizer and output sum have separate adders. Register every fourth
 result 64 clocks after its CIC capture. Word j+1 appears at edge
 319 + 256j, with the first active edge numbered zero. Synchronous reset
 clears the state and restarts this phase.
 
-Let S be #3's worst input edge after which the modulator is settled. Hold
+Let S be the first input edge #3 guarantees is settled at the worst corner. Hold
 the *filter state* at zero for B = ceil(S/256) frames after reset, while
 the strobe counter runs and emits zeros for the blanked frames. This keeps
-pre-settling decisions out of the recursive history. Then discard 1603
-words, allowing ten incomplete CIC/equalizer ticks plus 6400 recursive
+pre-settling decisions out of the recursive history. Then discard 10003
+words, allowing ten incomplete CIC/equalizer ticks plus 40000 recursive
 ticks rounded up to a frame. Twice the omitted-history envelope is
-1.524e−7 full scale. Including arithmetic error stays below 1/64 PCM LSB.
-The first eligible word is B + 1604 at edge 256B + 410687, elapsed
-100.265625 ms + B × 62.5 µs. #2 verifies the implementation phase and
+2.322e−7 full scale. Including arithmetic error stays below 1/64 PCM LSB.
+The first eligible word is B + 10004 at edge 256B + 2561087, elapsed
+625.265625 ms + B × 62.5 µs. #2 verifies the implementation phase and
 #3 supplies S before the host count can be published.
 
 **Power and area planning.** The 9-track GF180D library at the REUSE.md PDK
 pin gives a nominal 3.3 V planning check for #2. The product and accumulator
-alone map to 3030 cells, 0.07143 mm². The equivalent combinational expression
-is `acc + (high ? (extended_product <<< 10) : extended_product)`, with
-a signed 40×11 product sign-extended to 62 bits before shifting. Synthesize
+alone map to 6144 cells, 0.14521 mm². The combinational expression
+is `acc + extended_product`, with the signed 42×22 product
+sign-extended to 66 bits. Synthesize
 with Yosys 0.67 `synth -top mac -noabc`, then `abc -liberty` and
 `stat -liberty` using `gf180mcu_fd_sc_mcu9t5v0__tt_025C_3v30.lib`.
 
-The ten 32-bit CIC registers, four 32-bit equalizer delays and fifteen
-40-bit feedback words total 1048 state bits. Allow about 1300 flip-flops
-including arithmetic temporaries, output and control (0.103 mm² at
-79.0272 µm² per DFF). The 30 nonzero coefficient words are 600 constant
+The ten 32-bit CIC registers, four 32-bit equalizer delays and nineteen
+42-bit feedback words total 1246 state bits. Allow about 1450 flip-flops
+including arithmetic temporaries, output and control (0.115 mm² at
+79.0272 µm² per DFF). The 38 nonzero coefficient words are 836 constant
 bits. A provisional allowance of 0.085 mm² for CIC/equalizer/output adders,
-operand selection, enables and decoding gives 0.259 mm² digital cell area.
-At 65–75% placement utilization this implies 0.35–0.40 mm² digital, before
+operand selection, enables and decoding gives 0.345 mm² digital cell area.
+At 65–75% placement utilization this implies 0.46–0.53 mm² digital, before
 the modulator's 0.027 mm² capacitor plates, switches, OTAs and routing.
-The 0.40 mm² integrated target has little margin even at high utilization.
+This schedule exceeds the 0.40 mm² integrated area target in the planning estimate.
 
-The mapped MAC's input-pin capacitances total 46.65 pF. At 0.10–0.25
+The mapped MAC's cell input capacitances total 95.38 pF. At 0.10–0.25
 rising transitions per input pin per master clock, C·V²·f gives
-0.208–0.520 mW. Clocking 1300 DFF clock pins at 4.9 fF adds 0.284 mW.
+0.425–1.064 mW. Clocking 1450 DFF clock pins at 4.9 fF adds 0.317 mW.
 Allowing another 4–8 pF of effective switched capacitance for wiring,
 other logic and internal transitions gives a first planning range of
-0.67–1.16 mW digital against 1.0 mW allocated. Activity, glitches, clock
+0.92–1.74 mW digital against 1.0 mW allocated. Activity, glitches, clock
 gating, leakage and parasitics require implementation evidence. The upper
-end exceeds the digital allocation. #4 must report placed activity power
+end exceeds the digital allocation. #2 needs to evaluate a smaller MAC
+implementation of the same arithmetic. #4 must report placed activity power
 and macro dimensions, and integration must add #3's analog power and layout
 before claiming either converter target.
 
@@ -582,12 +591,14 @@ cannot.
   gives −87 dB at 8 kHz either side of a multiple, order 3 gives −65 dB,
   under row 3.4. Order 4 was the upstream's verified choice and was kept for
   the FIR candidate; the adopted recursive chain supersedes it with order 5.
-- **Start-up cost of the recursive chain.** Choosing the recursive chain over
-  an FIR trades the 65-word FIR start-up for 1604 words (100.265625 ms with
-  zero analog blanking), set by the 0.99688-radius pole settling below 1/64
-  PCM LSB. Row 3.7 carries the figure. The market review rates it
-  uncompetitive; shortening it needs a faster-settling section and a new
-  qualification, not a change to the row.
+- **Start-up cost of the recursive chain.** The FIR discarded 65 words.
+  The 15th-order recursive filter's first eligible word was 1604 with zero
+  analog blanking. The market review rates that 100.265625 ms delay
+  uncompetitive. The sharper 19th-order filter has a largest pole radius
+  of 0.999557 and needs 625.265625 ms before analog blanking. Row 3.7
+  carries the verified behavioral schedule. An acquisition-time claim
+  requires the measured worst analog settling edge and the implemented
+  decimator schedule.
 - **(a) with a wider transition or a lower stopband.** Not needed for row
   3.5 (even 40 dB folds only 0.75 % of the budget) and rejected for the
   interferer argument of D3.
@@ -635,8 +646,8 @@ in the individual bounds. Apply it in both pin- and PCM-referred units,
 using the larger result. For a pass, the resulting upper bound must be
 at most 6.339573e-10 V² at every required condition. For a fail, establish
 an actual folded power or a sufficient lower bound above the limit.
-The replay powers below apply to their replay periods. The original-phase
-record above gives the free-running bound for the selected recursive filter.
+The historical replay powers below apply to their replay periods.
+The near-edge qualification record gives the current free-running bounds.
 
 Use clock-aligned records with a whole number of decimation frames and
 phase-preserving complex FFT coefficients. Keep both signs of the bins
