@@ -37,8 +37,8 @@ coincides with the signal band edge.
 
 The filter mask and behavioral evidence below apply to the nominal rate. The
 deferred row 2.2 stretch keeps the 4.096 MHz clock and halves the bandwidth
-to 4 kHz. A CIC ratio of 64 and FIR ratio of 8 give 64 kS/s and 8 kS/s
-respectively. Qualifying that mode requires its own taps and response tests.
+to 4 kHz. A CIC ratio of 64 followed by a decimate-by-8 stage gives 64 kS/s
+and 8 kS/s respectively. Qualifying that mode requires its own taps and response tests.
 
 Two consequences of the nominal rates drive every number below.
 
@@ -530,6 +530,14 @@ the preceding frame boundary to the output strobe.
 
 ## 2. Alternatives considered
 
+*Historical.* This section records the alternatives screened against the
+upstream FIR port at order 4. The adopted chain (Decision above) uses CIC
+order 5; where (c) and (c′) below reject order 4 or order 3, that refers to
+those candidates, not to the adopted chain. The adopted ÷64 / ÷4 split
+rejected in (c) at order 4 is admitted at order 5 because the extra order
+provides the image rejection at 56 kHz and 57 kHz that (c) shows order 4
+cannot.
+
 - **(b) A true `sinc³` at ratio 256.** Rejected on the passband: its response
   at 8 kHz is `(2/π)³ = 0.258`, a droop of 11.8 dB that row 3.3 forbids,
   and its first sidelobe is −40 dB, so a compensating FIR is needed anyway,
@@ -563,7 +571,14 @@ the preceding frame boundary to the output strobe.
   response repeats every 128 kS/s, so within 8 kHz of each multiple of
   128 kHz it is back in its passband and the CIC stands alone there: order 4
   gives −87 dB at 8 kHz either side of a multiple, order 3 gives −65 dB,
-  under row 3.4. Order 4 is the upstream's verified choice and is kept.
+  under row 3.4. Order 4 was the upstream's verified choice and was kept for
+  the FIR candidate; the adopted recursive chain supersedes it with order 5.
+- **Start-up cost of the recursive chain.** Choosing the recursive chain over
+  an FIR trades the 65-word FIR start-up for 1604 words (100.265625 ms with
+  zero analog blanking), set by the 0.99688-radius pole settling below 1/64
+  PCM LSB. Row 3.7 carries the figure. The market review rates it
+  uncompetitive; shortening it needs a faster-settling section and a new
+  qualification, not a change to the row.
 - **(a) with a wider transition or a lower stopband.** Not needed for row
   3.5 (even 40 dB folds only 0.75 % of the budget) and rejected for the
   interferer argument of D3.
