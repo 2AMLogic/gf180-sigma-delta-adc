@@ -1,0 +1,132 @@
+# Target specification — gf180 delta-sigma ADC
+
+- **Status**: **proposed** (issue #1). Ratified only by the operator's approval of
+  the pull request that carries this file after its EE and market reviews
+  (`CLAUDE.md` § ratification). Until then no row binds a design.
+- **Date**: 2026-12-20
+- **Design under spec**: 3.3 V switched-capacitor second-order single-bit
+  delta-sigma modulator plus a digital decimation filter, on the `gf180mcuD`
+  3.3 V devices and MIM capacitors of [gf180mcu](https://github.com/google/gf180mcu-pdk).
+- **Assembled by**: Loom Builder agent, issue #1.
+
+## How to read this document
+
+- **Target / Stretch / Test condition.** Every row has a numeric target, a
+  stretch value where the README draft has one, and the test that will judge
+  it. The targets are design-to bounds; nothing in this file is a result.
+- **dBFS.** 0 dBFS is a sine whose peak differential voltage equals the DAC
+  reference span `V_REF = V_REFP − V_REFN = 2.0 V`, so a 0 dBFS sine has power
+  `V_REF²/2 = 2.0 V²`. SNDR and SQNR are referenced to the signal power of the
+  stated input.
+- **Oversampling ratio.** The README row says `OSR = 128` next to
+  `f_s = 4.096 MHz` and 8 kHz. Under the usual definition
+  `OSR = f_s/(2·f_B)` those numbers give 256. This specification keeps the
+  README row text verbatim (§5) and writes `N = f_s/(2·f_B) = 256`, the
+  decimation ratio, wherever a noise-shaping or kT/C formula needs it. The
+  README's 128 is that ratio divided by two.
+- **Simulated, never measured.** Every figure quoted as evidence is
+  simulated. Nothing is measured until silicon exists (`measurements/` is
+  empty).
+- **Evidence codes.** **B** behavioral model of the ideal loop
+  ([`sim/behavioral/`](../sim/behavioral/README.md)); **T** transistor-level
+  ngspice; **P** post-layout; **RTL** cocotb and gate-level simulation. The
+  only evidence committed today is B, record
+  [`20261220-085455-1f9dcca`](../sim/behavioral/records/20261220-085455-1f9dcca.md).
+- **Quantization-only numbers are not SNDR.** An ideal-loop SQNR excludes
+  thermal noise. Total in-band noise is the budget of
+  [DR-0001](decision-records/0001-modulator-coefficients-and-ktc-budget.md).
+
+## 1. Operating conditions
+
+| # | Condition | Value | Test condition |
+|---|---|---|---|
+| 1.1 | Supply voltage `VDD` / `VSS` | **3.3 V ± 10 % (2.97–3.63 V)** across `-40 °C` to `125 °C`, `gf180mcuD` 3.3 V CMOS devices and MIM capacitors | every graded row is evaluated at the 45 PVT points below |
+| 1.2 | PVT grid | process `tt`, `ff`, `ss`, `fs`, `sf` × `-40`, `27`, `125 °C` × `2.97`, `3.30`, `3.63 V` | T and P evidence, one result per point |
+| 1.3 | Reference and common mode | `V_REFP − V_REFN = 2.0 V` around `VCM = 1.65 V`, supplied from outside the block | ideal sources in T and P; reference noise is not part of this block |
+| 1.4 | MIM capacitor corner | `cap_mim_2f0fF` of the installed PDK; noise and swing rows use the corner that makes them worst (`ff` for noise: −10 % capacitance) | T with the PDK `mimcap` library sections |
+
+## 2. Converter targets
+
+| # | Parameter | Target | Stretch | Test condition |
+|---|---|---|---|---|
+| 2.1 | Modulator clock `f_s` | **4.096 MHz** | — | counted clock periods per output strobe in RTL simulation |
+| 2.2 | Decimation ratio and oversampling ratio | **`f_s / f_out = 256`, `N = f_s/(2·f_B) = 256`** (README: `OSR = 128`) | `N = 512` (README: `OSR = 256`) | B at `f_s`; RTL strobe rate `f_s/256` |
+| 2.3 | Signal bandwidth and output rate | **`f_B = 8 kHz`, `f_out = f_s/256 = 16 kS/s`** | — | FFT of the decimated output; strobe rate in RTL simulation |
+| 2.4 | Peak SNDR / ENOB | **`SNDR ≥ 74 dB` (`ENOB ≥ 12.0 bits`)** at `f_in = 1 kHz`, `-3 dBFS` differential, over `0–8 kHz` | `SNDR ≥ 84 dB` (`13.7 bits`) | FFT of the decimated output, ≥ 2^16 output samples, coherent tone, 4-term Blackman-Harris window, DC and tone bins excluded as stated per record; T at all 45 points, P at the anchors; B gives the quantization floor |
+| 2.5 | Dynamic range | **`≥ 78 dB`** | `≥ 86 dB` | `DR = 10·log10(P_0dBFS / P_N)` with `P_N` the input-referred thermal plus quantization noise in `0–8 kHz`; measured as SNDR at `-60 dBFS` plus 60 dB, or as `P_N` from the noise budget of [DR-0001](decision-records/0001-modulator-coefficients-and-ktc-budget.md) with each line verified in T at `125 °C` |
+| 2.6 | SFDR | **`≥ 80 dB`** at `f_in = 1 kHz`, `-3 dBFS`, over `0–8 kHz` | `≥ 90 dB` | FFT of the decimated output, worst spur in `0–8 kHz` relative to the tone; T at all 45 points |
+| 2.7 | Differential input range | **`±1.60 V` differential (`0.8·V_REF`, `-1.94 dBFS`, written `-2 dBFS`) around `VCM = 1.65 V`**, linear; full scale `0 dBFS = ±2.0 V` differential | — | B: integrator swing at `-2 dBFS` (row 2.9); T: rows 2.4 and 2.6 hold with the input at `-2 dBFS` |
+| 2.8 | Total active power, analog modulator + digital decimator | **`≤ 3.5 mW`** at `tt`, `27 °C`, `3.3 V` | `≤ 2.0 mW` | analog: mean `VDD` current of the modulator over ≥ 2^14 clocks in T; digital: gate-level power of the placed-and-routed decimator with the modulator bitstream as activity; the two are reported separately, then summed |
+| 2.9 | Integrator output swing | **each integrator's differential output stays within `70 %` of the rail: `2·max|x|·V_REF ≤ 0.70·VDD` (`2.31 V` peak-to-peak at `3.3 V`) up to `-2 dBFS`** | — | B: `python3 -I sim/behavioral/modulator_check.py` exits 0 at `-2 dBFS`, in every ±10 % coefficient corner and at every DC level in `±0.8·V_REF`; T: both integrator outputs sampled over ≥ 2^14 clocks at all 45 points ([DR-0001](decision-records/0001-modulator-coefficients-and-ktc-budget.md) §4) |
+| 2.10 | Macro area, modulator + routed digital decimator | **`≤ 0.40 mm²`** | `≤ 0.25 mm²` | `klt` area of the DRC-clean, LVS-matched layout |
+| 2.11 | Output word | **16-bit two's complement, `code = round(value × 32768)`, saturating: `+1.0 → +32767`, `-1.0 → -32768`**; 1 LSB = `V_REF/32768` = `61.04 µV` | — | RTL simulation against the bit-exact model |
+
+`ENOB = (SNDR − 1.76)/6.02`. The SFDR target is this specification's
+addition: the README draft has no SFDR row, and `SNDR + 6 dB` is the
+convention the same-PDK sibling `gf180-sar-adc` states in its README
+([`REUSE.md`](../REUSE.md) §2).
+
+## 3. Digital decimation filter
+
+Architecture, ratios and the numbers behind rows 3.3–3.5 are decided in
+[DR-0002](decision-records/0002-decimator-architecture.md). RTL adaptation,
+verification and pin enforcement belong to issue #2; this section specifies.
+
+| # | Parameter | Target | Test condition |
+|---|---|---|---|
+| 3.1 | Architecture | **CIC, order 4, `R = 32`, `M = 1`, then a linear-phase FIR decimating by 8**; retargeted from the pinned upstream `decimator.v` ([`REUSE.md`](../REUSE.md)) | frequency response computed from the quantized coefficients in the committed RTL, times the analytic CIC response |
+| 3.2 | Stage rates | **`4.096 MHz → 128 kS/s` after the CIC, `→ 16 kS/s` after the FIR**; decimator clock = modulator clock `f_s`; one `dout_valid` strobe per output word (`f_s/256`) | cycle-accurate RTL simulation against the model |
+| 3.3 | Passband | **`0–8 kHz`, ripple `≤ 0.1 dB` peak-to-peak, unity DC gain** (the CIC droop of `−0.223 dB` at 8 kHz is compensated by the FIR) | response on a `≤ 50 Hz` grid, 8 kHz included |
+| 3.4 | Stopband | **`≥ 80 dB` from `24 kHz` to `f_s/2`**, whole chain. The transition band `8–24 kHz` carries no attenuation requirement | response on a `≤ 50 Hz` grid over `24 kHz–2.048 MHz` |
+| 3.5 | Folded noise | **out-of-band noise folded into `0–8 kHz` by the decimator `≤ 2 %` of the dynamic-range budget (`≤ 6.34e-10 V²`)**, computed with the ideal-loop noise PSD of record [`20261220-085455-1f9dcca`](../sim/behavioral/records/20261220-085455-1f9dcca.md) | sum over every bin above 8 kHz of `PSD·|H(f)|²`, `H` from rows 3.1–3.4 |
+| 3.6 | 1-bit input encoding | **`din = 1` ⇔ `y = +1` ⇔ the modulator comparator decides the second integrator's differential output is `≥ 0`; `din = 0` ⇔ `y = -1`.** With `y = +1` the DAC feeds back `-V_REF` (`V_REFN` on the p side, `V_REFP` on the n side) in the following integrate phase. The behavioral check emits the same mapping | RTL simulation with the behavioral bitstream; pin-level check in issue #2 |
+| 3.7 | Reset and start-up | **synchronous, active-high reset clears every register** (`dout = 0`, `dout_valid = 0`, frame counter restarted). The first `⌈N_taps/8⌉ + 1` output words after reset are start-up transient and are discarded: **33 words at the 256-tap maximum**. `dout_valid` is not held off during them | cycle-accurate RTL simulation; `VALID_EDGE` pinned like the upstream model |
+| 3.8 | Output format | as row 2.11: round-half-up to 16 bits, **saturating, never wrapping**; the FIR accumulator width is the no-overflow bound for any CIC output | RTL simulation with an all-ones and an all-zeros input |
+
+## 4. What this table is and is not
+
+- **Proposed, not ratified, and no row is met by this file.** The only
+  committed evidence is the behavioral check: it shows the ideal loop meets
+  row 2.9 and gives the quantization floor behind rows 2.4 and 2.5. Every T,
+  P and RTL test condition is owed by issues #2 and #3.
+- **A target that a derivation shows infeasible is recorded, not relaxed.**
+  [DR-0001](decision-records/0001-modulator-coefficients-and-ktc-budget.md)
+  §7 lists what is open for issues #2 and #3.
+- **Not in this block:** the on-die bandgap and reference buffer and any
+  input mux or PGA (README, "Not being built yet").
+
+## 5. README parity
+
+The README draft table and this file agree row by row, with these
+differences, each deliberate:
+
+| README draft row | README text | This file | Why |
+|---|---|---|---|
+| Supply | 3.3 V ± 10 %, −40 to 125 °C | row 1.1, same | — |
+| `f_s`, `OSR` | `f_s = 4.096 MHz`, `OSR = 128` (16 kS/s, 8 kHz); stretch `OSR = 256` | rows 2.2–2.3: decimation 256, `N = 256`; stretch `N = 512` | `OSR = f_s/(2·f_B)` is 256 at these rates; 128 is half the decimation ratio. The README text is not edited by this issue; the README row is corrected when the README is next touched |
+| SNDR / ENOB | ≥ 74 dB (≥ 12.0 bits) at 1 kHz, −3 dBFS, 8 kHz; stretch ≥ 84 dB | row 2.4, same | — |
+| Dynamic range | ≥ 78 dB; stretch ≥ 86 dB | row 2.5, same, with the definition made explicit | — |
+| Input range | `V_REFP − V_REFN = 2.0 V`, `VCM = 1.65 V`, ±1.60 V differential (−2 dBFS) | row 2.7, same | `±1.60 V` is `0.8·V_REF = −1.94 dBFS`; "−2 dBFS" is kept as the row's label |
+| Power | ≤ 3.5 mW; stretch ≤ 2.0 mW | row 2.8, same | — |
+| Area | ≤ 0.40 mm²; stretch ≤ 0.25 mm² | row 2.10, same | — |
+| — | no SFDR row | row 2.6 adds ≥ 80 dB; stretch ≥ 90 dB | a converter table without SFDR cannot be compared with public parts |
+| — | no swing row | row 2.9 adds the `70 %` integrator swing bound | the `CLAUDE.md` rule, stated as a testable row |
+| — | "digital `sinc³` decimation filter" | §3: CIC order 4 plus FIR | the pinned upstream filter is not a `sinc³`; [DR-0002](decision-records/0002-decimator-architecture.md) records that "`sinc³`" is shorthand for the chain |
+
+## 6. Sources
+
+- `README.md` of this repository: the draft target table (2026-12-20).
+- [`spec/decision-records/0001-modulator-coefficients-and-ktc-budget.md`](decision-records/0001-modulator-coefficients-and-ktc-budget.md):
+  loop coefficients, swing definition and result, kT/C floor, noise budget.
+- [`spec/decision-records/0002-decimator-architecture.md`](decision-records/0002-decimator-architecture.md):
+  decimator architecture, rates, passband, stopband, folded noise.
+- [`sim/behavioral/records/20261220-085455-1f9dcca.md`](../sim/behavioral/records/20261220-085455-1f9dcca.md):
+  the behavioral evidence behind rows 2.4, 2.5, 2.9 and 3.5.
+- [`2AMLogic/sky130-sigma-delta-adc` @ `6185d49a`](https://github.com/2AMLogic/sky130-sigma-delta-adc/blob/6185d49a3e84e7877945826710365d2f6a8f8e50/spec/modulator-adc.md):
+  the architecture being ported; its spec and records `DR-006`, `DR-007`.
+- [`2AMLogic/gf180-opamp` @ `bd4455bb`](https://github.com/2AMLogic/gf180-opamp/blob/bd4455bb45629341e95e8c4ed5ee2705a023248b/spec/target-spec.md):
+  the same-PDK OTA swing rows (`≥ 2.3 Vpp`, measured `2.46 Vpp` worst) that
+  row 2.9's headroom is read against.
+- gf180mcu PDK at open_pdks `f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7`,
+  `libs.tech/ngspice/sm141064_mim.spice`: the `cap_mim_2f0fF` capacitor used in
+  [DR-0001](decision-records/0001-modulator-coefficients-and-ktc-budget.md).
