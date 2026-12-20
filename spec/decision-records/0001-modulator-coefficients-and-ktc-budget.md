@@ -352,27 +352,29 @@ decimator from #2.
    noise-inclusive SNDR or DR.
 4. **Grade the long records.** A model must pass the short cross-check
    at the corresponding PVT point and drive **and** establish circuit-derived
-   coverage of the short FFT's excluded bands as specified below. Run at
+   bounds on the full long-record spectrum, including the short FFT's
+   excluded bands and the remaining-band model error described below. Run at
    least 2^16 retained PCM words using the same circuit-derived parameters
    and decimator (0.24414 Hz bins, 4096 coherent 1 kHz cycles at exactly
    2^16 words). Grade SNDR/ENOB and SFDR at −3 dBFS and 0.8 reference,
    and DR at −60 dBFS with noise included. Retain the short T and long
    calibrated B bitstream spectra before decimation for DR-0002 §3's
    folded-noise check, along with the corresponding rounded PCM spectra.
-   Report cross-check discrepancies, coverage evidence and long-record
-   margins to the spec rows. Missing or failing cross-check or coverage
+   Report cross-check discrepancies, full-band bounds and long-record
+   margins to the spec rows. Missing or failing cross-check or bound
    evidence leaves the associated spectral claim pending until the model
    is corrected and rechecked or a qualifying long-record circuit run
    is available. Record any simulated target failure.
 5. **Post-layout anchors and records.** Report each metric's worst
    schematic PVT identity and the typical point. At the union of those
    points, repeat parameter extraction, the short cross-check and the
-   excluded-band coverage on extracted netlists, then re-evaluate the long
+   full-band bounds on extracted netlists, then re-evaluate the long
    records using the refreshed parameters. Keep append-only evidence with
    the netlist, PDK/tool, bench and decimator pins, PVT identity, amplitude,
    clock, noise method and seeds, record lengths, FFT conventions, T and
    behavioral numbers, cross-check and coverage status, covered frequencies,
-   signal and residual power bounds, resulting margins and row verdict.
+   signal, residual power and remaining-band error bounds, supporting
+   uncertainty evidence, resulting margins and row verdict.
    Identify these long results as circuit-calibrated behavioral
    simulations, including for the extracted-netlist case.
 
@@ -383,7 +385,7 @@ those conditions require a decision record with supporting evidence.
 The 74 dB SNDR and other converter qualification limits are applied
 independently of the cross-check tolerances.
 
-#### PCM spectral estimator and excluded-band coverage
+#### PCM spectral estimator and full-band qualification bounds
 
 For rows 2.4–2.7, use retained, rounded 16-bit PCM samples, a power-of-two
 record length `L`, `Δf = 16000/L` Hz and coherent 1 kHz tone bin
@@ -437,26 +439,71 @@ these bounds. A qualifying full-length T (or extracted P) PCM record
 can instead be graded directly with the long estimator.
 
 To use the calibrated B result, retain its long-record signal and residual
-powers. For every covered residual bin, use the greater of its B power
-and the circuit-derived upper bound. Use the B residual powers in the
-remaining bins, whose frequencies are included in the short cross-check.
-Sum these powers for the conservative residual `E_upper` and use their
-largest nine-bin residual
-sum for the SFDR power bound, including sums straddling the coverage
-boundaries. Use a conservative lower bound `S_lower` on tone power
-consistent with both B and the circuit evidence (including gain uncertainty).
+powers. Let `C` be the covered residual bins (at least the guarded
+intervals above, plus any extensions), and `R` all other long residual
+bins. For `k ∈ C`, let `p*[k] = max(p_B[k], u_T[k])`, where `u_T[k]`
+is the circuit-derived upper bound. For `k ∈ R`, start with
+`p*[k] = p_B[k]` and include independently justified model-error allowances
+for the remaining-band total and largest spur as follows.
+
+For a residual spectrum `p`, write `E_R(p) = Σ_(j∈R) p[j]` and
+`W_R(p,k) = Σ_(j∈R, |j−k|≤4) p[j]`. The center `k` ranges over **all**
+long residual bins, including covered bins whose windows straddle the
+boundary. Obtain nonnegative circuit-derived excess-power bounds
+`δE_R` and `δW_R` that satisfy
+
+- `δE_R ≥ max(0, E_R(p_T) − E_R(p_B))`,
+- `δW_R ≥ max(0, max_k (W_R(p_T,k) − W_R(p_B,k)))`.
+
+Here `p_T` denotes the circuit residual spectrum at the long-record
+resolution. Both inequalities must hold for the characterized circuit
+and its documented noise and model uncertainty at the relevant PVT,
+drive and mismatch case. The 3 dB short-record agreement tolerance
+supplies neither inequality. A small measured short discrepancy cannot
+limit an unresolved spur, and even resolved broadband noise and
+harmonics may be underestimated by the model.
+
+For example, independently characterize circuit noise and distortion
+with pinned loaded-stage and full-loop benches. Propagate the bounded
+parameter and spectral uncertainties through the modulator, actual
+quantized decimator and long-window estimator. If this establishes a
+remaining-band total-power upper bound `U_E` and upper bounds `U_W(k)`
+for each remaining-band window, use
+`δE_R = max(0, U_E − E_R(p_B))` and
+`δW_R = max(0, max_k (U_W(k) − W_R(p_B,k)))`.
+A uniform upper bound on all `U_W(k)` is sufficient, although it may
+consume more margin. Include deterministic harmonics, idle tones,
+aliases, leakage and stochastic noise uncertainty in these bounds;
+combine correlated contributions conservatively. Document the source
+measurements, uncertainty assumptions and how they establish the bounds
+at the long-record resolution. Alternatively, per-bin circuit bounds
+for the entire residual spectrum make `R` empty and both excess-power
+allowances zero. A qualifying long circuit record can be graded directly.
+
+With `p*` as defined above, the conservative full-band residual and spur
+bounds are
+
+- `E_upper = Σ_j p*[j] + δE_R`,
+- `W_upper = max_k (Σ_(|j−k|≤4) p*[j]) + δW_R`.
+
+Both sums range only over long residual bins. The first accounts for all
+excess remaining-band power and the second bounds every nine-bin window,
+including those crossing the coverage boundaries. The allowances may be
+zero only when supported by the corresponding circuit evidence. Use a
+conservative lower bound `S_lower` on tone power consistent with both B
+and the circuit evidence (including gain uncertainty).
 Require `E_upper ≤ S_lower·10^(−74/10)` at each large-signal drive and
 `E_upper ≤ S_lower·10^(−18/10)` at −60 dBFS (78 dB DR). At each
-large-signal drive also require the largest residual sum to be
-`≤ S_lower·10^(−80/10)` for 80 dB SFDR. The long B metrics must also
-meet their targets. An independently established aggregate upper bound
-may be used if it bounds both the combined total residual and the
-largest spur, including contributions across the interval edges.
-If any required frequency coverage or the signal-power bound is missing,
-the associated spectral qualification stays pending. If the conservative
-bound exceeds a target's allowed power, the model cannot qualify that
-row until tighter circuit evidence or a qualifying long circuit record
-establishes a pass.
+large-signal drive also require `W_upper ≤ S_lower·10^(−80/10)` for
+80 dB SFDR. The long B metrics must also meet their targets. An
+independently established aggregate full-band upper bound may be used
+if it bounds both the total residual and the largest spur, including
+contributions across the interval edges.
+If any required coverage, applicable remaining-band error bound or
+signal-power bound is missing, the associated spectral qualification
+stays pending. If a conservative bound exceeds a target's allowed power,
+the model cannot qualify that row until tighter circuit evidence or a
+qualifying long circuit record establishes a pass.
 
 **Synthetic qualification regression.** The [spectral qualification test](../../sim/behavioral/test_spectral_qualification.py)
 uses a −3 dBFS, 1 kHz sine and Gaussian white noise (RMS
@@ -472,13 +519,30 @@ the same records. The short and long SNDR results in dB are:
 | 1015.625 Hz | 79.865 | 79.775 | 78.863 | 71.182 |
 
 Each short SNDR and SFDR difference is below 3 dB, and the long model
-exceeds 74 dB SNDR and 80 dB SFDR. The revised qualification test stays
-pending with absent or incomplete coverage and rejects the long model
-when the synthetic
-comparison's long-window powers supply the coverage bounds. It also
-checks a passing comparison without the added spur. These artificial
-streams exercise the grading procedure. GF180 circuit coverage and
-spectral qualification remain pending.
+exceeds 74 dB SNDR and 80 dB SFDR. The qualification test stays pending
+with absent or incomplete coverage and rejects the long model when the
+synthetic comparison's long-window powers supply the full-band bounds.
+It also checks a passing comparison without the added spur.
+
+Two further synthetic regressions use the same tone, rounding and seed.
+The broadband case uses noise levels of −78.5 and −76.5 dBFS in the
+model and comparison respectively. The harmonic case uses −82 dBFS noise
+in both, plus a 3 kHz sine at −84.5 and −82.5 dBFS respectively. Both
+short SNDR and SFDR discrepancies are within 3 dB. The following table
+shows the metric at risk (all values in dB relative to the tone).
+
+| Case / metric | Short model | Short comparison | Long model | Long comparison | Covered bins only | Full-band bound |
+|---|---:|---:|---:|---:|---:|---:|
+| Broadband / SNDR | 76.14 | 74.21 | 75.43 | 73.46 | 75.31 | 73.46 |
+| 3 kHz harmonic / SFDR | 81.22 | 79.21 | 81.49 | 79.49 | 81.49 | 79.49 |
+
+Exact comparison power in every guarded bin alone produces a false pass
+in both cases. The regression obtains the remaining-band excess bounds
+from the synthetic long comparison to exercise the inequalities above.
+With those bounds the grading rule rejects each failing metric, and
+with missing bounds it stays pending. These artificial streams exercise
+the grading procedure. GF180 circuit bounds and spectral qualification
+remain pending.
 
 ## 5. Behavior at and beyond the input range
 

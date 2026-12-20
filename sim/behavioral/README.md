@@ -55,13 +55,14 @@ the command above, with no Python packages required.
 ## Spectral qualification regression
 
 `test_spectral_qualification.py` exercises the PCM estimator and the
-excluded-band coverage rule of DR-0001 §4 with a 1 kHz tone, noise and
-injected low-frequency and close-in spurs. The short records agree
-within the cross-check tolerance even though the comparison's long
-record fails the converter targets. The coverage test leaves incomplete
-coverage pending and rejects the spur cases once the affected long-bin
-powers are accounted for. These synthetic streams validate the grading
-procedure. Circuit spectral evidence remains due in #3.
+full-band qualification rule of DR-0001 §4 with a 1 kHz tone, noise and
+injected low-frequency, close-in and 3 kHz spurs, as well as a broadband
+noise mismatch. The short records agree within the cross-check tolerance
+even though the comparison's long record fails a converter target. The
+qualification test leaves missing excluded-band or remaining-band bounds
+pending and rejects the failing cases once both bounds are applied.
+These synthetic streams validate the grading procedure. Circuit spectral
+evidence remains due in #3.
 
 ## Records
 

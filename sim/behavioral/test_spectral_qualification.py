@@ -39,10 +39,13 @@ def sndr_db(signal, residual):
     return 10 * math.log10(signal / sum(residual.values()))
 
 
-def sfdr_db(signal, residual):
-    spur = max(sum(residual.get(j, 0.0) for j in range(k - 4, k + 5))
+def largest_spur_power(residual):
+    return max(sum(residual.get(j, 0.0) for j in range(k - 4, k + 5))
                for k in residual)
-    return 10 * math.log10(signal / spur)
+
+
+def sfdr_db(signal, residual):
+    return 10 * math.log10(signal / largest_spur_power(residual))
 
 
 def required_coverage(short_words, long_words):
@@ -53,27 +56,45 @@ def required_coverage(short_words, long_words):
             if abs(k - k0) > 4 and (k <= guard or abs(k - k0) <= guard)}
 
 
-def coverage_metrics(signal_lower, residual, required, bounds):
-    """Apply per-bin bounds to the long model, or return pending (None)."""
+def coverage_metrics(signal_lower, residual, required, bounds, *,
+                     remaining_total_error=None, remaining_spur_error=None):
+    """Apply circuit bounds across the entire long residual spectrum."""
     if signal_lower is None or not required.issubset(bounds):
         return None
+    # Short-record agreement does not supply either remaining-band bound.
+    for error in (remaining_total_error, remaining_spur_error):
+        if error is None or not math.isfinite(error) or error < 0:
+            return None
     conservative = residual.copy()
     # Bounds may also cover leakage outside the minimum required intervals.
     for k, bound in bounds.items():
         conservative[k] = max(residual[k], bound)
-    return sndr_db(signal_lower, conservative), sfdr_db(signal_lower, conservative)
+    total_upper = sum(conservative.values()) + remaining_total_error
+    spur_upper = largest_spur_power(conservative) + remaining_spur_error
+    return (10 * math.log10(signal_lower / total_upper),
+            10 * math.log10(signal_lower / spur_upper))
 
 
-def noisy_tone():
+def synthetic_remaining_errors(model, comparison, bounds):
+    """Exact excess powers from synthetic long spectra, for regression only."""
+    difference = {k: comparison[k] - model[k] for k in model if k not in bounds}
+    total_error = max(0.0, sum(difference.values()))
+    # Include windows centered on covered bins that straddle the boundary.
+    spur_error = max(0.0, max(sum(difference.get(j, 0.0) for j in range(k - 4, k + 5))
+                              for k in model))
+    return dict(remaining_total_error=total_error, remaining_spur_error=spur_error)
+
+
+def noisy_tone(noise_dbfs=-82):
     rng = random.Random(5)
     amplitude = 10 ** (-3 / 20)
-    noise_rms = 10 ** (-82 / 20) / math.sqrt(2)
+    noise_rms = 10 ** (noise_dbfs / 20) / math.sqrt(2)
     return [amplitude * math.sin(2 * math.pi * F_TONE_HZ * i / F_OUT_HZ)
             + rng.gauss(0, noise_rms) for i in range(LONG_WORDS)]
 
 
-def rounded_pcm(samples, spur_hz=0):
-    spur_amplitude = 10 ** (-75 / 20)
+def rounded_pcm(samples, spur_hz=0, spur_dbfs=-75):
+    spur_amplitude = 10 ** (spur_dbfs / 20)
     pcm = []
     for i, x in enumerate(samples):
         spur = spur_amplitude * math.sin(2 * math.pi * spur_hz * i / F_OUT_HZ)
@@ -82,7 +103,7 @@ def rounded_pcm(samples, spur_hz=0):
     return pcm
 
 
-class ExcludedBandCoverage(unittest.TestCase):
+class SpectralQualification(unittest.TestCase):
     def test_mask_boundaries(self):
         for n, k0 in ((SHORT_WORDS, 64), (LONG_WORDS, 4096)):
             with self.subTest(words=n):
@@ -130,22 +151,86 @@ class ExcludedBandCoverage(unittest.TestCase):
                 # per-bin circuit bounds in this procedure regression.
                 bounds = {k: residual[k] for k in required}
                 signal_lower = min(signal, model_signal)
-                self.assertIsNone(coverage_metrics(signal_lower, model_residual, required, {}))
+                errors = synthetic_remaining_errors(model_residual, residual, bounds)
+                self.assertIsNone(coverage_metrics(
+                    signal_lower, model_residual, required, {}, **errors))
                 incomplete = bounds.copy()
                 del incomplete[min(required)]
-                self.assertIsNone(coverage_metrics(signal_lower, model_residual, required, incomplete))
-                self.assertIsNone(coverage_metrics(None, model_residual, required, bounds))
+                self.assertIsNone(coverage_metrics(
+                    signal_lower, model_residual, required, incomplete, **errors))
+                self.assertIsNone(coverage_metrics(
+                    None, model_residual, required, bounds, **errors))
                 bounded_sndr, bounded_sfdr = coverage_metrics(
-                    signal_lower, model_residual, required, bounds)
+                    signal_lower, model_residual, required, bounds, **errors)
                 self.assertLess(bounded_sndr, SNDR_TARGET_DB)
                 self.assertLess(bounded_sfdr, SFDR_TARGET_DB)
 
         # Complete coverage of the comparison without an extra spur can pass.
         bounds = {k: model_residual[k] for k in required}
-        bounded_sndr, bounded_sfdr = coverage_metrics(model_signal, model_residual, required, bounds)
+        errors = synthetic_remaining_errors(model_residual, model_residual, bounds)
+        self.assertIsNone(coverage_metrics(model_signal, model_residual, required, bounds))
+        self.assertIsNone(coverage_metrics(model_signal, model_residual, required, bounds,
+                                           remaining_total_error=0))
+        self.assertIsNone(coverage_metrics(model_signal, model_residual, required, bounds,
+                                           remaining_spur_error=0))
+        bounded_sndr, bounded_sfdr = coverage_metrics(
+            model_signal, model_residual, required, bounds, **errors)
         self.assertAlmostEqual(bounded_sndr, model_long)
         self.assertGreater(bounded_sndr, SNDR_TARGET_DB)
         self.assertGreater(bounded_sfdr, SFDR_TARGET_DB)
+
+    def test_remaining_band_requires_model_error_bounds(self):
+        # Both short comparisons agree within 3 dB, and the long model
+        # passes the targets, but the long comparison fails a spectral row.
+        cases = (
+            ("broadband", rounded_pcm(noisy_tone(-78.5)),
+             rounded_pcm(noisy_tone(-76.5)), 0, SNDR_TARGET_DB, 73.46),
+            ("harmonic", rounded_pcm(noisy_tone(), 3000, -84.5),
+             rounded_pcm(noisy_tone(), 3000, -82.5), 1, SFDR_TARGET_DB, 79.49),
+        )
+        for name, model, comparison, metric, target, expected in cases:
+            with self.subTest(case=name):
+                short_m = signal_and_residual(pcm_spectrum(model[:SHORT_WORDS]))
+                short_c = signal_and_residual(pcm_spectrum(comparison[:SHORT_WORDS]))
+                self.assertLess(abs(sndr_db(*short_m) - sndr_db(*short_c)), 3)
+                self.assertLess(abs(sfdr_db(*short_m) - sfdr_db(*short_c)), 3)
+                model_signal, model_residual = signal_and_residual(pcm_spectrum(model))
+                signal, residual = signal_and_residual(pcm_spectrum(comparison))
+                direct = (sndr_db(signal, residual), sfdr_db(signal, residual))
+                self.assertAlmostEqual(direct[metric], expected, places=2)
+                self.assertLess(direct[metric], target)
+                self.assertGreater(sndr_db(model_signal, model_residual), SNDR_TARGET_DB)
+                self.assertGreater(sfdr_db(model_signal, model_residual), SFDR_TARGET_DB)
+                required = required_coverage(SHORT_WORDS, LONG_WORDS)
+                bounds = {k: residual[k] for k in required}
+                signal_lower = min(signal, model_signal)
+                self.assertIsNone(coverage_metrics(
+                    signal_lower, model_residual, required, bounds))
+                # The previous procedure assumed zero error elsewhere and
+                # incorrectly passed even with exact covered-bin powers.
+                unadjusted = coverage_metrics(
+                    signal_lower, model_residual, required, bounds,
+                    remaining_total_error=0, remaining_spur_error=0)
+                self.assertGreater(unadjusted[metric], target)
+                errors = synthetic_remaining_errors(model_residual, residual, bounds)
+                bounded = coverage_metrics(
+                    signal_lower, model_residual, required, bounds, **errors)
+                self.assertLess(bounded[metric], target)
+                for conservative_metric, direct_metric in zip(bounded, direct):
+                    self.assertLessEqual(conservative_metric, direct_metric + 1e-10)
+
+    def test_remaining_spur_window_straddles_covered_bin(self):
+        model = {k: 1.0 for k in range(10, 21)}
+        comparison = model.copy()
+        comparison[11] += 1.0
+        comparison[19] += 1.0
+        # Only the window centered at covered bin 15 contains both errors.
+        bounds = {15: comparison[15]}
+        errors = synthetic_remaining_errors(model, comparison, bounds)
+        self.assertEqual(errors["remaining_total_error"], 2.0)
+        self.assertEqual(errors["remaining_spur_error"], 2.0)
+        bounded = coverage_metrics(100.0, model, {15}, bounds, **errors)
+        self.assertEqual(bounded, (sndr_db(100.0, comparison), sfdr_db(100.0, comparison)))
 
 
 if __name__ == "__main__":
