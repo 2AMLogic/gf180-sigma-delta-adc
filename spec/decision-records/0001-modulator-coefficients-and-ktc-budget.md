@@ -8,7 +8,7 @@
   [`sim/behavioral/records/20261220-125601-4a2fbfd.md`](../../sim/behavioral/records/20261220-125601-4a2fbfd.md),
   script [`sim/behavioral/modulator_check.py`](../../sim/behavioral/modulator_check.py)
   (sha256 `447abb40…1f8974`, printed in the record). The supplemental
-  [matching and quantized-filter feasibility record](../../sim/behavioral/records/20261220-125848-4a2fbfd.md)
+  [matching and quantized-filter feasibility record](../../sim/behavioral/records/20261220-131452-c949d8b.md)
   uses the same ideal loop and adds a spectral matching study. Circuit and
   silicon evidence is pending.
 - **Spec lines affected**: `spec/target-spec.md` rows 2.4–2.7, 2.9
@@ -71,7 +71,7 @@ can realize each of the 16 joint sign combinations. The 10% is an
 engineering tolerance on ratios, independent of the absolute MIM process
 corner. The record also retains the eight one-at-a-time changes.
 Estimating local mismatch correlations and yield requires a local
-pair-mismatch model or a validated bound under the acceptance rule in §5.
+pair-mismatch model under the acceptance rule in §5.
 The wide ±10% ratio sweep establishes the headroom stress cases. For
 converter spectral performance the design also needs matched input and DAC
 sampling ratios; §5 derives an additional matching requirement from the
@@ -332,7 +332,17 @@ decimator from #2.
 
 1. **Extract parameters at each of the 45 PVT points.** Use the GF180
    switched-capacitor bench with the specified reference, common mode
-   and MIM sections. Extract effective capacitor ratios, finite OTA DC
+   and MIM sections. In the pinned `sm141064.spice`, explicitly bind
+   `mimcap_typical`, `mimcap_ff` and `mimcap_ss` (each imports
+   `cap_mim_new`) in addition to the MOS corner. Extend the generic
+   MOS-only harness corner families in #3. Exercise all three MIM
+   sections at each of the 45 MOS/supply/temperature points for
+   loaded OTA linear range, startup swing and settling; record the worst
+   MIM corner per metric and use the worst applicable corner in subsequent
+   qualification. Record the resolved library sections in each deck and
+   verify the selected MIM models reproduce their 1.0/0.9/1.1 capacitance
+   multipliers, including a forced-typical negative control. Extract
+   effective capacitor ratios, finite OTA DC
    gain, loaded linear range, phase-dependent settling, charge-injection
    offset and gain error, sampled `kT/C` and OTA thermal/flicker noise,
    comparator offset and hysteresis, decision time and clock jitter.
@@ -591,7 +601,7 @@ as its nominal value. This caps the effective feedback-range drive at
 coordinates `x1/a1`, `x2/a2` the loop depends on `g` and
 `r = a1·c1/a2`; keep the full stressed `r` interval
 `[(3/8)·0.9²/1.1, (3/8)·1.1²/0.9] = [0.276136…, 0.504167…]`.
-The [supplemental record](../../sim/behavioral/records/20261220-125848-4a2fbfd.md)
+The [supplemental record](../../sim/behavioral/records/20261220-131452-c949d8b.md)
 samples five gain values across the proposed matching interval and ten
 `r` values covering both endpoints, intermediate values and nominal.
 At 0.8 reference and −3 dBFS, each of the 100 cases uses a coherent 1 kHz tone
@@ -617,31 +627,34 @@ nothing about local pair mismatch, switch charge-injection asymmetry or
 routing parasitics. A run showing no `g` violations from it is not
 evidence.
 
-*What #3 must supply.* One of the following, on effective ratios
-extracted from the pinned netlists with routing parasitics, at each of the
-45 PVT points:
+*What #3 must supply.* At each of the 45 PVT points, use effective
+ratios extracted from the pinned netlists with routing parasitics, with
+the applicable MIM corners identified in §4. Establish a local
+pair-mismatch model whose source, area scaling and spatial correlation
+(for the actual geometry, spacing and orientation) are stated and
+justified. Sample the individual capacitor mismatch terms jointly with
+the justified correlation, including `C_S,in`, `C_S,dac1` and the
+second-stage capacitors, and combine them with switch charge-injection
+asymmetry and extracted parasitic ratio error. Accept when at least 1000
+independent samples per PVT point give a one-sided 95% Clopper–Pearson
+lower confidence bound of at least 99.7% on the fraction with
+`0.95 ≤ g ≤ 1.05` (zero violations in 1000 samples just meets it).
+Record the model, sample count, seeds, settings, joint `(g,r)`
+distribution and every violation.
 
-1. **Worst-case bound (deterministic).** A validated bound on
-   `|g − 1|`, stated with its contributors: local capacitor mismatch from a
-   cited foundry or measured pair-mismatch figure at the drawn geometry and
-   spacing, switch charge-injection asymmetry and extracted parasitic
-   ratio error, combined by direct sum. Accept when the full interval lies
-   within `[0.95, 1.05]`.
-2. **Statistical claim.** A local pair-mismatch model whose source,
-   area scaling and spatial correlation (for the layout's actual spacing
-   and orientation) are stated and justified. Draw it independently for
-   `C_S,in` and `C_S,dac1` and for the second-stage capacitors, and combine
-   it with the switch and parasitic terms. Accept when at least 1000
-   independent samples per PVT point give a one-sided 95%
-   Clopper–Pearson lower confidence bound of at least 99.7% on the fraction
-   with `0.95 ≤ g ≤ 1.05` (zero violations in 1000 samples just meets it).
-   Record the model, sample count, seeds, settings, joint `(g,r)`
-   distribution and every violation.
+Include two controls: with only the PDK's common MIM multiplier active,
+equal capacitors should retain a unity ratio; with a known differential
+mismatch injected into one pair so the effective ratio exceeds 1.05,
+the ratio test must report a violation and the yield criterion must
+reject a population of such samples. Report sampled local ratio
+variation as well as absolute capacitance variation in the actual run.
+A validated deterministic bound on the extracted ratio may supplement
+the population evidence. The required local mismatch and yield evidence
+remains pending until the statistical test is established and run.
 
-When neither is available, row 2.7 and the matching limit remain pending
-and are not claimed as qualified. The numerical thresholds in item 2 are
-proposed acceptance criteria subject to ratification, not measured
-results.
+The matching limit and row 2.7 remain pending without this evidence.
+The numerical thresholds are proposed acceptance criteria subject to
+ratification.
 
 Check the ratio population under the accepted evidence above and decimated SNDR and
 SFDR at both specified amplitudes, with circuit noise included. A grid of

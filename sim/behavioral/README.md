@@ -48,11 +48,16 @@ steady DC codes and half-LSB rounding ties. These are Python feasibility
 checks. Circuit model, mismatch, final RTL timing and routed results
 remain qualification tests in #2, #3 and #4.
 
-The [supplemental record](records/20261220-125848-4a2fbfd.md) includes
+The [supplemental record](records/20261220-131452-c949d8b.md) includes
 the hashes of both scripts and exact periodic-replay row 3.5 results.
 In the regression, 15 and 17 kHz fold onto the same 1 kHz output bin.
 The reinforcing replay exceeds the allocation and the cancelling replay
 passes. Both would pass if their aliases were added as powers. The
+97-clock right rotation of the reinforcing replay also fails with the
+pinned four-clock CIC register delay and fixed strobes. The direct PCM
+calculation uses pre-edge CIC states and the frame-start FIR history;
+the time-domain regression checks it against four delayed moving
+averages including the last-tap strobe of a partial frame. The
 free-running matching and alias cases remain pending: a finite window
 or a replay alone cannot establish their folded power. The phase +2 rad
 band-edge regression reproduces the former Hann false pass and checks the

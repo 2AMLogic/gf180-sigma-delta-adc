@@ -7,7 +7,7 @@
 - **Evidence**: the ideal-loop bitstream noise spectrum of behavioral record
   [`sim/behavioral/records/20261220-125601-4a2fbfd.md`](../../sim/behavioral/records/20261220-125601-4a2fbfd.md)
   and analytic filter responses. The supplemental [integer-filter
-  feasibility record](../../sim/behavioral/records/20261220-125848-4a2fbfd.md)
+  feasibility record](../../sim/behavioral/records/20261220-131452-c949d8b.md)
   exercises a concrete 255-tap candidate and settled PCM arithmetic in
   Python. RTL and circuit qualification are pending.
 - **Spec lines affected**: `spec/target-spec.md` §3, rows 3.1–3.8 (all new;
@@ -59,7 +59,8 @@ decimating by 8.** Rates: `4.096 MHz → 128 kS/s` after the CIC, `→ 16 kS/s`
 after the FIR. "`sinc³`" in the README and `CLAUDE.md` is shorthand for
 this chain; neither file is edited by this PR. The FIR equalizes the CIC
 passband droop (−0.223 dB at 8 kHz) and supplies the stopband; its
-coefficients are regenerated for the new rate.
+coefficients are regenerated for the new rate. Preserve the pinned CIC's
+registered integrator and pre-edge comb timing (D7).
 
 **D2. Passband (row 3.3): `0–8 kHz`, ripple `≤ 0.1 dB` peak-to-peak, unity
 DC gain.** The upstream row 8 value limits the passband amplitude variation to
@@ -128,13 +129,13 @@ method throughout the first alias band and the stopband; a
 frequency with no established gain bound has a pending pin-level
 check.
 
-The [supplemental behavioral check](../../sim/behavioral/records/20261220-125848-4a2fbfd.md)
+The [supplemental behavioral check](../../sim/behavioral/records/20261220-131452-c949d8b.md)
 uses a coherent 15 kHz tone at −44.81 dBFS from reset for 2¹⁸ clocks
 at nominal and all 24 wide-stress ratio sets. The largest settled
 analog-input-to-ideal-bitstream gain is +1.7431 dB. With the integer FIR
 candidate of §3 and rounded 16-bit PCM, its largest simulated
-alias fundamental is **−84.43 dBFS**. This passes the sampled blocker case
-with 6.43 dB of margin. The +1.75 dB planning bound remains provisional
+alias fundamental is **−84.47 dBFS**. This passes the sampled blocker case
+with 6.47 dB of margin. The +1.75 dB planning bound remains provisional
 across other frequencies, drives, wanted signals and physical mismatch.
 #3 and #2 still have to establish the frequency-dependent pin limits and
 verify rounded PCM using the actual implementation.
@@ -195,12 +196,25 @@ output word, every 256 clocks. Reset is synchronous and active high and
 clears every register: the CIC then holds an all-zeros input history (a
 `-1.0` stream), the FIR memory 0.0, `dout = 0`, `dout_valid = 0`, the frame
 counter restarted. Number the first rising edge with reset low as edge 0.
-Within each 256-clock frame, use the pre-edge counter `fc = 0…255`. At
-`fc = k` for `0 ≤ k < N_taps`, accumulate tap `k`, starting from zero
+Within each 256-clock frame, use the pre-edge counter `fc = 0…255`.
+On every edge the four CIC integrators update simultaneously from their
+old states: `i1' = i1 + din`, `i2' = i2 + i1`, `i3' = i3 + i2`,
+`i4' = i4 + i3` (all modulo 2²¹). On edges 31, 63, … the comb cascade
+uses the old `i4` and old comb delays, then shifts the centered CIC sample
+into the history. This preserves the sample phase of the pinned RTL:
+relative to four causal 32-clock moving averages the three interstage
+registers plus the pre-edge comb read add exactly four input clocks of
+delay. A zero-based impulse response of the registered chain is the
+moving-average impulse response shifted right by four clocks.
+
+At `fc = k` for `0 ≤ k < N_taps`, accumulate tap `k`, starting from zero
 at tap 0. At `fc = N_taps − 1`, register the rounded and saturated
 **sum including that edge’s product** and assert `dout_valid` for one
 clock. This gives the first strobe at edge 255 for 256 taps (127 for
-128 taps) and subsequent strobes exactly 256 edges apart.
+128 taps) and subsequent strobes exactly 256 edges apart. Frame `j`
+uses the history at the start of edge `256j` (latest CIC sample from
+edge `256j − 1`), emitting on edge `256j + N_taps − 1`. The first
+frame uses the reset-initialized zero-valued FIR history.
 
 Tap `k` addresses the CIC history at `k + floor(k/32)`, using the
 pre-edge memory even on a CIC shift. Allocate `N_taps + floor((N_taps−1)/32)`
@@ -215,8 +229,10 @@ words 1–33 and grade word 34 onward. At 128 taps, discard 1–17 and grade
 from word 18. At maximum length, the first retained word is at edge
 `255 + 33·256 = 8703`, the 8704th active edge (2.125 ms in clock periods).
 Check strobe phase and spacing even during discard. The
-filter group delay is `62 + 16·(N_taps − 1)` input clocks (2094 clocks,
-0.51 ms, at 128 taps), separate from serial readout latency.
+filter group delay is `66 + 16·(N_taps − 1)` input clocks (2098 clocks,
+0.5122 ms, at 128 taps; 4146 clocks, 1.0122 ms, at 256 taps). Add
+`N_taps` input clocks for serial readout from the last CIC sample at
+the preceding frame boundary to the output strobe.
 
 ## 1. What the port keeps and what it changes
 
@@ -224,6 +240,7 @@ filter group delay is `62 + 16·(N_taps − 1)` input clocks (2094 clocks,
 |---|---|---|---|
 | Structure | CIC order 4, `R = 16` → 320 kS/s; FIR 41 taps ÷ 4 → 80 kS/s | CIC order 4, `R = 32` → 128 kS/s; FIR ÷ 8 → 16 kS/s | total ratio 64 → 256 (`CIC_LOG2R` 4 → 5, `FIR_LOG2D` 2 → 3) |
 | Serial MAC | one tap per clock, `N_TAPS ≤ FRAME = 64` | timing supports `1 ≤ N_TAPS ≤ 256`, output on the last MAC edge | the 256th tap and output share edge 255 (D7) |
+| CIC sample phase | simultaneous registered integrator updates, comb reads old fourth integrator | same pre-edge register order, comb edges 31, 63, …; four-clock delay beyond the CIC moving averages | preserve the pinned phase for coherent alias grading (D7) |
 | CIC register width | `N·log2R + 1 = 17` bits | 21 bits; CIC DC gain `2^20`, offset-removed FIR sample `±2^19` in 21-bit signed | `CIC_W = CIC_N·CIC_LOG2R + 1` carries over as a formula |
 | Coefficient ROM | 41 entries, 6-bit address `k`, 17-bit signed, scale `2⁻¹⁸`, sum exactly `2¹⁸` | up to 256 entries, 8-bit address; width, scale and exact-sum rule carried over | the address width is hard-coded as `6'd` upstream and must be widened |
 | Accumulator | `ACC_W = 35`, checked as `32768·Σ abs(h[k])` no-overflow | sized for `2¹⁹·Σ abs(h[k])`, with an extra bit for the rounding addition | larger CIC output |
@@ -295,10 +312,18 @@ when they fold to the same output DC or Nyquist bin.
 
 Equivalently, reconstruct the isolated out-of-band waveform and pass it
 through the normalized CIC and quantized FIR using the same decimation
-phases. For the periodic FFT record use circular filtering and retain
-input sample indices 31, 63, … at the CIC and CIC sample indices 7, 15, …
-at the FIR, both zero-based. Compare the mean-square voltage before PCM
-rounding to the limit, reporting the larger of pin- and PCM-referred
+phases. For the periodic FFT record, circularly filter by the four
+causal 32-clock moving averages and delay the result by four input
+clocks before retaining input indices 31, 63, … at the CIC and CIC
+sample indices 7, 15, … at the FIR, both zero-based. Keep the strobes
+fixed relative to the captured input. This FIR sequence uses the
+history for the following frame's strobe (D7); a circular shift of one
+whole PCM word leaves mean-square folded power invariant. Equivalently
+the signed-bin CIC factor is
+`|H_CIC(f_k)|·exp(−i·2π·k·66/L)`; multiply by the complex quantized
+FIR response at `f_k` and `exp(i·2π·k·255/L)` for the end-of-frame
+sample. Compare the mean-square voltage before PCM rounding to the
+limit, reporting the larger of pin- and PCM-referred
 power. Report the transition contribution (above 8 kHz and below 24 kHz)
 and stopband contribution (24 kHz through input Nyquist) when each band
 is filtered alone. Also report the signed cross term, the combined power
@@ -349,7 +374,7 @@ limit in D3.
 ### Quantized feasibility candidate
 
 The earlier envelope describes a design trade-off. The supplemental
-[behavioral record](../../sim/behavioral/records/20261220-125848-4a2fbfd.md)
+[behavioral record](../../sim/behavioral/records/20261220-131452-c949d8b.md)
 and [`proposal_check.py`](../../sim/behavioral/proposal_check.py) exercise
 an actual symmetric 255-tap, signed 17-bit FIR at 128 kS/s, with integer
 sum 262144 and scale 2⁻¹⁸. A linear programming design (SciPy 1.18.1,
@@ -372,26 +397,37 @@ digital attenuation at 15 kHz. The supplemental grader keeps the complex
 bins for both drives across all 50 sampled matching settings from DR-0001
 §5. The matching sweep uses the periodic Hann for SQNR and the
 unwindowed DFT for an explicit periodic replay of each complete captured
-bitstream. Worst periodic-replay folded power is **9.364521e-11 V²**, with
-9.353205e-11 V² from the transition alone, 8.640821e-15 V² from the
-stopband alone, and a +1.045172e-13 V² cross term. These are the larger
+bitstream. Worst periodic-replay folded power is **9.342385e-11 V²**, with
+9.353487e-11 V² from the transition alone, 8.880456e-15 V² from the
+stopband alone, and a −1.199000e-13 V² cross term. These are the larger
 of pin- and PCM-referred powers. The nominal 0.8-reference replay gives
-3.846425e-11 V². The worst replay has 8.31 dB of margin to the
+3.850780e-11 V². The worst of the 100 matching replays has 8.32 dB of margin to the
 6.339573e-10 V² limit.
 
 The coherent regression adds 15 and 17 kHz components to the nominal
 1 kHz drive, retains 262,144 clocks after discarding 32,768, and repeats
 with the 17 kHz component inverted. The periodic replay of the reinforcing
-case fails at 9.215111e-10 V² and that of the cancelling case passes at
-5.191922e-11 V². An independent-bin estimate gives 4.748261e-10 V² and
-5.005693e-10 V², respectively, which would pass both replay cases. These
-exact circular results verify the alias bookkeeping. The original free-running
+case fails at 9.012577e-10 V² and that of the cancelling case passes at
+7.201662e-11 V². An independent-bin estimate gives 4.748261e-10 V² and
+5.005693e-10 V², respectively, which would pass both replay cases.
+
+The phase regression also circularly rotates the reinforcing replay
+right by 97 input clocks with the decimation strobes held fixed. With
+the retired undelayed CIC phase it passed at 5.562271e-10 V². With the
+registered CIC it fails at **6.411152e-10 V²** against 6.339573e-10 V².
+These exact circular results exercise the alias bookkeeping and
+distinguish the two CIC timings. They are deliberate over-limit tests
+of the grader alongside the passing matching replays. The original free-running
 matching and two-tone cases remain pending because their bitstream periodicity
 or a conservative bound on their fold has yet to be established.
 
-The direct CIC/FIR behavioral calculation reproduces the four settled
-DC output codes and rounding ties from D6, and the rounded blocker
-result from D3. The 255-tap candidate fits the D7 timing
+The direct CIC/FIR behavioral calculation updates the CIC from
+pre-edge states, computes the FIR from the frame-start history and emits
+on the last-tap edge. An independent regression compares it against
+four causal moving averages delayed by four clocks, checking PCM
+values from reset and the partial-frame strobe boundary. It reproduces
+the four settled DC output codes and rounding ties from D6, and the
+rounded blocker result from D3. The 255-tap candidate fits the D7 timing
 limit and the 17-bit coefficient representation. The sampled response
 and PCM results demonstrate design feasibility. Final coefficient
 regeneration, bit-exact serial timing, digital gate-level implementation
@@ -411,15 +447,21 @@ and the non-ideal spectral checks are qualification work in #2 and #4.
   minima of attenuation minus the mask between grid points. Report digital
   attenuation and the conditional external attenuation using D3, then grade
   folded noise with the phase-preserving procedure in §3. Reproduce the
-  periodic replays of the reinforcing and cancelling 15/17 kHz cases
-  with the feasibility witness as a grader regression. Establish periodicity
+  periodic replays of the reinforcing and cancelling 15/17 kHz cases,
+  including the 97-clock right rotation of the reinforcing replay with
+  fixed strobes, with the feasibility witness as a grader regression.
+  Use D7's registered CIC sample phase in the analytic and direct
+  time-domain graders. Check the registered CIC impulse response
+  against four causal moving averages delayed by four input clocks. Establish periodicity
   or a conservative bound for the free-running cases before grading. Combine
   the verified digital response with #3's characterized gain bound and
   verify the folded PCM tone as in D3.
 - Verify the RTL against the bit-exact `Decimator` model with the
   behavioral bitstream and D6's known DC codes. At 256 taps compare every
   MAC input against the frame's starting sample history, including taps
-  249 and 255. Check the last product participates, every strobe from
+  249 and 255. Check that the comb captures the pre-edge fourth
+  integrator at edges 31, 63, …, and that the FIR uses the prior
+  frame's final CIC sample as its newest sample. Check the last product participates, every strobe from
   reset matches D7, and a second reset restarts the same discard count.
   Apply MAC values immediately below and at each half-LSB tie (`−2²¹−1`,
   `−2²¹`, `2²¹−1`, `2²¹`), expecting −1, 0, 0, +1 respectively, and
