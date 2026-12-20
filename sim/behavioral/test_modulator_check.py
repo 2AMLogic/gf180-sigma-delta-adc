@@ -43,6 +43,18 @@ class SpectralAccounting(unittest.TestCase):
             self.assertAlmostEqual(sum(psd), 1.0)
 
 
+class SamplingNoise(unittest.TestCase):
+    def test_second_stage_four_sampling_events(self):
+        budget = model.budget(98.37)
+        charge_variance = sum(model.K_B * model.T_K * cap for cap in (
+            model.CS_X1_F, model.CS_DAC2_F, model.CS_X1_F, model.CS_DAC2_F))
+        step_variance = charge_variance / model.CI2_F ** 2
+        self.assertAlmostEqual(budget['st2_sigma_samp_v'] ** 2 / step_variance, 1.0)
+        self.assertAlmostEqual(budget['st2_inband_samp_v2'] / (step_variance * budget['st2_mult']), 1.0)
+        self.assertAlmostEqual((budget['st2_sigma_ota_v'] ** 2 + step_variance) *
+                               budget['st2_mult'] / budget['alloc_v2']['stage2'], 1.0)
+
+
 class CoefficientSensitivity(unittest.TestCase):
     def test_dc_startup_at_joint_corner(self):
         corner = dict(zip(model.RATIO_NAMES, (1.1, 0.9, 1.1, 0.9)))

@@ -251,9 +251,9 @@ def budget(sqnr_m2_db):
     st2_mult = 2 * (1 - math.sin(xx) / xx) / (osr_n * bc ** 2)
     st2_alloc = SHARE["stage2"] * P_N_TOTAL
     st2_sigma_allow = math.sqrt(st2_alloc / st2_mult)
-    # Sampling kT/C of the two second-stage sampling capacitors, both sides,
-    # transferred to the C_I2 output by (Cs/C_I2)^2 (same 4kT/C convention).
-    st2_var_samp = 4 * kt * (CS_X1_F + CS_DAC2_F) / CI2_F ** 2
+    # Each side samples the x1 and DAC capacitors once. Sum the four
+    # independent charge variances kT*C, then divide by C_I2 squared.
+    st2_var_samp = 2 * kt * (CS_X1_F + CS_DAC2_F) / CI2_F ** 2
     st2_sigma_samp = math.sqrt(st2_var_samp)
     st2_sigma_ota = math.sqrt(max(st2_sigma_allow ** 2 - st2_var_samp, 0.0))
     alloc = {k: SHARE[k] * P_N_TOTAL for k in SHARE}
@@ -545,7 +545,7 @@ def main():
     say(f"- kT = {sci(bud['kt_j'])} J. First-integrator sampled noise per clock, input-referred differential, two sides × (input + DAC) sampling capacitors: 4kT/Cs = {sci(bud['ktc_per_sample_v2'])} V² at Cs = {CS_F * 1e12:.1f} pF. In-band over 0–8 kHz: ÷ (fs/2/BW) = ÷ {bud['osr_n']:.0f} → {sci(bud['ktc_inband_v2'])} V² ({bud['ktc_inband_rms_uv']:.2f} µV rms), {bud['ktc_snr_db']:.1f} dB below the 0 dBFS sine power {bud['p_fs_v2']:.2f} V².")
     say(f"- kT/C floor for a {SHARE['ktc'] * 100:.0f} % share of the DR budget: Cs ≥ {bud['cs_min_f'] * 1e12:.4f} pF.")
     say(f"- Second-integrator noise referral: an additive step at the x2 update reaches the input as |z−1|/(b1·c1) = {20 * math.log10(1 / (COEF['b1'] * COEF['c1'])):.2f} dB of gain times a differentiator. For white per-clock step variance, in-band input-referred power = {bud['st2_mult']:.8f} × step variance ({bud['st2_mult_db']:.2f} dB), at N = {bud['osr_n']:.0f}. The {SHARE['stage2'] * 100:.0f} % allocation {sci(bud['alloc_v2']['stage2'])} V² therefore allows {bud['st2_sigma_allow_v'] * 1e6:.1f} µV rms per clock, differential, at the C_I2 output step.")
-    say(f"- Second-stage sampling kT/C (C_S,x1 = {CS_X1_F * 1e12:.3f} pF, C_S,dac2 = {CS_DAC2_F * 1e12:.3f} pF, C_I2 = {CI2_F * 1e12:.0f} pF, two sides, 4kT/C): {bud['st2_sigma_samp_v'] * 1e6:.2f} µV rms per clock, {sci(bud['st2_inband_samp_v2'])} V² in band. Residual white OTA allowance at that step: {bud['st2_sigma_ota_v'] * 1e6:.1f} µV rms per clock, differential.")
+    say(f"- Second-stage sampling kT/C (C_S,x1 = {CS_X1_F * 1e12:.3f} pF, C_S,dac2 = {CS_DAC2_F * 1e12:.3f} pF, C_I2 = {CI2_F * 1e12:.0f} pF, two sides, 2kT·(C_S,x1 + C_S,dac2)/C_I2²): {bud['st2_sigma_samp_v'] * 1e6:.2f} µV rms per clock, {sci(bud['st2_inband_samp_v2'])} V² in band. Residual white OTA allowance at that step: {bud['st2_sigma_ota_v'] * 1e6:.1f} µV rms per clock, differential.")
     say(f"- Total in-band noise allowed for DR ≥ {DR_MIN_DB:.0f} dB: {sci(bud['p_n_total_v2'])} V² ({bud['n_total_rms_uv']:.1f} µV rms).")
     say("")
     say("| Term | Allocation (V²) | Share | Planning value (V²) | Planning share |")

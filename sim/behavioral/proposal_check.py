@@ -141,18 +141,16 @@ def fold_response(n):
             for k in range(n // 2 + 1)]
 
 
-def folded_powers(bins, response, guard=0):
+def folded_powers(bins, response):
     """Return total, transition-only and stopband-only powers in DAC units².
 
-    `guard=0` keeps bins strictly above 8 kHz: exact for `periodic_bins`.
-    For Hann-windowed bins use `guard=1`: a line just above the edge leaks
-    into the edge bin, so that bin is kept too. This never undercounts a
-    bin-centred line; it can overcount a line at or just below 8 kHz, so a
-    windowed FAIL within one bin of the edge is re-graded on a periodic record.
+    For an exact periodic record, keep bins strictly above 8 kHz. A
+    windowed record can redistribute power and phase across the band edge;
+    these sums alone do not establish a bound on its physical fold.
     """
     n = 2 * (len(bins) - 1)
     output_size = n // model.DECIM
-    first_fold = math.floor(model.BW_HZ * n / model.FS_HZ) + 1 - guard
+    first_fold = math.floor(model.BW_HZ * n / model.FS_HZ) + 1
     first_stop = math.ceil(24000 * n / model.FS_HZ)
     transition = [0j] * output_size
     stop = [0j] * output_size
@@ -168,6 +166,13 @@ def folded_powers(bins, response, guard=0):
             sum(abs(a) ** 2 for a in transition), sum(abs(b) ** 2 for b in stop))
 
 
+def folded_verdict(power, *, periodic_record):
+    """Grade exact periodic evidence; an unsupported finite record is pending."""
+    if not periodic_record:
+        return 'PENDING'
+    return 'PASS' if power <= FOLD_LIMIT else 'FAIL'
+
+
 def coherent_alias_cases():
     """Judge's two-tone reproduction through the nominal 1-bit loop."""
     period = round(model.FS_HZ / 1000)
@@ -180,16 +185,19 @@ def coherent_alias_cases():
                    for i in range(period)]
     settle = 32768
     response = fold_response(N_CLOCKS)
-    first_fold = math.floor(model.BW_HZ * N_CLOCKS / model.FS_HZ)
+    first_fold = math.floor(model.BW_HZ * N_CLOCKS / model.FS_HZ) + 1
     for name, sign in (('reinforcing', 1), ('cancelling', -1)):
         drive = [a + b + sign * c for a, b, c in zip(wanted, blocker_15k, blocker_17k)]
         bits = model.loop(drive * ((settle + N_CLOCKS) // period), model.COEF)[0][settle:]
-        bins = windowed_bins(bits)
+        # Replay the retained clocks periodically as an explicit test input.
+        # This exact circular grade is for the replay; the free-running loop
+        # is not established to repeat this record.
+        bins = periodic_bins(bits)
         # The independent-bin estimate drops cross terms between aliases.
         independent = (abs(bins[-1] * response[-1]) ** 2 +
                        2 * sum(abs(bins[k] * response[k]) ** 2
                                for k in range(first_fold, len(bins) - 1)))
-        total, _, _ = folded_powers(bins, response, guard=1)
+        total, _, _ = folded_powers(bins, response)
         yield name, independent * model.V_REF_V ** 2, total * model.V_REF_V ** 2
 
 
@@ -221,7 +229,10 @@ def sampled_spectral_check():
                 # Grade the larger of pin-referred and PCM-referred noise
                 # so neither reference convention can hide a failed fold limit.
                 fold_scale = max(scale, model.V_REF_V ** 2)
-                folded, transition, stop = (p * fold_scale for p in folded_powers(bins, response, guard=1))
+                # The Hann spectrum above is for SQNR only. For the fold,
+                # define a periodic replay of this finite captured block.
+                replay_bins = periodic_bins(bits)
+                folded, transition, stop = (p * fold_scale for p in folded_powers(replay_bins, response))
                 worst_sqnr = min(worst_sqnr, (10 * math.log10(signal / noise), key))
                 worst_q = max(worst_q, (q_power, key))
                 worst_fold = max(worst_fold, (folded, key, transition, stop))
@@ -293,10 +304,11 @@ def main():
     print('\nCommand: `python3 -B sim/behavioral/proposal_check.py`')
     for path in (Path(__file__), Path(model.__file__)):
         print(f'\nSHA-256 `{path.name}`: `{hashlib.sha256(path.read_bytes()).hexdigest()}`')
-    print('\nSupersedes the [phase-preserving run](20261220-115455-1dfd9eb.md), which '
-          'discarded the Hann-leaked part of a line just above 8 kHz at the edge bin. '
-          'The windowed row 3.5 grader now keeps the edge bin (one bin of guard) and a '
-          'periodic record uses the unwindowed DFT; the edge cases are regression tests.')
+    print('\nSupersedes the [Hann-guard run](20261220-121050-34e2257.md): '
+          'Hann leakage can cancel at output Nyquist and understate folded power. '
+          'The fold uses exact unwindowed periodic replays of the captured blocks. '
+          'Free-running loop grades remain PENDING without a demonstrated periodic '
+          'record or conservative bound. The Hann estimator remains in use for SQNR.')
     print('\nAll results are behavioral. For the filter, the committed integers are a feasibility witness.')
     pb_min, pb_max, (margin, f) = response_check()
     print(f'\nCandidate: {len(TAPS)} taps, sum {sum(TAPS)}, coefficient extrema {min(TAPS)} to {max(TAPS)}.')
@@ -310,20 +322,25 @@ def main():
     print(f'\nWorst ideal SQNR {sqnr[0]:.4f} dB at (amplitude, g, r) = {sqnr[1]}.')
     print(f'Worst input-referred in-band quantization noise {q[0]:.6e} V² at {q[1]} '
           f'(allocation {Q_LIMIT:.6e} V²).')
-    print(f'\nWorst phase-preserving folded noise (larger of pin- and PCM-referred) '
+    print(f'\nWorst periodic-replay folded noise (larger of pin- and PCM-referred) '
           f'{folded[0]:.6e} V² at {folded[1]} (allocation {FOLD_LIMIT:.6e} V²).')
     for label, (total, transition, stop) in (
         ('Worst case', (folded[0], folded[2], folded[3])), ('Nominal 0.8-reference case', nominal)
     ):
         print(f'{label}: total {total:.6e}, transition alone {transition:.6e}, '
               f'stopband alone {stop:.6e}, cross term {total - transition - stop:+.6e} V².')
-    print('\nCoherent 15 and 17 kHz aliases on the nominal 1 kHz drive (pre-rounding):')
+    print(f'Matching periodic replays: {folded_verdict(folded[0], periodic_record=True)}; '
+          f'free-running matching cases (all {2 * len(MATCH_GAIN) * len(R_GRID)}): '
+          f'{folded_verdict(folded[0], periodic_record=False)}.')
+    print('\nCoherent 15 and 17 kHz aliases on the nominal 1 kHz drive '
+          '(periodic replay, pre-rounding):')
     alias_verdicts = {}
     for name, independent, total in coherent_alias_cases():
-        passed = total <= FOLD_LIMIT
-        alias_verdicts[name] = passed
+        replay_verdict = folded_verdict(total, periodic_record=True)
+        alias_verdicts[name] = replay_verdict
         print(f'- {name}: independent-bin estimate {independent:.6e} V², '
-              f'phase-preserving {total:.6e} V² ({"PASS" if passed else "FAIL"} against row 3.5).',
+              f'phase-preserving {total:.6e} V² ({replay_verdict} for the replay); '
+              f'free-running case {folded_verdict(total, periodic_record=False)}.',
               flush=True)
     level, blocker_gain, pcm = blocker_check()
     print(f'\n15 kHz blocker at {level:.2f} dBFS, all 25 wide-stress ratio sets, '
@@ -338,8 +355,8 @@ def main():
         'alias mask': margin >= 0,
         'sampled matching SQNR': sqnr[0] > model.SQNR_MIN_DB,
         'quantization allocation': q[0] <= Q_LIMIT,
-        'folded noise allocation': folded[0] <= FOLD_LIMIT,
-        'coherent alias regression': alias_verdicts == {'reinforcing': False, 'cancelling': True},
+        'periodic-replay folded noise allocation': folded_verdict(folded[0], periodic_record=True) == 'PASS',
+        'coherent alias regression': alias_verdicts == {'reinforcing': 'FAIL', 'cancelling': 'PASS'},
         'sampled blocker gain': blocker_gain[0] <= 1.75,
         'rounded blocker alias': pcm[0] <= -78,
         'DC and rounding': dc == [-32768, -4096, 4096, 32767] and ties == [-1, 0, 0, 1],
