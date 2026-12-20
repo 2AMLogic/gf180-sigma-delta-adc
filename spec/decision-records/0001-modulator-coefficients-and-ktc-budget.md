@@ -415,8 +415,8 @@ non-idealities of #3 have to live on against the 74 dB row.
 Adopt the cross-check approach of
 [sky130 DR-001 at `9e7fbce1`](https://github.com/2AMLogic/sky130-sigma-delta-adc/blob/9e7fbce1cecad19c9907977535ad8bae1cd82695/spec/decisions/DR-001-evidence-split.md).
 A long spectral record at 16 kS/s needs 2^16 retained PCM words, or
-16,777,216 modulator clocks plus startup. At 256 taps the 33 discarded
-words add 8448 clocks, for 16,785,664 clocks (4.098 s of circuit time).
+16,777,216 modulator clocks plus startup. At 512 taps the 65 discarded
+words add 16,640 clocks, for 16,793,856 clocks (4.100 s of circuit time).
 Use short T transients to validate a non-ideal behavioral model, then
 use that model for the long records. The following is the proposed
 qualification protocol for #3 in conjunction with the implemented
@@ -469,9 +469,9 @@ decimator from #2.
    through the same implementation-verified, bit-exact decimator of
    #2, with its actual Q18 taps, rounding, saturation and startup
    discard. Start with 2^10 retained PCM words per drive (15.625 Hz
-   bins, 64 coherent tone cycles, 270,592 modulator clocks including
-   33 discarded words at 256 taps, 66.063 ms of circuit time). This
-   reduces the per-drive T clock count by a factor of 62 relative to
+   bins, 64 coherent tone cycles, 278,784 modulator clocks including
+   65 discarded words at 512 taps, 68.063 ms of circuit time). This
+   reduces the per-drive T clock count by a factor of about 60 relative to
    the long test. Batch the 45-point grid through `sim/harness`.
    Record elapsed time for the first T run to size the subsequent batch.
 3. **Compare on matched records.** Use the FFT convention below for both
@@ -692,8 +692,8 @@ remain pending.
 ## 5. Behavior at and beyond the input range
 
 - **DC inputs inside `±0.8·V_REF`.** Each of the 129 levels is applied
-  from reset for 2¹⁴ clocks. The range in D3 includes the switch-on
-  excursion and the first retained PCM word (edge 8703 at 256 taps).
+  from reset for 2¹⁴ clocks, including the switch-on excursion in D3.
+  Row 3.7 grades PCM startup with the longer record specified by DR-0002.
 - **DC inputs beyond the range (nominal, reported only):** `u = 0.9`
   uses 28.0% / 7.3% of rail and `u = 0.95` uses 27.7% / 10.3%. At
   `u = 1.0` the second integrator ramps without bound. Row 2.7's

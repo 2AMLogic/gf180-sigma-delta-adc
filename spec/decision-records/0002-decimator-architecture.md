@@ -6,10 +6,10 @@
 - **Decided by**: Loom Builder agent, issue #1
 - **Evidence**: the ideal-loop bitstream noise spectrum of behavioral record
   [`sim/behavioral/records/20261220-125601-4a2fbfd.md`](../../sim/behavioral/records/20261220-125601-4a2fbfd.md)
-  and analytic filter responses. The supplemental [integer-filter
-  feasibility record](../../sim/behavioral/records/20261220-162357-7df4599.md)
-  exercises a concrete 255-tap candidate and settled PCM arithmetic in
-  Python. RTL and circuit qualification are pending.
+  and analytic filter responses. The [revised integer-filter record](../../sim/behavioral/records/20261220-172105-4a13e82.md)
+  exercises the 512-tap candidate and retains the original 255-tap
+  coefficients for the failing controls. RTL and circuit qualification
+  are pending.
 - **Spec lines affected**: `spec/target-spec.md` §3, rows 3.1–3.8 (all new;
   this record originates them). RTL adaptation, cocotb verification and pin
   enforcement belong to issue #2; this PR adds no RTL, no `reuse.lock.json`
@@ -59,8 +59,10 @@ decimating by 8.** Rates: `4.096 MHz → 128 kS/s` after the CIC, `→ 16 kS/s`
 after the FIR. "`sinc³`" in the README and `CLAUDE.md` is shorthand for
 this chain; neither file is edited by this PR. The FIR equalizes the CIC
 passband droop (−0.223 dB at 8 kHz) and supplies the stopband; its
-coefficients are regenerated for the new rate. Preserve the pinned CIC's
-registered integrator and pre-edge comb timing (D7).
+coefficients are regenerated for the new rate. Use symmetry to evaluate
+up to 512 taps with 256 products per frame and one multiplier. This
+sharper transition addresses the 8192 Hz DC idle line (see §3). Preserve
+the pinned CIC's registered integrator and pre-edge comb timing (D7).
 
 **D2. Passband (row 3.3): `0–8 kHz`, ripple `≤ 0.1 dB` peak-to-peak, unity
 DC gain.** The upstream row 8 value limits the passband amplitude variation to
@@ -112,7 +114,7 @@ both sines starting at a rising zero crossing, and the last 512 words of
 blocker-induced levels are −86.6871 dBFS before rounding and −86.5728 dBFS
 in final PCM. Two deterministic blocker-off runs give zero difference.
 
-Counterexample at the committed 255-tap coefficients (ideal loop from reset,
+Counterexample with the original 255-tap coefficients (ideal loop from reset,
 second half of 262,144 clocks, 8,093.75 Hz, −77.6406640625 dBFS, phase 13/3
 rad; alias at 7,906.25 Hz): `L_line` is −78.05520 dBFS (−78.03612 dBFS at the
 minimum mask attenuation), but the complete alias is **−77.89786 dBFS before
@@ -136,7 +138,7 @@ component. Grade the mean of the PCM series at DC and the alternating mean
 absolute value as a peak, using the row's convention (0 dBFS = 32768 counts
 peak). Interior bins use the peak estimate `2·|Σ w[i]·e^(−jωi)|/N`.
 After each reset, discard the first `ceil(N_taps/8) + 1` strobes per D7
-(33 for the 255-tap candidate) and allow any additional analog settling.
+(65 for the 512-tap candidate) and allow any additional analog settling.
 Retain the same nonempty, consecutive `N` output words in each capture,
 with an integer number of alias cycles (`N·f_alias/f_out`). The behavioral
 grader uses the later of the D7 boundary and its usual half-run boundary.
@@ -177,6 +179,7 @@ and drive needs its own evidence before the pin limit can be published.
 | Just above 8 kHz | Just below 8 kHz | approaches −0.1 dB | approaches 79.85 dB |
 | 8062.5 Hz | 7937.5 Hz | 0.212891 dB | ≥ 79.54 dB |
 | 8093.75 Hz | 7906.25 Hz | 0.369336 dB | ≥ 79.39 dB |
+| 8192 Hz | 7808 Hz | 0.861200 dB | ≥ 78.89 dB |
 | 15 kHz | 1 kHz | 34.94375 dB | ≥ 44.81 dB |
 | 20 kHz | 4 kHz | 59.975 dB | ≥ 19.78 dB |
 | 24 kHz | 8 kHz | 80 dB | 0 dB |
@@ -203,7 +206,7 @@ the first alias band and the stopband, including aliases at DC and
 Nyquist. Pin levels beyond the coverage of the complete-alias evidence
 remain pending.
 
-The [supplemental behavioral check](../../sim/behavioral/records/20261220-162357-7df4599.md)
+The original [supplemental behavioral check](../../sim/behavioral/records/20261220-162357-7df4599.md)
 uses a coherent 15 kHz tone at −44.81 dBFS from reset for 2¹⁸ clocks
 at nominal and all 24 wide-stress ratio sets. The largest settled
 analog-input-to-ideal-bitstream gain is +1.7431 dB. With the integer FIR
@@ -252,16 +255,23 @@ only after both grades are qualified. Pending that result, the external
 attenuation figures are planning examples, and a supported blocker
 envelope remains a prerequisite to a pin-performance claim.
 
-**Complete-alias failure at 8192 Hz.** A wanted DC input of
-`(12/125)/1.05` in reference units and `g = 1.05, r = 3/8` exposes a failure
-inside the proposed matching envelope. At the planning pin level
-−78.8888 dBFS and phase π/6, the 500-word blocker-induced alias at 7808 Hz
-is −77.82516 dBFS before rounding and −78.12893 dBFS after rounding.
-The 2000-word capture gives the same verdict. This candidate requires
-more than 78.8888 dB of external attenuation for a 0 dBFS source to
-exclude the failing level. The two passes 1 dB lower cover only the
-tested drive, phase and ratios. Include the paired DC case when #2 and
-#3 qualify the pin mask. [DC and blocker record](../../sim/behavioral/records/20261220-165618-369dc9b.md)
+**Complete-alias controls at 8192 Hz.** With wanted DC
+`(12/125)/1.05` in reference units and `g = 1.05, r = 3/8`, the original
+255-tap filter fails the unrounded grade at −78.8888 dBFS in 500 and
+2000 words. At phase π/6 the 2000-word grades are −77.83129 dBFS before
+rounding and −78.11627 dBFS after rounding. The revised FIR passes
+both grades at −82.69363 and −82.32253 dBFS on the same capture.
+
+For this blocker and effective wanted DC of `(12/125)·V_REF`, the
+[revised record](../../sim/behavioral/records/20261220-172105-4a13e82.md) covers five
+pin drive levels from −90.8888 to −78.8888 dBFS, 24 equally spaced
+phases and six ideal-loop ratio settings in both record lengths. All
+1,440 sampled records pass before and after rounding. The
+[repeat of the wider blocker sweep](../../sim/behavioral/records/20261220-172104-4a13e82.md)
+rechecks the other frequencies, wanted inputs and drives on the same
+revised filter. Issues #2 and #3 must establish coverage between samples,
+across the full wanted-input range and under circuit PVT before
+publishing a pin limit or required external attenuation.
 
 **Integration limitation for ratification.** The 8 kHz passband ends at
 the 16 kS/s Nyquist frequency. A finite filter passing the band edge
@@ -342,28 +352,32 @@ registers plus the pre-edge comb read add exactly four input clocks of
 delay. A zero-based impulse response of the registered chain is the
 moving-average impulse response shifted right by four clocks.
 
-At `fc = k` for `0 ≤ k < N_taps`, accumulate tap `k`, starting from zero
-at tap 0. At `fc = N_taps − 1`, register the rounded and saturated
-**sum including that edge’s product** and assert `dout_valid` for one
-clock. This gives the first strobe at edge 255 for 256 taps (127 for
-128 taps) and subsequent strobes exactly 256 edges apart. Frame `j`
-uses the history at the start of edge `256j` (latest CIC sample from
-edge `256j − 1`), emitting on edge `256j + N_taps − 1`. The first
-frame uses the reset-initialized zero-valued FIR history.
+The revised 512-tap FIR stores 256 coefficients. At `fc = k` for
+`0 ≤ k < 256`, pre-add the samples for taps `k` and `511 − k` and
+multiply once by their shared coefficient. Start the accumulation from
+zero at `fc = 0`. On edge `fc = 255` register the rounded, saturated sum
+including that edge’s product, and assert `dout_valid` for one clock.
+For 257–511 symmetric taps, use `ceil(N_taps/2)` MAC clocks and
+multiply an unpaired center sample alone. For at most 256 taps, use
+the original single-tap schedule. Label the number of MAC clocks
+`N_mac`. Frame `j` uses the history at the start of edge `256j` (the
+latest CIC sample came from edge `256j − 1`) and emits on edge
+`256j + N_mac − 1`. The first frame starts with zero-valued FIR history.
 
-Tap `k` addresses the CIC history at `k + floor(k/32)`, using the
-pre-edge memory even on a CIC shift. Allocate `N_taps + floor((N_taps−1)/32)`
-entries. For 256 taps, zero-extend the counter to 9 bits before the
-address addition. Tap 249 reads entry 256 and tap 255 reads entry 262
-of 263. The coefficient ROM still uses an 8-bit tap address.
+At MAC clock `k`, access pre-edge history at
+`k + floor(k/32)` and `(N_taps − 1 − k) + floor(k/32)`. Both indices
+account for the CIC shifts since the frame started, so every operand
+uses that frame’s history. Allocate `N_taps + floor((N_mac−1)/32)`
+entries. At 512 taps, the ROM has an 8-bit address and history has
+519 entries with 10-bit addresses. At MAC 255 the two indices are
+262 and 263. Widen the signed sample pre-add to cover ±2²⁰; sum the
+full products and keep D6’s accumulator and rounding bounds.
 
 Discard the first `ceil(N_taps/8) + 1` strobed words after each reset.
-This conservative allowance covers the FIR history at eight CIC samples
-per frame and the four-stage CIC settling transient. At 256 taps, discard
-words 1–33 and grade word 34 onward. At 128 taps, discard 1–17 and grade
-from word 18. At maximum length, the first retained word is at edge
-`255 + 33·256 = 8703`, the 8704th active edge (2.125 ms in clock periods).
-Check strobe phase and spacing even during discard.
+This covers eight CIC samples per frame and the CIC settling transient.
+At 512 taps, grade word 66 onward. Its strobe is on edge
+`255 + 65·256 = 16895`, the 16896th active edge (4.125 ms in clock
+periods). Check strobe phase and spacing through reset and discard.
 
 For integrated start-up, let `S` be the first post-reset input-clock
 edge from which #3 establishes the settled modulator decision stream
@@ -379,9 +393,9 @@ the one-based index
 1 + max(ceil(N_taps/8) + 1, ceil((S + 129 + 32·(N_taps − 1))/256))
 ```
 
-at edge `256·(word − 1) + N_taps − 1`. This is a conservative
-minimum discard based on the last possible nonzero tap. For 256 taps,
-word 34 first depends on input edge 159. The behavioral impulse
+at edge `256·(word − 1) + N_mac − 1`. The bound allows the final tap
+to be nonzero. For 512 taps, input edge 159 is the earliest possible
+contributor to word 66. The behavioral impulse
 regression checks the unrounded MAC at this exact boundary. Report
 the worst circuit settling edge, first eligible word, and its
 time from reset across the qualified conditions. Confirm the first
@@ -389,9 +403,8 @@ eligible words also meet the applicable output tests. Until #3
 establishes settling and #2 verifies the actual chain, integrated
 first-settled-word evidence is pending.
 
-The filter group delay is `66 + 16·(N_taps − 1)` input clocks (2098 clocks,
-0.5122 ms, at 128 taps; 4146 clocks, 1.0122 ms, at 256 taps). Add
-`N_taps` input clocks for serial readout from the last CIC sample at
+The filter group delay is `66 + 16·(N_taps − 1)` input clocks (8242
+clocks, 2.0122 ms, at 512 taps). Add `N_mac` input clocks for serial readout from the last CIC sample at
 the preceding frame boundary to the output strobe.
 
 ## 1. What the port keeps and what it changes
@@ -399,14 +412,14 @@ the preceding frame boundary to the output strobe.
 | Item | Upstream (`6185d49a`) | This port | Why |
 |---|---|---|---|
 | Structure | CIC order 4, `R = 16` → 320 kS/s; FIR 41 taps ÷ 4 → 80 kS/s | CIC order 4, `R = 32` → 128 kS/s; FIR ÷ 8 → 16 kS/s | total ratio 64 → 256 (`CIC_LOG2R` 4 → 5, `FIR_LOG2D` 2 → 3) |
-| Serial MAC | one tap per clock, `N_TAPS ≤ FRAME = 64` | timing supports `1 ≤ N_TAPS ≤ 256`, output on the last MAC edge | the 256th tap and output share edge 255 (D7) |
+| Serial MAC | one tap per clock, `N_TAPS ≤ FRAME = 64` | 512 symmetric taps in 256 clocks using one pre-add and one product per clock | the 256th pair and output share edge 255 (D7) |
 | CIC sample phase | simultaneous registered integrator updates, comb reads old fourth integrator | same pre-edge register order, comb edges 31, 63, …; four-clock delay beyond the CIC moving averages | preserve the pinned phase for coherent alias grading (D7) |
 | CIC register width | `N·log2R + 1 = 17` bits | 21 bits; CIC DC gain `2^20`, offset-removed FIR sample `±2^19` in 21-bit signed | `CIC_W = CIC_N·CIC_LOG2R + 1` carries over as a formula |
-| Coefficient ROM | 41 entries, 6-bit address `k`, 17-bit signed, scale `2⁻¹⁸`, sum exactly `2¹⁸` | up to 256 entries, 8-bit address; width, scale and exact-sum rule carried over | the address width is hard-coded as `6'd` upstream and must be widened |
+| Coefficient ROM | 41 entries, 6-bit address `k`, 17-bit signed, scale `2⁻¹⁸`, sum exactly `2¹⁸` | 256 distinct coefficients for 512 taps, 8-bit address; width, scale and exact-sum rule carried over | the address width is hard-coded as `6'd` upstream and must be widened |
 | Accumulator | `ACC_W = 35`, checked as `32768·Σ abs(h[k])` no-overflow | sized for `2¹⁹·Σ abs(h[k])`, with an extra bit for the rounding addition | larger CIC output |
 | FIR design | minimax LP (scipy/HiGHS), stopband 60–160 kHz at 320 kS/s, whole-chain passband held within ±0.02 dB, CIC droop compensated | same method; passband 0–8 kHz, transition 8–24 kHz, stopband 24–64 kHz at 128 kS/s, `A = 80 dB` | same transition-width ratio (0.125 of the FIR input rate) as the upstream design |
 | Response check | `response.py`: passband ripple and alias-band / gap attenuation from the quantized integers in `decimator_coef.v` | same tool, rows 3.3–3.5 of this spec (no gap band: the alias bands are contiguous) | `DR-006`'s two-band reading has no counterpart here |
-| Bit-exact model | `model.py` `Decimator`, `VALID_EDGE = N_TAPS` | update constants, history index, final-sum rounding and `VALID_EDGE = N_TAPS − 1` | match the last-tap strobe in D7 |
+| Bit-exact model | `model.py` `Decimator`, `VALID_EDGE = N_TAPS` | update constants, history index, final-sum rounding and `VALID_EDGE = N_mac − 1` | match the final MAC strobe in D7 |
 | Encoding, rounding, saturation, reset | `din = 1` ⇔ `+1`; add `2¹⁷`, shift 18 (round half up); saturate, never wrap; synchronous reset | add `2²¹`, shift 22 on the full MAC, then saturate (D6) | four additional bits of CIC gain at `R = 32` |
 
 ## 2. Alternatives considered
@@ -551,12 +564,12 @@ idealized response to meet row 3.5. Row 3.4 also protects the converter
 from single-tone interferers, which sets the mask and external input
 limit in D3.
 
-### Quantized feasibility candidate
+### Original quantized feasibility candidate
 
 The earlier envelope describes a design trade-off. The supplemental
 [behavioral record](../../sim/behavioral/records/20261220-162357-7df4599.md)
 and [`proposal_check.py`](../../sim/behavioral/proposal_check.py) exercise
-an actual symmetric 255-tap, signed 17-bit FIR at 128 kS/s, with integer
+the original symmetric 255-tap, signed 17-bit FIR at 128 kS/s, with integer
 sum 262144 and scale 2⁻¹⁸. A linear programming design (SciPy 1.18.1,
 HiGHS) constrained the analytic CIC times the real symmetric FIR response
 on a 25 Hz grid from DC to 64 kHz. The passband design bounds were
@@ -622,25 +635,54 @@ linear range. Issue #2 must demonstrate a correction on the implemented
 chain, repeat the blocker and frequency-response grades, and integrate
 the available circuit streams from #3. [DC and blocker record](../../sim/behavioral/records/20261220-165618-369dc9b.md)
 
-The serial behavioral FIR reads the pre-edge CIC history at the D7
-address on each clock and includes the last product before rounding.
-The [timing regression](../../sim/behavioral/test_proposal_check.py)
-compares every strobe with four delayed moving averages and an
-independent frame-start convolution. It covers the 255-tap candidate
-and a 256-tap timing fixture with nonzero taps 249 and 255. In the
-fixture, a second synchronous reset takes priority on the would-be 35th
-strobe, clears the output and restarts the frame. After each reset the
-first 33 strobes are discarded. Word 34 is **+17 at active edge 8703**
-and omitting tap 255 would give +45 for the same input. The fixture
-exercises addressing and timing only. The 255-tap candidate supplies
-the frequency response, DC codes and rounded blocker evidence.
-Issue #2 must repeat the reset and final-tap checks on the retargeted RTL.
+### Revised integer FIR
+
+The [512-tap witness](../../sim/behavioral/fir_taps.py) keeps the Q18
+scale, 17-bit signed coefficients and exact integer sum 262144. It
+uses a type II symmetric response with 256 independent coefficients.
+The design minimizes the real zero-phase CIC × FIR response at 8192 Hz
+with SciPy 1.18.1/HiGHS on a 20 Hz grid to 64 kHz, including 8192 Hz,
+8062.5 Hz and 8093.75 Hz. It enforces unity DC gain, constrains the
+passband to −0.076…+0.020 dB, and requests 105 dB from 24 kHz. Within the
+transition, add `clip(0.8·(f−8000)/16000, 0.01, 1)` dB to the D3 mask
+and apply additional lower bounds on attenuation around 15 and 17 kHz
+of `46 − 0.06·abs(f−15000)` and `57 − 0.06·abs(f−17000)` dB, with
+frequencies in Hz. Select rounded symmetric pairs against the mask
+and correct the center pair to keep the integer sum exact.
+
+The resulting quantized chain gives **0.09765 dB** peak-to-peak
+ripple, a minimum sampled mask margin of **+0.00328 dB** at
+21,434.3 Hz, and **46.06259 dB** attenuation at 15 kHz. The serial
+chain gives **3.49403e−10 V²** at +0.192 V DC. The original
+coefficients give 1.07125e−9 V² on the same exact input. The modified
+serial MAC and the signed spectral reconstruction agree for every
+word in the 125-word settled output cycle.
+
+All 100 matching-tone periodic replays pass with the revised FIR,
+as do the reinforcing, cancelling, and rotated 15/17 kHz replays.
+The two free-running 15/17 kHz streams diverge from the corresponding
+replays at offsets 0 and 14 clocks, and all 100 single-tone streams
+diverge within 834 clocks. The verified period belongs to the DC case.
+The free-running tone cases still need an established period or a
+conservative upper bound. See the [revised record](../../sim/behavioral/records/20261220-172105-4a13e82.md).
+
+The serial [timing regression](../../sim/behavioral/test_proposal_check.py)
+compares every strobe with four delayed moving averages and independent
+frame-start convolution. A 512-tap fixture checks both operands and the
+last MAC product through two synchronous resets. Word 66 arrives at edge
+16895. A boundary impulse at edge 159 affects its full MAC when tap 511 is
+nonzero. The original single-tap path retains the 256-tap reset fixture
+with tap 255 included at word 34 on edge 8703. Issue #2 must repeat the
+reset, history addressing and last-product checks on the retargeted RTL.
+Issue #4 measures the placed impact of the extra history, second history
+read and pre-add.
 
 ## 4. What issue #2 inherits
 
-- Retarget `rtl/decimator.v` (`CIC_LOG2R = 5`, `FIR_LOG2D = 3`, up to 256
-  taps, 8-bit coefficient address, 9-bit history address at maximum taps,
-  last-tap strobe and 22-bit output shift as in D6–D7), regenerate
+- Retarget `rtl/decimator.v` (`CIC_LOG2R = 5`, `FIR_LOG2D = 3`, symmetric
+  sample pre-add for up to 512 taps, 8-bit coefficient address, 10-bit history
+  address at maximum taps, final MAC strobe and 22-bit output shift as in
+  D6–D7), regenerate
   `decimator_coef.v` through a retargeted `design_fir.py` (`FS = 4.096 MHz`,
   `BW = 8 kHz`, `FOUT = 16 kS/s`, passband / transition / stopband as rows
   3.3–3.4), and judge the quantized integers with a retargeted `response.py`
@@ -652,7 +694,8 @@ Issue #2 must repeat the reset and final-tap checks on the retargeted RTL.
   folded noise with the phase-preserving procedure in §3. Reproduce the
   periodic replays of the reinforcing and cancelling 15/17 kHz cases,
   including the 97-clock right rotation of the reinforcing replay with
-  fixed strobes, with the feasibility witness as a grader regression.
+  fixed strobes, with the original coefficients as a grader regression.
+  Recheck the exact +0.192 V DC cycle with the revised FIR.
   Use D7's registered CIC sample phase in the analytic and direct
   time-domain graders. Check the registered CIC impulse response
   against four causal moving averages delayed by four input clocks. Establish periodicity
@@ -665,9 +708,10 @@ Issue #2 must repeat the reset and final-tap checks on the retargeted RTL.
   isolated-line false pass and the 150 kHz unity-DC-gain corner on the
   implemented filter as controls when deriving the qualified mask.
 - Verify the RTL against the bit-exact `Decimator` model with the
-  behavioral bitstream and D6's known DC codes. At 256 taps compare every
-  MAC input against the frame's starting sample history, including taps
-  249 and 255. Check that the comb captures the pre-edge fourth
+  behavioral bitstream and D6's known DC codes. At 512 taps compare both
+  MAC inputs against the frame's starting sample history on every clock,
+  including taps 0 and 511 and the final pair 255 and 256. Check that the
+  comb captures the pre-edge fourth
   integrator at edges 31, 63, …, and that the FIR uses the prior
   frame's final CIC sample as its newest sample. Check the last product participates, every strobe from
   reset matches D7, and a second reset restarts the same discard count.
