@@ -15,6 +15,6 @@ only when its pull request is merged (`CLAUDE.md` § ratification).
     rule and its behavioral result, the `kT/C` floor on the gf180mcu MIM
     capacitor, and the in-band noise budget behind the dynamic-range row.
   - [`0002-decimator-architecture.md`](decision-records/0002-decimator-architecture.md)
-    (**proposed**, issue #1): the CIC-plus-FIR decimation chain retargeted to
+    (**proposed**, issue #1): the proposed CIC5 plus recursive low-pass at
     a total ratio of 256, its passband, stopband and folded-noise rows, the
     1-bit encoding, timing and reset behavior.

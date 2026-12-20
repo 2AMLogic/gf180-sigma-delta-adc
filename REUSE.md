@@ -17,26 +17,25 @@ delta-sigma modulator and its CIC-plus-FIR decimation filter, verified on
 sky130 at 1.8 V. Decisions:
 [DR-0001](spec/decision-records/0001-modulator-coefficients-and-ktc-budget.md),
 [DR-0002](spec/decision-records/0002-decimator-architecture.md).
-The retargeting details for the proposed 512-tap FIR are conditional on
-resolving the row 3.5 architecture feasibility conflict in DR-0002 §3
-before issue #2 adopts a filter.
+The proposed replacement keeps the upstream registered CIC structure,
+strobe and output conventions. It changes the CIC order and replaces
+the FIR datapath with the equalizer and parallel recursive sections
+specified in DR-0002. Issue #2 implements and enforces these pins.
 
 | File at the pinned commit | Git blob id | Use | Consumer |
 |---|---|---|---|
-| [`rtl/decimator.v`](https://github.com/2AMLogic/sky130-sigma-delta-adc/blob/6185d49a3e84e7877945826710365d2f6a8f8e50/rtl/decimator.v) | `2d997887cafa39c9fb776b472da0aecb48cd70a9` | **retargeted**: `CIC_LOG2R` 4 → 5, `FIR_LOG2D` 2 → 3, symmetric sample pre-add for up to 512 taps, 8-bit coefficient address and 10-bit history index, final MAC strobe, recomputed `ACC_W`, round-half-up at the 22-bit output shift. The port keeps the CIC simultaneous register updates and pre-edge comb read (four-clock delay beyond the causal CIC moving averages), encoding, saturation and reset policy ([DR-0002](spec/decision-records/0002-decimator-architecture.md) §1) | #2 |
-| [`verification/decimator/design_fir.py`](https://github.com/2AMLogic/sky130-sigma-delta-adc/blob/6185d49a3e84e7877945826710365d2f6a8f8e50/verification/decimator/design_fir.py) | `b924d6a8b6a2ca30163484a3a48d34241f5fd30b` | **retargeted**: minimax FIR design with the passband, transition and stopband of spec rows 3.3–3.4; regenerates `decimator_coef.v` for 128 kS/s | #2 |
-| [`verification/decimator/model.py`](https://github.com/2AMLogic/sky130-sigma-delta-adc/blob/6185d49a3e84e7877945826710365d2f6a8f8e50/verification/decimator/model.py) | `6992525137453ab2f6e7f30ad44602e9a56796ca` | **retargeted**: bit-exact, cycle-accurate `Decimator` model, `load_coefs`, `acc_bits_needed`, `cic_mag` / `fir_mag` / `chain_mag` with the new constants (`FS`, `BW`, `FOUT`, `CIC_LOG2R`, `FIR_LOG2D`, `N_TAPS`), 8-bit ROM address parsing, symmetric sample pre-add, final MAC strobe, and 22-bit output shift; preserve the upstream CIC register order and frame-start history phase | #2 |
-| [`verification/decimator/response.py`](https://github.com/2AMLogic/sky130-sigma-delta-adc/blob/6185d49a3e84e7877945826710365d2f6a8f8e50/verification/decimator/response.py) | `781ba7b47a0b5dc8e47f5c38e1200a3f5038fc5f` | **retargeted**: whole-chain response from the quantized coefficients in the committed RTL, re-graded against rows 3.3, 3.4 and 3.5 (the alias bands are contiguous here, so the upstream's gap band is dropped) | #2 |
+| [`rtl/decimator.v`](https://github.com/2AMLogic/sky130-sigma-delta-adc/blob/6185d49a3e84e7877945826710365d2f6a8f8e50/rtl/decimator.v) | `2d997887cafa39c9fb776b472da0aecb48cd70a9` | **retargeted**: five integrators and combs, ÷64, signed 32-bit modular registers, pre-edge comb read, then equalize at 64 kS/s and emit every fourth tick. Replace the FIR MAC with the two-partial-product recursive schedule. Keep single-clock valid, synchronous reset and saturated signed PCM. Implement DR-0002's analog blanking and 17-bit final shift | #2 |
+| [`verification/decimator/model.py`](https://github.com/2AMLogic/sky130-sigma-delta-adc/blob/6185d49a3e84e7877945826710365d2f6a8f8e50/verification/decimator/model.py) | `6992525137453ab2f6e7f30ad44602e9a56796ca` | **retargeted**: verify the registered CIC timing and cycle-by-cycle output. Replace the FIR reference with the integer recursive equations and reset schedule in DR-0002. Compare with the independent behavioral model | #2 |
+| [`verification/decimator/response.py`](https://github.com/2AMLogic/sky130-sigma-delta-adc/blob/6185d49a3e84e7877945826710365d2f6a8f8e50/verification/decimator/response.py) | `781ba7b47a0b5dc8e47f5c38e1200a3f5038fc5f` | **retargeted**: whole-chain response from the implemented CIC, equalizer and complex quantized recursive response, re-graded against rows 3.3, 3.4 and 3.5 (the alias bands are contiguous here, so the upstream's gap band is dropped) | #2 |
 | [`rtl/DESIGN_NOTE.md`](https://github.com/2AMLogic/sky130-sigma-delta-adc/blob/6185d49a3e84e7877945826710365d2f6a8f8e50/rtl/DESIGN_NOTE.md) | `bda4d1946d1b33dff231566aecb1485f26eb6822` | **read only**: the timing, reset and overflow policy this port's rows 3.2, 3.7 and 3.8 restate; not copied | #1, #2 |
 | [`sim/bmodel/model.py`](https://github.com/2AMLogic/sky130-sigma-delta-adc/blob/6185d49a3e84e7877945826710365d2f6a8f8e50/sim/bmodel/model.py) | `7ed040467c0ff758f2d205913cabb07e9ba1936d` | **read only**: the behavioral loop whose units (`±1` feedback is full scale), coefficient convention (`0.5 / 0.5`) and non-ideality parameters this port's [`sim/behavioral/modulator_check.py`](sim/behavioral/modulator_check.py) follows; the check itself is standard-library Python and copies no code | #1, #3 |
 | [`spec/modulator-adc.md`](https://github.com/2AMLogic/sky130-sigma-delta-adc/blob/6185d49a3e84e7877945826710365d2f6a8f8e50/spec/modulator-adc.md) and its records `DR-006`, `DR-007` under `spec/decisions/` | `46923d5d…bc2b9` (`modulator-adc.md`) | **read only**: the evidence conventions (record length, window, bin exclusions, "quantization-only is not SNDR") and the stopband reading that [DR-0002](spec/decision-records/0002-decimator-architecture.md) adapts | #1 |
 
 Not taken from that repository, deliberately:
 
-- `rtl/decimator_coef.v` — the 41 coefficients are for a 320 kS/s FIR with a
-  20 kHz passband; this port's rows 3.3–3.4 need different ones, generated
-  by the retargeted `design_fir.py`. The file at the pinned commit is not
-  used and is not pinned.
+- `rtl/decimator_coef.v` and `verification/decimator/design_fir.py` belong
+  to the upstream 41-tap FIR. The replacement uses the equalizer and
+  quantized elliptic coefficients in `sim/behavioral/recursive_decimator.py`.
 - `design/`, `layout/`, `sim/` testbenches — sky130 devices at 1.8 V; the
   analog side is redrawn on gf180mcuD 3.3 V devices in #3.
 - `sim/harness/` — not read; this repository's harness is the scaffolded

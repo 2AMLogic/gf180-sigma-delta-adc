@@ -299,7 +299,7 @@ the rest.
 | OTA thermal noise, first integrator | 25 % = 7.92e-9 V² | 5.457e-9 V² (17.21 %) | `(4/3)·kT/C_L,eff·(1/a1 + 2)²/N` with `C_L,eff = 1.7 pF`: a single-pole OTA settled to 9.2 time constants in half a clock has noise bandwidth `1/(4τ)` and `g_m·τ = C_L,eff`, input noise `16kT/(3g_m)`; `1/a1 + 2` is the ratio of total integrating-node capacitance to `C_S` |
 | OTA flicker noise, first integrator | 10 % = 3.17e-9 V² | allocation taken as the value | unshaped; needs the OTA's device sizes (#3) |
 | Second-integrator sampling and OTA noise | 1 % = 3.17e-10 V² | allocation taken as the ceiling | referred to the input pins, not the bitstream: see the paragraph below the table. In-band power is `0.00571153` (−22.43 dB) times the white per-clock variance at the x2 update; the allocation allows 235.6 µV rms per clock |
-| Jitter, reference, charge injection, settling, decimator rounding and aliasing | 15 % = 4.75e-9 V² | allocation taken as the value | 16-bit rounding alone is 3.10e-10 V² (0.98 %); decimator folding 7.2e-11 V² ([DR-0002](0002-decimator-architecture.md)); 50 ps rms jitter at 8 kHz is −112 dB |
+| Jitter, reference, charge injection, settling, decimator rounding and aliasing | 15 % = 4.75e-9 V² | allocation taken as the value | 16-bit rounding alone is 3.10e-10 V² (0.98 %); decimator folding allocation ≤6.34e-10 V², replacement DC-family worst bound 7.99e-11 V² ([DR-0002](0002-decimator-architecture.md)); 50 ps rms jitter at 8 kHz is −112 dB |
 | **Total** | **66 %** | **1.397e-8 V² (44.1 %)** | planning `DR ≈ 81.6 dB`, `SNDR ≈ 79.6 dB` at `-2 dBFS` before distortion |
 
 **Deferred spectral stretches (rows 2.4 and 2.5).** The README's 84 dB

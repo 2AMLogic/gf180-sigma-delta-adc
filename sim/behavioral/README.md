@@ -4,7 +4,7 @@ Behavioral model of the ideal modulator loop: `modulator_check.py`, the
 testbench behind `spec/decision-records/0001-…` and `0002-…`, and its
 records under `records/` (append-only). Standard-library Python only, so it
 runs in a fresh agent container with no third-party package. The optional
-FIR lower-bound design study uses NumPy and SciPy.
+filter design studies use NumPy and SciPy, and the exact tone check uses mpmath.
 
 ## What it checks
 
@@ -35,6 +35,20 @@ arithmetic of decision record 0002, so every number in those records is
 reproduced by one command. The SQNR figures are quantization-only: the
 loop is ideal, has no thermal noise and no non-ideality, and they are never
 to be quoted as SNDR.
+
+## Proposed recursive decimator
+
+The [replacement study](records/20261220-221050-b34d858.md) gives the exact
+commands, numerical results and coverage for rows 3.1–3.8. Run
+`check_recursive_decimator.py response dc pcm replays blockers` for the
+quantized CIC5 ÷64, equalizer and elliptic ÷4. The grader retains every DC
+input, checks all 21 former failures and the original control independently,
+and grades both pre-rounding outputs and PCM16 for the blocker sweeps.
+`free_tone_cycles.py` establishes state recurrence from reset for 102
+free-running tone experiments at explicitly adjusted phases. Qualification
+of the original unadjusted-phase streams remains open.
+
+The FIR studies below preserve the previous architectures and their controls.
 
 ## Supplemental feasibility checks
 

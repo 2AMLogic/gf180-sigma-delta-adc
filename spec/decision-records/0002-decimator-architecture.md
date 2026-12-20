@@ -11,8 +11,9 @@
   coefficients for the failing controls. The [DC-family and FIR feasibility
   record](../../sim/behavioral/records/20261220-174117-a2e8bfb.md)
   establishes a conflict between the proposed one-multiplier FIR and
-  row 3.5. Architecture selection remains open. RTL and circuit qualification
-  are pending.
+  row 3.5. The [replacement record](../../sim/behavioral/records/20261220-221050-b34d858.md)
+  grades a fifth-order CIC with a recursive low-pass, including all 850 DC inputs.
+  The original unadjusted free-running tone phases and implementation qualification remain open.
 - **Spec lines affected**: `spec/target-spec.md` §3, rows 3.1–3.8 (all new;
   this record originates them). RTL adaptation, cocotb verification and pin
   enforcement belong to issue #2; this PR adds no RTL, no `reuse.lock.json`
@@ -34,7 +35,7 @@ this port's rates, not the upstream's, and that it address the
 transition-band constraint at 8 kHz, where the output Nyquist frequency
 coincides with the signal band edge.
 
-The filter mask, taps and timing below apply to the nominal rate. The
+The filter mask and behavioral evidence below apply to the nominal rate. The
 deferred row 2.2 stretch keeps the 4.096 MHz clock and halves the bandwidth
 to 4 kHz. A CIC ratio of 64 and FIR ratio of 8 give 64 kS/s and 8 kS/s
 respectively. Qualifying that mode requires its own taps and response tests.
@@ -56,7 +57,105 @@ Two consequences of the nominal rates drive every number below.
 
 ## Decision
 
-**D1. Architecture candidate under evaluation (selection pending in issue #1):
+### Proposed replacement for issue #2
+
+Use a fifth-order CIC with R = 64 and M = 1 (4.096 MHz to 64 kS/s),
+a five-tap droop equalizer, and a 15th-order elliptic low-pass sampled
+every fourth tick (16 kS/s). The extra CIC order provides the required
+image rejection at 56 kHz. The recursive sections sharpen the transition
+immediately above 8 kHz with 15 feedback state words. This replaces the
+one-multiplier 512-tap FIR that exceeded the folded-noise limit on 21 DC
+inputs. D2–D4 define the same numeric limits and pin stimulus conditions.
+The former architectures and their measured behavioral failures follow
+as design history.
+
+**Transfer function and fixed arithmetic.** Map comparator decisions to ±1
+before the first integrator. All five integrators use the pre-edge state of
+the preceding stage. At edges 63, 127, … the comb reads the old fifth
+integrator. Relative to five causal length-64 boxcars this adds five input
+clocks of delay. At DC the CIC gain is 64⁵ = 2³⁰. Signed 32-bit modular
+integrators and comb differences recover the full bipolar sum, including
++2³⁰. At 64 kS/s apply taps (10, −93, 422, −93, 10)/256 and round the Q38
+result to 32 fractional bits. Its zero-phase gain is
+1 + (53/64)sin²(πf/64000) + (5/8)sin⁴(πf/64000).
+
+Let q denote a one-sample delay at 64 kS/s. The equalized sample x feeds
+a unity direct path and eight parallel sections, each with transfer
+(1−q)(b₀+b₁q)/(1+a₁q+a₂q²). One section is first order. The signed
+20-bit coefficients with 18 fractional bits in
+[`recursive_decimator.py`](../../sim/behavioral/recursive_decimator.py)
+are the proposed integers. To reproduce them, obtain (z,p,k) from
+`scipy.signal.ellip(15, .05, 90, 8000, fs=64000, output="zpk")`.
+For pole pᵢ, form Rᵢ = k·∏(1−zⱼ/pᵢ)/∏ⱼ≠ᵢ(1−pⱼ/pᵢ) and
+cᵢ = −Rᵢpᵢ/(1−pᵢ). Each upper-half-plane pole contributes
+(2Re cᵢ, −2Re(cᵢ·conj pᵢ), −2Re pᵢ, |pᵢ|²). The real pole contributes
+(cᵢ, 0, −pᵢ, 0). Round each value times 2¹⁸ to the nearest integer.
+Differencing x makes the linear DC gain exactly one after quantization.
+
+Round each full section sum once, half up, to a signed 40-bit state with
+32 fractional bits. Sum x and the section outputs at full precision.
+Round half up by shifting 17 bits and saturate to signed PCM16. For a
+complex pole of radius ρ and angle θ, the inverse-denominator impulse is
+bounded by ρⁿ/|sin θ|. For the real pole the envelope is ρⁿ. Summing these
+geometric series bounds section roundoff, propagation of the equalizer
+roundoff, worst state magnitude (75.21 full scales), and omitted history.
+The worst arithmetic error is 1.017e−7 full scale. The code and
+[behavioral record](../../sim/behavioral/records/20261220-221050-b34d858.md)
+give the bounds and fixed-point cross-checks.
+
+**Schedule and startup.** Each tick needs 30 full products (2 + 7×4).
+Split each coefficient into a signed upper and an unsigned lower 10-bit
+digit. A shared signed 40×11 multiplier and 62-bit accumulator take 60
+of the 64 clocks per tick. Use the rounded section sum including both
+partial products and update its local history on the final accumulation.
+The equalizer and output sum have separate adders. Register every fourth
+result 64 clocks after its CIC capture. Word j+1 appears at edge
+319 + 256j, with the first active edge numbered zero. Synchronous reset
+clears the state and restarts this phase.
+
+Let S be #3's worst input edge after which the modulator is settled. Hold
+the *filter state* at zero for B = ceil(S/256) frames after reset, while
+the strobe counter runs and emits zeros for the blanked frames. This keeps
+pre-settling decisions out of the recursive history. Then discard 1603
+words, allowing ten incomplete CIC/equalizer ticks plus 6400 recursive
+ticks rounded up to a frame. Twice the omitted-history envelope is
+1.524e−7 full scale. Including arithmetic error stays below 1/64 PCM LSB.
+The first eligible word is B + 1604 at edge 256B + 410687, elapsed
+100.265625 ms + B × 62.5 µs. #2 verifies the implementation phase and
+#3 supplies S before the host count can be published.
+
+**Power and area planning.** The 9-track GF180D library at the REUSE.md PDK
+pin gives a nominal 3.3 V planning check for #2. The product and accumulator
+alone map to 3030 cells, 0.07143 mm². The equivalent combinational expression
+is `acc + (high ? (extended_product <<< 10) : extended_product)`, with
+a signed 40×11 product sign-extended to 62 bits before shifting. Synthesize
+with Yosys 0.67 `synth -top mac -noabc`, then `abc -liberty` and
+`stat -liberty` using `gf180mcu_fd_sc_mcu9t5v0__tt_025C_3v30.lib`.
+
+The ten 32-bit CIC registers, four 32-bit equalizer delays and fifteen
+40-bit feedback words total 1048 state bits. Allow about 1300 flip-flops
+including arithmetic temporaries, output and control (0.103 mm² at
+79.0272 µm² per DFF). The 30 nonzero coefficient words are 600 constant
+bits. A provisional allowance of 0.085 mm² for CIC/equalizer/output adders,
+operand selection, enables and decoding gives 0.259 mm² digital cell area.
+At 65–75% placement utilization this implies 0.35–0.40 mm² digital, before
+the modulator's 0.027 mm² capacitor plates, switches, OTAs and routing.
+The 0.40 mm² integrated target has little margin even at high utilization.
+
+The mapped MAC's input-pin capacitances total 46.65 pF. At 0.10–0.25
+rising transitions per input pin per master clock, C·V²·f gives
+0.208–0.520 mW. Clocking 1300 DFF clock pins at 4.9 fF adds 0.284 mW.
+Allowing another 4–8 pF of effective switched capacitance for wiring,
+other logic and internal transitions gives a first planning range of
+0.67–1.16 mW digital against 1.0 mW allocated. Activity, glitches, clock
+gating, leakage and parasitics require implementation evidence. The upper
+end exceeds the digital allocation. #4 must report placed activity power
+and macro dimensions, and integration must add #3's analog power and layout
+before claiming either converter target.
+
+### Earlier CIC4 and FIR evaluation
+
+**D1. Rejected FIR candidate:
 retarget the upstream CIC-plus-FIR chain to a total ratio of 256 with
 CIC order 4, `R = 32`, `M = 1`, then a linear-phase FIR decimating by 8.** Rates: `4.096 MHz → 128 kS/s` after the CIC, `→ 16 kS/s`
 after the FIR. "`sinc³`" in the README and `CLAUDE.md` is shorthand for
@@ -67,9 +166,8 @@ up to 512 taps with 256 products per frame and one multiplier. This
 sharper transition addresses the 8192 Hz DC idle line (see §3), but
 the wider DC family and the feasibility bound below show that this
 proposed architecture cannot satisfy row 3.5 with the retained
-response and coefficient constraints. Resolve that architecture decision
-before #2 adopts the filter. Preserve
-the pinned CIC's registered integrator and pre-edge comb timing (D7).
+response and coefficient constraints. Its timing (D7) remains part of the
+regression control.
 
 **D2. Passband (row 3.3): `0–8 kHz`, ripple `≤ 0.1 dB` peak-to-peak, unity
 DC gain.** The upstream row 8 value limits the passband amplitude variation to
@@ -317,7 +415,7 @@ the estimated ideal SQNR from 98.37 to 97.0 dB. A transition ending at
 Both analytic envelopes fit the allocation under the uncorrelated-noise
 assumption. Section 3 grades the integer candidates and establishes a
 coherent DC-fold feasibility conflict. Issue #2 grades the implemented
-response under row 3.5 after the architecture decision is resolved.
+replacement response under row 3.5 after ratification.
 
 **D6. 1-bit encoding and full scale (rows 2.11, 3.6).** `din = 1` ⇔
 `y = +1` ⇔ the modulator comparator decides the second integrator's
@@ -415,7 +513,7 @@ The filter group delay is `66 + 16·(N_taps − 1)` input clocks (8242
 clocks, 2.0122 ms, at 512 taps). Add `N_mac` input clocks for serial readout from the last CIC sample at
 the preceding frame boundary to the output strobe.
 
-## 1. What the port keeps and what it changes
+## 1. Historical FIR port comparison
 
 | Item | Upstream (`6185d49a`) | This port | Why |
 |---|---|---|---|
@@ -758,91 +856,29 @@ rather than a formal interval-arithmetic certificate. Increasing
 precision of the existing 512-tap coefficients within their
 17-bit range or retuning their response cannot close this conflict.
 
-**Decision pending.** Row 3.5 remains a behavioral FAIL for the
-one-multiplier, up-to-512-tap architecture. Keep all target limits
-and the existing coefficients as controls. Before #2 adopts a
-filter, resolve a revised architecture capable of meeting the
-folded-noise limit. A longer FIR with parallel MAC lanes could
-retain the 32 × 8 split at higher history, multiplier and startup
-cost. A different CIC/FIR rate or order may change the normalized
-FIR transition, CIC droop and image rejection. Screen it against
-the row 3.3/3.4 image constraint in §2 before assessing folded noise.
-Either route requires new response and fold evidence, multiplier
-throughput, memory, startup, power and area estimates against the
-proposed rows. Architecture selection is the outstanding deliverable
-on issue #1; issue #2 remains dependent on it. The
-present record gives no passing feasibility witness for that
-revised architecture. Regrade the full DC family, response,
-periodic and free-running folds, and rounded blocker aliases for
-any replacement. The physical pin and circuit qualification
-remain due in #2–#4.
+**Disposition.** Keep both FIR candidates as regression controls. The
+replacement above passes the full DC family and the sampled joint response,
+blocker and periodic-tone checks. The original unadjusted free-running
+tones still require sufficient upper bounds.
 
 ## 4. What issue #2 inherits
 
-The steps below describe the proposed 512-tap serial architecture and its
-checks. They are conditional on resolving the DC-family feasibility
-conflict in §3 before implementation adopts this architecture.
+After ratification, port the registered CIC timing, input polarity,
+single-clock strobe and PCM convention from the pinned upstream RTL.
+Implement the CIC5, equalizer, parallel recursive sections, phase and
+blanking described above. Replicate the exact integer coefficients and
+preserve both partial products when determining accumulator widths.
+Verify recurrence, reset, the two rails, signed half-LSB ties, ±4096
+codes and the fixed strobe after a second reset. Sweep the complete pin
+alias before and after rounding with #3's circuit data using D3. Recheck
+the full DC and tone evidence using the signed-bin method of §3 and the
+actual output phase. Enforce the pins in REUSE.md.
 
-- Retarget `rtl/decimator.v` (`CIC_LOG2R = 5`, `FIR_LOG2D = 3`, symmetric
-  sample pre-add for up to 512 taps, 8-bit coefficient address, 10-bit history
-  address at maximum taps, final MAC strobe and 22-bit output shift as in
-  D6–D7), regenerate
-  `decimator_coef.v` through a retargeted `design_fir.py` (`FS = 4.096 MHz`,
-  `BW = 8 kHz`, `FOUT = 16 kS/s`, passband / transition / stopband as rows
-  3.3–3.4), and judge the quantized integers with a retargeted `response.py`
-  against rows 3.3, 3.4 and 3.5. For D3, use the folded FIR frequency
-  at 128 kS/s and the CIC response at the original frequency. Check both
-  ends of each band and the 15 kHz blocker explicitly. Refine local
-  minima of attenuation minus the mask between grid points. Report digital
-  attenuation and D3's isolated-line planning allocation, then grade
-  folded noise with the phase-preserving procedure in §3. Reproduce the
-  periodic replays of the reinforcing and cancelling 15/17 kHz cases,
-  including the 97-clock right rotation of the reinforcing replay with
-  fixed strobes, with the original coefficients as a grader regression.
-  Recheck the exact +0.192 V DC cycle and every failing DC-family
-  case with the replacement architecture before qualifying row 3.5.
-  Use D7's registered CIC sample phase in the analytic and direct
-  time-domain graders. Check the registered CIC impulse response
-  against four causal moving averages delayed by four input clocks. Establish periodicity
-  or a conservative bound for the free-running cases before grading folded
-  noise. Derive D3's qualified pin mask and the corresponding external
-  attenuation from the worst complete aliases before and after rounding,
-  using #3's blocker-only streams and aligned pairs for nonzero wanted
-  inputs. Check coherence on the retained interval after D7 discard.
-  Replay the recorded 8062.5 Hz pin-level miss, the 8093.75 Hz
-  isolated-line false pass and the 150 kHz unity-DC-gain corner on the
-  implemented filter as controls when deriving the qualified mask.
-- Verify the RTL against the bit-exact `Decimator` model with the
-  behavioral bitstream and D6's known DC codes. At 512 taps compare both
-  MAC inputs against the frame's starting sample history on every clock,
-  including taps 0 and 511 and the final pair 255 and 256. Check that the
-  comb captures the pre-edge fourth
-  integrator at edges 31, 63, …, and that the FIR uses the prior
-  frame's final CIC sample as its newest sample. Check the last product participates, every strobe from
-  reset matches D7, and a second reset restarts the same discard count.
-  Check the earliest contributing input clock with the D7 impulse
-  regression, then use #3's settling bound to report the first settled
-  integrated word and its time from reset. Apply MAC values immediately below and at each half-LSB tie (`−2²¹−1`,
-  `−2²¹`, `2²¹−1`, `2²¹`), expecting −1, 0, 0, +1 respectively, and
-  explicitly test both saturation rails. Enforce the pins in `reuse.lock.json`.
-  Issue #4 then records the placed digital activity power and routed
-  physical signoff that feed converter rows 2.8 and 2.10.
-- Keep the decimator's 16-bit output rounding (3.10e-10 V², 0.98 % of the
-  budget) inside the "other" line of [DR-0001](0001-modulator-coefficients-and-ktc-budget.md).
+## 5. Outstanding qualification
 
-## 5. What this record does not decide
-
-The 512-tap candidate gives one passing sampled response within the
-tested tap count, width and scale. It fails the DC-family fold limit,
-and the sampled lower bound above establishes the architecture conflict.
-Issue #1 must select a feasible architecture and demonstrate a response,
-folded-power and blocker witness before final RTL implementation in
-issue #2. Implementation then determines the final coefficient values
-and transition shape within the selected architecture and D3 mask,
-and qualifies synthesis and place-and-route results.
-
-Issue #2 grades row 3.5 with the ideal-loop bitstream through the actual
-quantized chain, then repeats the procedure with each available non-ideal
-bitstream or qualifying spectral record from #3, including all
-transition-band bins. The non-ideal check remains pending until the
-required data support an exact periodic grade or a conservative bound.
+The proposed filter has a behavioral witness at 256 clocks per word.
+The original-phase free-running tone bounds, the qualified pin mask and
+the integrated host discard count remain open. #2 supplies RTL evidence,
+#3 supplies transistor-level settling, matching and non-ideal bitstreams,
+and #4 supplies timing, placed activity power and routed dimensions.
+Issue #2 remains dependent on the ratified specifications in #1.
