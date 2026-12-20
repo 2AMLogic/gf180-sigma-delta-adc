@@ -34,7 +34,7 @@ SETTINGS = (
 )
 
 
-def exact_cycle(dc, r=NOMINAL_R):
+def exact_cycle(dc, r=NOMINAL_R, *, max_clocks=CYCLE_SEARCH_CLOCKS):
     """Return the transient and exact repeating decisions, or None at the search bound.
 
     With unity input/DAC gain, normalize x1 by a1 and x2 by a2.
@@ -46,7 +46,7 @@ def exact_cycle(dc, r=NOMINAL_R):
     bits = []
     d = dc.denominator
     while (x1, x2) not in seen:
-        if len(bits) == CYCLE_SEARCH_CLOCKS:
+        if len(bits) == max_clocks:
             return None
         seen[x1, x2] = len(bits)
         y = 1 if x2 >= 0 else -1

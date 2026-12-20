@@ -1,0 +1,294 @@
+"""Run the proposed recursive decimator against the DR-0002 behavioral gates."""
+
+import argparse
+import math
+from concurrent.futures import ProcessPoolExecutor
+
+import alias_grade
+import dc_alias_check as dc
+import modulator_check as model
+import numpy as np
+import proposal_check as proposal
+import recursive_decimator as filt
+from scipy.optimize import minimize_scalar
+
+
+def check_response():
+    # The digital part is periodic at 64 kHz. At each of its images, the
+    # CIC numerator repeats and its denominator grows up to modulator Nyquist.
+    # From 24 kHz the mask is constant, so [24,88] kHz covers the worst image.
+    frequencies = np.arange(0, 88001, 1.0)
+
+    def db(f):
+        return 20 * np.log10(np.maximum(np.abs(filt.response(f)), 1e-250))
+
+    def margin(f):
+        return -db(f) - np.minimum(80.0, -0.1 + 80.1 * (f - 8000) / 16000)
+
+    def minimum(f, fun):
+        y = fun(f)
+        values = [y[0], y[-1]]
+        for i in np.flatnonzero((y[1:-1] <= y[:-2]) & (y[1:-1] < y[2:])) + 1:
+            values.append(minimize_scalar(fun, bounds=(f[i - 1], f[i + 1]), method="bounded").fun)
+        return min(values)
+
+    pb = frequencies[:8001]
+    ripple = -minimum(pb, lambda f: -db(f)) - minimum(pb, db)
+    mask = min(minimum(frequencies[8000:24001], margin), minimum(frequencies[24000:], margin))
+    print(f"Response: {ripple:.8f} dB pp; minimum mask margin {mask:+.8f} dB", flush=True)
+    assert abs(filt.response(0) - 1) < 1e-14 and ripple <= 0.1 and mask >= 0
+
+
+def folded_bands(bits, prefix):
+    """Signed DFT of a proven period; include every coherent alias at each strobe."""
+    n = len(bits)
+    bins = np.fft.fft(bits) / n
+    k = np.arange(n)
+    signed = np.where(2 * k <= n, k, k - n)
+    f = signed * model.FS_HZ / n
+    # Last CIC sample before the result at edge 319+256*j comes from
+    # edge 255+256*j. Include the alignment of the proven orbit after reset.
+    bins *= filt.response(f) * np.exp(2j * np.pi * signed * (255 - prefix) / n)
+    words = n // math.gcd(n, model.DECIM)
+    index = (k * (model.DECIM // math.gcd(n, model.DECIM))) % words
+    bands = []
+    for mask in ((abs(f) > 8000) & (abs(f) < 24000), abs(f) >= 24000):
+        out = np.zeros(words, complex)
+        np.add.at(out, index[mask], bins[mask])
+        bands.append(out)
+    return bands
+
+
+def fold(bits, prefix, scale):
+    transition, stop = folded_bands(bits, prefix)
+    powers = [scale**2 * np.vdot(a, a).real for a in (transition, stop, transition + stop)]
+    return (*powers[:2], powers[2] - sum(powers[:2]), powers[2])
+
+
+def check_dc():
+    # All fractions in the original 850-member family recur within this bound.
+    worst = 0.0
+    total = 0
+    for ratio, levels in dc.dc_families():
+        count = 0
+        for level in levels:
+            result = dc.exact_cycle(level, ratio, max_clocks=8192)
+            assert result is not None, (level, ratio)
+            prefix, bits = result
+            t, s, cross, power = fold(bits, len(prefix), model.V_REF_V)
+            bound = (
+                math.sqrt(power) + model.V_REF_V * filt.error_bounds(filt.SETTLE_SAMPLES)[0]
+            ) ** 2
+            if bound > worst:
+                worst = bound
+                worst_row = (level, ratio, len(bits), t, s, cross)
+            count += 1
+        total += count
+        print(f"DC r={ratio}: {count} exact cycles", flush=True)
+    print(f"DC worst upper power {worst:.9e} V² at {worst_row}", flush=True)
+    assert total == 850 and worst <= proposal.FOLD_LIMIT
+
+
+def check_replays():
+    """Regrade the original, unadjusted-phase records with the new chain."""
+    n = proposal.N_CLOCKS
+    tone_period = round(model.FS_HZ / 1000)
+    worst = count = diverged = 0
+    error = filt.error_bounds(filt.SETTLE_SAMPLES)[0]
+
+    def grade(bits, g):
+        scale = model.V_REF_V * max(1.0, 1 / g)
+        power = fold(bits, 0, scale)[-1]
+        return (math.sqrt(power) + scale * error) ** 2
+
+    for amplitude in (0.8, 10 ** (-3 / 20)):
+        drive = model.tone(amplitude, n // tone_period + 1, n + tone_period)
+        for g in proposal.MATCH_GAIN:
+            for r in proposal.R_GRID:
+                coef = dict(
+                    model.COEF, b1=model.COEF["a1"] * g, c1=r * model.COEF["a2"] / model.COEF["a1"]
+                )
+                stream = model.loop(drive, coef)[0]
+                worst = max(worst, grade(stream[:n], g))
+                count += 1
+                diverged += stream[:tone_period] != stream[n:]
+    phase15, phase17 = -2.035592505524126, -2.7258838600724618
+    wanted = model.tone(0.8, 1, tone_period)
+    for sign in (1, -1):
+        drive = [
+            v
+            + 0.0026342015927499356 / 2 * math.cos(math.tau * 15000 * i / model.FS_HZ + phase15)
+            + sign
+            * 0.004974662533492532
+            / 2
+            * math.cos(math.tau * 17000 * i / model.FS_HZ + phase17)
+            for i, v in enumerate(wanted)
+        ]
+        settle = 32768
+        stream = model.loop(drive * ((settle + n) // tone_period + 1), model.COEF)[0][settle:]
+        bits = stream[:n]
+        diverged += bits[:tone_period] != stream[n:]
+        for shift in (0, 97) if sign == 1 else (0,):
+            worst = max(worst, grade(bits[-shift:] + bits[:-shift] if shift else bits, 1.0))
+            count += 1
+    print(
+        f"{count} original periodic replays, worst upper power {worst:.9e} V²; "
+        f"{diverged} free-running continuations diverge",
+        flush=True,
+    )
+    assert count == 103 and worst <= proposal.FOLD_LIMIT
+
+
+def check_pcm():
+    error, tail, max_state = filt.error_bounds(filt.SETTLE_SAMPLES)
+    print(
+        f"Fixed arithmetic bound {error:.4e}, omitted history {2 * tail:.4e} FS; "
+        f"max section state {max_state:.3f} FS",
+        flush=True,
+    )
+    assert (error + 2 * tail) * 32768 < 1 / 64
+    probes = np.random.default_rng(5).choice((-1, 1), size=4096)
+    direct = probes
+    for _ in range(filt.ORDER):
+        direct = np.convolve(direct, np.ones(filt.R, dtype=np.int64))
+    capture_edges = np.arange(filt.R - 1, len(probes), filt.R)
+    assert np.array_equal(filt.cic_samples(probes), direct[capture_edges - filt.ORDER])
+    # Check the digital settling, full-scale rails, signs and half-LSB ties.
+    half = 1 << (filt.PCM_SHIFT - 1)
+    for value, want in ((-half - 1, -1), (-half, 0), (half - 1, 0), (half, 1)):
+        assert filt.pcm16(value) == want
+    for ones, want in ((16, 32767), (0, -32768), (9, 4096), (7, -4096)):
+        clocks = (filt.DISCARD + 3) * 256 + 64
+        stream = np.resize([1] * ones + [-1] * (16 - ones), clocks)
+        result = list(filt.pcm_counts(stream))
+        assert len(result) == filt.DISCARD + 3
+        assert [filt.pcm16(x) for x in result[-3:]] == [want] * 3
+    reset = 1111
+    pattern = np.tile([1, -1, 1], 1000)
+    strobes = list(filt.strobes(pattern, (reset,), settle_frames=2))
+    expected = [319, 575, 831, 1087] + list(range(reset + 320, len(pattern), 256))
+    assert [edge for edge, _ in strobes] == expected
+    assert all(dict(strobes)[edge] == 0 for edge in (319, 575, reset + 320, reset + 576))
+    alternate = pattern.copy()
+    alternate[reset + 1 : reset + 513] *= -1
+    assert strobes == list(filt.strobes(alternate, (reset,), settle_frames=2))
+    controls = [(dc.DC, dc.NOMINAL_R)]
+    for ratio, rows, _, _ in dc.grade_dc_family():
+        controls.extend(
+            (level, ratio) for level, _, _, power in rows if power > proposal.FOLD_LIMIT
+        )
+    assert len(controls) == 22
+    for level, ratio in controls:
+        prefix, orbit = dc.settled_dc_cycle(level, ratio)
+        length = len(orbit) // math.gcd(len(orbit), 256)
+        clocks = (filt.DISCARD + length) * 256 + 64
+        stream = prefix + list(np.resize(orbit, clocks - len(prefix)))
+        words = list(filt.pcm_counts(stream))[-length:]
+        transition, stop = folded_bands(orbit, len(prefix))
+        waveform = np.fft.ifft(transition + stop).real * length
+        target = float(level) + np.roll(waveform, -filt.DISCARD)
+        assert np.max(np.abs(np.array(words) / filt.STATE - target)) <= error + 2 * tail, level
+    print(
+        "Fixed PCM: rails, signed DC, both ties, reset phase and all 22 legacy orbit checks pass",
+        flush=True,
+    )
+
+
+def blocker(job):
+    frequency, gain, ratio, phase, wanted, levels, lengths = job
+    # Preserve the reset trajectory, grade both lengths after the IIR settles.
+    skip = filt.DISCARD
+    n = (skip + max(lengths)) * 256 + 64
+    clk = np.arange(n)
+    dc_level = float(dc.DC) / gain if wanted == "idle" else 0.5 if wanted == "DC" else 0.0
+    base = np.full(n, dc_level)
+    if wanted == "sine":
+        base = 0.5 * np.sin(2 * np.pi * alias_grade.folded_hz(frequency) * clk / model.FS_HZ)
+    coef = dict(
+        model.COEF, b1=model.COEF["a1"] * gain, c1=ratio * model.COEF["a2"] / model.COEF["a1"]
+    )
+
+    def output(drive):
+        bits = model.loop(drive.tolist(), coef)[0]
+        mac = np.fromiter(filt.pcm_counts(bits), np.int64)[skip:]
+        return mac / (1 << filt.PCM_SHIFT), np.array([filt.pcm16(int(x)) for x in mac])
+
+    off = output(base) if wanted != "off" else (0, 0)
+    # Original 8192 Hz grid repeats a 500-clock table from reset.
+    if wanted == "idle":
+        sine = np.resize([math.sin(math.tau * i / 500 + phase) for i in range(500)], n)
+    else:
+        sine = np.sin((math.tau * frequency / model.FS_HZ) * clk + phase)
+    results = []
+    for level in levels:
+        on = output(base + 10 ** (level / 20) * sine)
+        for length in lengths:
+            grades = [
+                alias_grade.component_dbfs((a - b)[:length], frequency) for a, b in zip(on, off)
+            ]
+            results.append((*grades, frequency, gain, ratio, phase, wanted, level, length))
+    return results
+
+
+def check_blockers(workers):
+    jobs = []
+    for gain, ratio in dc.SETTINGS:
+        for i in range(dc.PHASE_COUNT):
+            jobs.append(
+                (
+                    8192.0,
+                    gain,
+                    ratio,
+                    math.tau * i / dc.PHASE_COUNT,
+                    "idle",
+                    [dc.PLANNING_DBFS - d for d in dc.EXTRA_DB],
+                    (500, 2000),
+                )
+            )
+    for f in (8062.5, 8093.75, 15000.0):
+        levels = [proposal.mask_db(f) - 79.75 - d for d in (0, 1)]
+        for gain, ratio in (dc.SETTINGS[0], *dc.SETTINGS[2:]):
+            for phase in (0, math.pi / 2, 13 / 3) if f == 8093.75 else (0, math.pi / 2):
+                for wanted in ("off", "DC", "sine"):
+                    jobs.append((f, gain, ratio, phase, wanted, levels, (512,)))
+    # Include the CIC images, aliases at DC and Nyquist, and the earlier
+    # unity-gain 150 kHz and wide-stress 8062.5 Hz tests. DC/Nyquist need
+    # multiple blocker phases even for a fixed pin level.
+    for f in (8062.5, 8125.0, 16000.0, 24000.0, 56000.0, 64000.0, 127000.0, 150000.0):
+        level = min(proposal.gain_db(model.DC_MAX), proposal.mask_db(f) - 79.75)
+        for gain, ratio in (
+            (1.0, proposal.R_NOM),
+            (1.0, proposal.R_MAX),
+            (1.1 / 0.9, proposal.R_NOM * 0.9 * 1.1 / 0.9),
+        ):
+            for phase in (0.0, math.pi / 2):
+                jobs.append((f, gain, ratio, phase, "off", (level, level - 1), (512,)))
+    with ProcessPoolExecutor(max_workers=workers) as pool:
+        rows = [row for group in pool.map(blocker, jobs) for row in group]
+    for f in sorted({r[2] for r in rows}):
+        group = [r for r in rows if r[2] == f]
+        for i, label in enumerate(("unrounded", "PCM16")):
+            worst = max(group, key=lambda r: r[i])
+            print(f"{f:g} Hz {len(group)} grades, worst {label}: {worst}", flush=True)
+    assert len(rows) == 1746 and max(max(row[:2]) for row in rows) <= alias_grade.LIMIT_DBFS
+
+
+if __name__ == "__main__":
+    if not __debug__:
+        raise RuntimeError("the grading checks require Python assertions")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "checks", nargs="+", choices=("response", "dc", "pcm", "replays", "blockers")
+    )
+    parser.add_argument("--workers", type=int, default=1)
+    args = parser.parse_args()
+    for check in args.checks:
+        if check == "blockers":
+            check_blockers(args.workers)
+        else:
+            {
+                "response": check_response,
+                "dc": check_dc,
+                "pcm": check_pcm,
+                "replays": check_replays,
+            }[check]()
