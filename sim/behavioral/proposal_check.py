@@ -1,0 +1,258 @@
+#!/usr/bin/env python3
+"""Supplemental specification feasibility check for EE findings F1, F4 and F5.
+
+Use the ideal loop and one candidate symmetric integer FIR. The checks give
+planning evidence for issues #2 and #3; they have no circuit or RTL model.
+"""
+import hashlib
+import math
+from pathlib import Path
+
+import modulator_check as model
+
+# A 255-tap, signed Q18 feasibility witness. These are the first 127 taps;
+# reflecting them about the center gives exactly unity DC gain.
+HALF = (
+    -49, -116, -217, -281, -252, -71, 251, 638, 946, 1030, 795, 258,
+    -454, -1129, -1547, -1549, -1096, -284, 676, 1525, 2027, 2034,
+    1530, 630, -449, -1446, -2124, -2319, -1987, -1203, -147, 947,
+    1839, 2336, 2338, 1849, 978, -92, -1137, -1946, -2359, -2301,
+    -1789, -931, 102, 1106, 1889, 2305, 2280, 1824, 1029, 48,
+    -936, -1741, -2221, -2291, -1943, -1244, -324, 651, 1506, 2089,
+    2298, 2099, 1527, 685, -279, -1196, -1907, -2287, -2272, -1862,
+    -1127, -192, 784, 1634, 2212, 2417, 2211, 1625, 752, -264,
+    -1254, -2051, -2518, -2569, -2188, -1428, -406, 715, 1749, 2524,
+    2902, 2806, 2235, 1265, 38, -1253, -2399, -3204, -3517, -3259,
+    -2438, -1153, 417, 2036, 3442, 4387, 4678, 4205, 2969, 1088,
+    -1208, -3600, -5715, -7174, -7636, -6849, -4687, -1170, 3523,
+    9070, 15034, 20907, 26163, 30319, 32982,
+)
+FIR_SCALE = 1 << 18
+TAPS = HALF + (33910,) + HALF[::-1]
+CIC_R = 32
+FIR_RATE = model.FS_HZ / CIC_R
+MATCH_GAIN = (0.95, 0.975, 1.0, 1.025, 1.05)
+R_NOM = model.COEF['a1'] * model.COEF['c1'] / model.COEF['a2']
+R_MIN = R_NOM * 0.9 * 0.9 / 1.1
+R_MAX = R_NOM * 1.1 * 1.1 / 0.9
+R_GRID = sorted({R_MIN + (R_MAX - R_MIN) * i / 8 for i in range(9)} | {R_NOM})
+Q_LIMIT = model.SHARE['quantization'] * model.P_N_TOTAL
+FOLD_LIMIT = model.ALIAS_MAX_FRAC_OF_BUDGET * model.P_N_TOTAL
+N_CLOCKS = 1 << 18
+
+
+def cic_gain(f):
+    if f == 0:
+        return 1.0
+    x = math.pi * f / model.FS_HZ
+    return (math.sin(CIC_R * x) / (CIC_R * math.sin(x))) ** 4
+
+
+def fir_gain(f):
+    # The linear-phase delay drops out of the magnitude.
+    w = 2 * math.pi * f / FIR_RATE
+    return abs(TAPS[len(HALF)] + 2 * sum(
+        tap * math.cos(w * k) for k, tap in enumerate(reversed(HALF), 1)
+    )) / FIR_SCALE
+
+
+def gain_db(gain):
+    return 20 * math.log10(max(gain, 1e-300))
+
+
+def mask_db(f):
+    return min(80.0, -0.1 + 80.1 * (f - model.BW_HZ) / 16000)
+
+
+def margin_db(f):
+    return -gain_db(cic_gain(f) * fir_gain(f)) - mask_db(f)
+
+
+def response_check():
+    """Five-hertz grid, then refine local extrema and the mask boundaries."""
+    step = 5
+    period = int(FIR_RATE / step)
+    fir = [fir_gain(i * step) for i in range(period // 2 + 1)]
+    edge = int(model.BW_HZ / step)
+    stop = int(24000 / step)
+    last = int(model.FS_HZ / 2 / step)
+    passband = [gain_db(cic_gain(i * step) * fir[i]) for i in range(edge + 1)]
+    pb_min, pb_max = min(passband), max(passband)
+    for i in range(1, edge):
+        if (passband[i] <= min(passband[i - 1], passband[i + 1]) or
+                passband[i] >= max(passband[i - 1], passband[i + 1])):
+            values = [gain_db(cic_gain(f) * fir_gain(f))
+                      for f in (i * step + k / 10 for k in range(-50, 51))]
+            pb_min = min(pb_min, min(values))
+            pb_max = max(pb_max, max(values))
+    margins = []
+    for i in range(edge, last + 1):
+        f = i * step
+        j = i % period
+        db = gain_db(cic_gain(f) * fir[min(j, period - j)])
+        margins.append(-db - mask_db(f))
+    worst = min((value, (i + edge) * step) for i, value in enumerate(margins))
+    # Include the right-hand limit at 8 kHz, the join at 24 kHz, and Nyquist.
+    candidates = {edge, stop, last}
+    for i in range(1, len(margins) - 1):
+        if margins[i] <= min(margins[i - 1], margins[i + 1]):
+            candidates.add(i + edge)
+    for i in sorted(candidates):
+        for k in range(-50, 51):
+            f = i * step + k / 10
+            if model.BW_HZ <= f <= model.FS_HZ / 2:
+                worst = min(worst, (margin_db(f), f))
+    return pb_min, pb_max, worst
+
+
+def folded_weights(n):
+    """Squared quantized-chain response on exactly the modulator FFT bins."""
+    size = n // CIC_R
+    taps = [tap / FIR_SCALE for tap in TAPS] + [0.0] * (size - len(TAPS))
+    fir = model.rfft_mag2(taps)
+    return [cic_gain(k * model.FS_HZ / n) ** 2 * fir[min(k % size, size - k % size)]
+            for k in range(n // 2 + 1)]
+
+
+def sampled_spectral_check():
+    weights = folded_weights(N_CLOCKS)
+    first_fold = int(model.BW_HZ * N_CLOCKS / model.FS_HZ) + 1
+    first_stop = math.ceil(24000 * N_CLOCKS / model.FS_HZ)
+    worst_sqnr = (math.inf, None)
+    worst_q = (0.0, None)
+    worst_fold = (0.0, None, 0.0, 0.0)
+    nominal = None
+    for amp in (0.8, 10 ** (-3 / 20)):
+        for g in MATCH_GAIN:
+            for r in R_GRID:
+                # x1/a1 and x2/a2 make the bitstream depend only on g and r.
+                # Hold the state scales fixed here; the separate swing stress
+                # test in modulator_check.py exercises the physical ratios.
+                coef = dict(model.COEF, b1=model.COEF['a1'] * g,
+                            c1=r * model.COEF['a2'] / model.COEF['a1'])
+                result = model.measure(amp, coef, N_CLOCKS)
+                key = (amp, g, r)
+                scale = (model.V_REF_V / g) ** 2
+                q_power = result['p_noise'] * scale
+                # Grade the larger of pin-referred and PCM-referred noise
+                # so neither reference convention can hide a failed fold limit.
+                fold_scale = max(scale, model.V_REF_V ** 2)
+                transition = sum(p * h for p, h in zip(result['psd'][first_fold:first_stop],
+                                                        weights[first_fold:first_stop])) * fold_scale
+                stop = sum(p * h for p, h in zip(result['psd'][first_stop:],
+                                                  weights[first_stop:])) * fold_scale
+                folded = transition + stop
+                worst_sqnr = min(worst_sqnr, (result['sqnr_db'], key))
+                worst_q = max(worst_q, (q_power, key))
+                worst_fold = max(worst_fold, (folded, key, transition, stop))
+                if amp == 0.8 and g == 1.0 and r == R_NOM:
+                    nominal = (folded, transition, stop)
+    return worst_sqnr, worst_q, worst_fold, nominal
+
+
+def rounded_pcm(mac):
+    return max(-32768, min(32767, (mac + (1 << 21)) >> 22))
+
+
+def pcm_words(bits):
+    """Steady-state PCM via a direct CIC/FIR reference.
+
+    Integrate unipolar bits, comb at R=32, remove midscale, FIR and round on
+    every eighth CIC sample. The serial MAC schedule is owned by #2.
+    """
+    modulus_mask = (1 << 21) - 1
+    i1 = i2 = i3 = i4 = 0
+    history = [0] * (len(TAPS) - 1)
+    comb_delays = [0] * 4
+    words = []
+    for edge, bit in enumerate(bits, 1):
+        i1 = (i1 + int(bit > 0)) & modulus_mask
+        i2 = (i2 + i1) & modulus_mask
+        i3 = (i3 + i2) & modulus_mask
+        i4 = (i4 + i3) & modulus_mask
+        if edge % CIC_R == 0:
+            value = i4
+            for stage in range(4):
+                value, comb_delays[stage] = (value - comb_delays[stage]) & modulus_mask, value
+            history.append(value - (1 << 19))
+            if edge % model.DECIM == 0:
+                mac = sum(h * x for h, x in zip(TAPS, history[-len(TAPS):]))
+                words.append(rounded_pcm(mac))
+    return words
+
+
+def peak_amplitude(samples, rate, frequency):
+    w = 2 * math.pi * frequency / rate
+    real = sum(x * math.cos(w * i) for i, x in enumerate(samples))
+    imag = sum(x * math.sin(w * i) for i, x in enumerate(samples))
+    return 2 * math.hypot(real, imag) / len(samples)
+
+
+def blocker_check():
+    level = -44.81
+    amp = 10 ** (level / 20)
+    bits_length = 1 << 18
+    input_tone = model.tone(amp, 15000 * bits_length / model.FS_HZ, bits_length)
+    worst_gain = (-math.inf, None)
+    worst_pcm = (-math.inf, None)
+    for factors in [(1.0,) * 4, *model.sensitivity_factors()]:
+        coef = {name: model.COEF[name] * f for name, f in zip(model.RATIO_NAMES, factors)}
+        bits = model.loop(input_tone, coef)[0]
+        # Grade coherent windows from the settled second half.
+        gain = gain_db(peak_amplitude(bits[bits_length // 2:], model.FS_HZ, 15000) / amp)
+        pcm = pcm_words(bits)[-512:]
+        alias = gain_db(peak_amplitude(pcm, model.F_OUT_HZ, 1000) / 32768)
+        worst_gain = max(worst_gain, (gain, factors))
+        worst_pcm = max(worst_pcm, (alias, factors))
+    return level, worst_gain, worst_pcm
+
+
+def main():
+    assert len(TAPS) == 255 and sum(TAPS) == FIR_SCALE and max(map(abs, TAPS)) < 65536
+    print('# Supplemental ideal-loop and integer-filter feasibility', flush=True)
+    print('\nCommand: `python3 -B sim/behavioral/proposal_check.py`')
+    for path in (Path(__file__), Path(model.__file__)):
+        print(f'\nSHA-256 `{path.name}`: `{hashlib.sha256(path.read_bytes()).hexdigest()}`')
+    print('\nAll results are behavioral. For the filter, the committed integers are a feasibility witness.')
+    pb_min, pb_max, (margin, f) = response_check()
+    print(f'\nCandidate: {len(TAPS)} taps, sum {sum(TAPS)}, coefficient extrema {min(TAPS)} to {max(TAPS)}.')
+    print(f'Passband {pb_min:+.6f} to {pb_max:+.6f} dB, ripple {pb_max - pb_min:.6f} dB.')
+    print(f'Minimum alias-mask margin {margin:+.6f} dB at {f:.1f} Hz; '
+          f'15 kHz attenuation {-gain_db(cic_gain(15000) * fir_gain(15000)):.6f} dB.', flush=True)
+    print(f'\nMatching sweep: {len(MATCH_GAIN)} gain values {MATCH_GAIN}; '
+          f'{len(R_GRID)} r values {[round(r, 8) for r in R_GRID]}; '
+          f'two drives (0.8 and -3 dBFS), {N_CLOCKS} clocks per run.', flush=True)
+    sqnr, q, folded, nominal = sampled_spectral_check()
+    print(f'\nWorst ideal SQNR {sqnr[0]:.4f} dB at (amplitude, g, r) = {sqnr[1]}.')
+    print(f'Worst input-referred in-band quantization noise {q[0]:.6e} V² at {q[1]} '
+          f'(allocation {Q_LIMIT:.6e} V²).')
+    print(f'Worst folded noise (larger of pin- and PCM-referred) {folded[0]:.6e} V² at {folded[1]} '
+          f'(transition {folded[2]:.6e}, stopband {folded[3]:.6e} V²; allocation {FOLD_LIMIT:.6e} V²).')
+    print(f'Nominal 0.8-reference folded noise {nominal[0]:.6e} V² '
+          f'(transition {nominal[1]:.6e}, stopband {nominal[2]:.6e} V²).', flush=True)
+    level, blocker_gain, pcm = blocker_check()
+    print(f'\n15 kHz blocker at {level:.2f} dBFS, all 25 wide-stress ratio sets, '
+          f'worst bitstream fundamental gain {blocker_gain[0]:+.4f} dB at {blocker_gain[1]}.')
+    print(f'Worst 1 kHz rounded PCM alias {pcm[0]:.4f} dBFS at {pcm[1]}.', flush=True)
+    dc = [pcm_words(([1] * ones + [-1] * (16 - ones)) * 640)[-1] for ones in (0, 7, 9, 16)]
+    ties = [rounded_pcm(mac) for mac in (-(1 << 21) - 1, -(1 << 21), (1 << 21) - 1, 1 << 21)]
+    print(f'\nSettled DC PCM (0, 7, 9, 16 ones per 16 bits): {dc}.')
+    print(f'Rounding around negative and positive half-LSB ties: {ties}.')
+    gates = {
+        'passband ripple': pb_max - pb_min <= 0.1,
+        'alias mask': margin >= 0,
+        'sampled matching SQNR': sqnr[0] > model.SQNR_MIN_DB,
+        'quantization allocation': q[0] <= Q_LIMIT,
+        'folded noise allocation': folded[0] <= FOLD_LIMIT,
+        'sampled blocker gain': blocker_gain[0] <= 1.75,
+        'rounded blocker alias': pcm[0] <= -78,
+        'DC and rounding': dc == [-32768, -4096, 4096, 32767] and ties == [-1, 0, 0, 1],
+    }
+    print('\n## Gates\n')
+    for name, passed in gates.items():
+        print(f'- {name}: {"PASS" if passed else "FAIL"}')
+    return 0 if all(gates.values()) else 1
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
