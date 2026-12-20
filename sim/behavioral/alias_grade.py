@@ -56,25 +56,25 @@ def blocker_bits(frequency, pin_dbfs, phase, clocks, coef=None):
     return model.loop(drive, coef or model.COEF)[0]
 
 
-def isolated_line_dbfs(bits, frequency, pin_dbfs):
+def isolated_line_dbfs(bits, frequency, pin_dbfs, *, taps=proposal.TAPS):
     """D3's equation with the measured gain and the actual chain attenuation."""
     half = len(bits) // 2
     amplitude = 10 ** (pin_dbfs / 20)
     gain = proposal.gain_db(proposal.peak_amplitude(bits[half:], model.FS_HZ, frequency) / amplitude)
-    return pin_dbfs + gain + proposal.gain_db(proposal.cic_gain(frequency) * proposal.fir_gain(frequency))
+    return pin_dbfs + gain + proposal.gain_db(proposal.cic_gain(frequency) * proposal.fir_gain(frequency, taps))
 
 
-def retained_word_start(clocks, word_count):
+def retained_word_start(clocks, word_count, taps=proposal.TAPS):
     """First usable PCM index in one reset epoch of the candidate decimator."""
     cic_samples_per_frame = model.DECIM // proposal.CIC_R
-    discard = math.ceil(len(proposal.TAPS) / cic_samples_per_frame) + 1
+    discard = math.ceil(len(taps) / cic_samples_per_frame) + 1
     start = max(discard, clocks // (2 * model.DECIM))
     if start >= word_count:
         raise ValueError("no usable PCM words after the D7 start-up discard")
     return start
 
 
-def complete_alias_dbfs(bits, frequency, *, rounded, wanted_only_bits=None):
+def complete_alias_dbfs(bits, frequency, *, rounded, wanted_only_bits=None, taps=proposal.TAPS):
     """Grade a blocker alone, or the blocker-induced error with a wanted tone.
 
     For a wanted tone, supply the equal-length blocker-off stream with the
@@ -82,10 +82,10 @@ def complete_alias_dbfs(bits, frequency, *, rounded, wanted_only_bits=None):
     """
     if wanted_only_bits is not None and len(wanted_only_bits) != len(bits):
         raise ValueError("blocker-on and wanted-only captures must have the same length")
-    words = proposal.pcm_words(bits, rounded=rounded)
-    start = retained_word_start(len(bits), len(words))
+    words = proposal.pcm_words(bits, taps, rounded=rounded)
+    start = retained_word_start(len(bits), len(words), taps)
     retained = words[start:]
     if wanted_only_bits is not None:
-        reference = proposal.pcm_words(wanted_only_bits, rounded=rounded)
+        reference = proposal.pcm_words(wanted_only_bits, taps, rounded=rounded)
         retained = [on - off for on, off in zip(retained, reference[start:])]
     return component_dbfs(retained, frequency)

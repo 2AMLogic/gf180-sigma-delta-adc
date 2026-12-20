@@ -10,6 +10,9 @@ import dc_alias_check
 import proposal_check as proposal
 
 
+ORIGINAL_TAPS = proposal.ORIGINAL_TAPS
+
+
 def reference_words(bits, taps):
     """Direct causal boxcars and frame-start convolution for one reset epoch."""
     filtered = [int(bit > 0) for bit in bits]
@@ -18,7 +21,7 @@ def reference_words(bits, taps):
     cic = [filtered[edge - 4] - (1 << 19) for edge in range(31, len(bits), 32)]
     history = [0] * len(taps) + cic
     expected = []
-    for edge in range(len(taps) - 1, len(bits), proposal.model.DECIM):
+    for edge in range(min(len(taps), 256) - 1, len(bits), proposal.model.DECIM):
         start = edge // proposal.model.DECIM * 8
         samples = reversed(history[start:start + len(taps)])
         mac = sum(h * x for h, x in zip(taps, samples))
@@ -27,18 +30,21 @@ def reference_words(bits, taps):
 
 
 class FoldedNoise(unittest.TestCase):
-    def test_free_running_nominal_dc_exceeds_fold_allocation(self):
+    def test_revised_fir_meets_fold_allocation_at_free_running_dc(self):
         cycle = dc_alias_check.dc_cycle()
         drive = [float(dc_alias_check.DC)] * (3 * len(cycle))
         self.assertEqual(proposal.model.loop(drive, proposal.model.COEF)[0], cycle * 3)
-        transition, stop, cross, total = dc_alias_check.folded_dc_powers()
+        transition, stop, cross, total = dc_alias_check.folded_dc_powers(ORIGINAL_TAPS)
         self.assertAlmostEqual((transition + stop + cross) / total, 1.0, places=8)
         self.assertAlmostEqual(total / 1.071250175e-9, 1.0, places=8)
         self.assertGreater(total, proposal.FOLD_LIMIT)
+        transition, stop, cross, total = dc_alias_check.folded_dc_powers()
+        self.assertAlmostEqual((transition + stop + cross) / total, 1.0, places=8)
+        self.assertLess(total, proposal.FOLD_LIMIT)
 
     def test_reinforcing_and_cancelling_aliases_from_one_bit_loop(self):
         cases = {name: (independent, coherent)
-                 for name, independent, coherent in proposal.coherent_alias_cases()}
+                 for name, independent, coherent, _ in proposal.coherent_alias_cases(ORIGINAL_TAPS)}
         # Direct circular CIC/FIR decimation of the two review bitstreams
         # gives these powers before rounding, using four circular moving
         # averages, a four-clock register delay, fixed CIC strobes, then
@@ -64,40 +70,62 @@ class FoldedNoise(unittest.TestCase):
         # unipolar stream, delayed by four clocks as measured in the pinned
         # RTL. The FIR takes the history before each output frame starts.
         rng = random.Random(1234)
-        bits = [rng.choice((-1, 1)) for _ in range(64 * proposal.model.DECIM - 1)]
-        expected = reference_words(bits, proposal.TAPS)
-        self.assertEqual(proposal.pcm_words(bits), expected)
-        # A partial frame emits only once its last-tap edge is reached.
-        self.assertEqual(proposal.pcm_words(bits[:-1]), expected[:-1])
+        bits = [rng.choice((-1, 1)) for _ in range(67 * proposal.model.DECIM)]
+        for taps in (ORIGINAL_TAPS, proposal.TAPS):
+            with self.subTest(taps=len(taps)):
+                expected = reference_words(bits, taps)
+                trace = list(proposal.pcm_edges(bits, taps))
+                strobes = [(edge, word) for edge, (word, valid) in enumerate(trace) if valid]
+                start = min(len(taps), 256) - 1
+                self.assertEqual(strobes, list(zip(range(start, len(bits), 256), expected)))
 
-    def test_256_tap_serial_mac_restarts_on_second_reset(self):
-        # Symmetric unity-sum Q18 timing fixture. Taps 249 and 255 have
-        # large weights to expose an 8-bit history address or a lost final MAC.
-        taps = [32768 if k in (0, 1, 6, 7, 248, 249, 254, 255) else 0
-                for k in range(256)]
-        rng = random.Random(256)
-        # The second reset preempts the would-be 35th strobe at edge 8959.
-        epoch = [rng.choice((-1, 1)) for _ in range(35 * 256 - 1)]
-        clocks = [1] + epoch + [1] + epoch
-        second_reset = 1 + len(epoch)
-        trace = list(proposal.pcm_edges(clocks, taps, reset_edges={0, second_reset}))
-        expected = reference_words(epoch, taps)
-        self.assertEqual(len(expected), 34)
-        # Word 34 must discriminate against dropping the final product, even
-        # after the signed MAC is rounded to 16 bits.
-        self.assertNotEqual(expected[33], reference_words(epoch, taps[:-1] + [0])[33])
-        for reset in (0, second_reset):
-            with self.subTest(reset=reset):
-                self.assertEqual(trace[reset], (0, False))
-                active = trace[reset + 1:reset + 1 + len(epoch)]
-                strobes = [(edge, word) for edge, (word, valid) in enumerate(active) if valid]
-                self.assertEqual(strobes, list(zip(range(255, len(epoch), 256), expected)))
-                self.assertEqual(strobes[33], (8703, expected[33]))
-                held = 0
-                for word, valid in active:
-                    if valid:
-                        held = word
-                    self.assertEqual(word, held)
+        # Frame 65 is the first retained word of the revised 512-tap chain.
+        # Its oldest input is 65*256 - 1 - 511*32 - 128 = 159.
+        taps = list(proposal.TAPS)
+        taps[0] = taps[-1] = 1
+        edge = 65 * 256 + 255
+        early, boundary = bits.copy(), bits.copy()
+        early[158] = -early[158]
+        boundary[159] = -boundary[159]
+        baseline = proposal.pcm_words(bits[:edge + 1], taps, rounded=False)[-1]
+        self.assertEqual(proposal.pcm_words(early[:edge + 1], taps, rounded=False)[-1], baseline)
+        self.assertNotEqual(proposal.pcm_words(boundary[:edge + 1], taps, rounded=False)[-1], baseline)
+        self.assertEqual(alias_grade.retained_word_start(67 * 256, 67), 65)
+
+    def test_final_mac_restarts_on_second_reset(self):
+        # Each fixture makes the last MAC product significant, including
+        # both center samples of the 512-tap paired filter.
+        for size, indices in (
+            (256, (0, 1, 6, 7, 248, 249, 254, 255)),
+            (512, (0, 1, 6, 255, 256, 505, 510, 511)),
+        ):
+            rng = random.Random(size)
+            taps = [32768 if k in indices else 0 for k in range(size)]
+            discard = size // 8 + 1
+            # The second reset preempts the next would-be strobe.
+            epoch = [rng.choice((-1, 1)) for _ in range((discard + 2) * 256 - 1)]
+            clocks = [1] + epoch + [1] + epoch
+            second_reset = 1 + len(epoch)
+            trace = list(proposal.pcm_edges(clocks, taps, reset_edges={0, second_reset}))
+            expected = reference_words(epoch, taps)
+            self.assertEqual(len(expected), discard + 1)
+            missing_pair = taps.copy()
+            missing_pair[255] = 0
+            if size == 512:
+                missing_pair[256] = 0
+            self.assertNotEqual(expected[-1], reference_words(epoch, missing_pair)[-1])
+            for reset in (0, second_reset):
+                with self.subTest(taps=size, reset=reset):
+                    self.assertEqual(trace[reset], (0, False))
+                    active = trace[reset + 1:reset + 1 + len(epoch)]
+                    strobes = [(edge, word) for edge, (word, valid) in enumerate(active) if valid]
+                    self.assertEqual(strobes, list(zip(range(255, len(epoch), 256), expected)))
+                    self.assertEqual(strobes[discard], ((discard + 1) * 256 - 1, expected[-1]))
+                    held = 0
+                    for word, valid in active:
+                        if valid:
+                            held = word
+                        self.assertEqual(word, held)
 
     def test_first_retained_words_depend_only_on_settled_history(self):
         # At max taps, word 34 reads CIC history ending at edge 8447.
@@ -167,13 +195,13 @@ class BandEdge(unittest.TestCase):
         amp = volts / proposal.model.V_REF_V
         return [amp * math.cos(math.tau * bin_index * i / self.N + phase) for i in range(self.N)]
 
-    def expected(self, bin_index, volts):
+    def expected(self, bin_index, volts, taps=proposal.TAPS):
         f = bin_index * proposal.model.FS_HZ / self.N
-        gain = proposal.cic_gain(f) * proposal.fir_gain(f)
+        gain = proposal.cic_gain(f) * proposal.fir_gain(f, taps)
         return (volts * gain) ** 2 / 2
 
-    def graded(self, samples):
-        response = proposal.fold_response(len(samples))
+    def graded(self, samples, taps=proposal.TAPS):
+        response = proposal.fold_response(len(samples), taps)
         bins = proposal.periodic_bins(samples)
         return proposal.folded_powers(bins, response)[0] * proposal.model.V_REF_V ** 2
 
@@ -192,7 +220,7 @@ class BandEdge(unittest.TestCase):
         self.N = proposal.N_CLOCKS
         edge = self.N // 512
         samples = self.line(edge + 1, 38e-6, 2)
-        response = proposal.fold_response(self.N)
+        response = proposal.fold_response(self.N, ORIGINAL_TAPS)
         windowed = proposal.windowed_bins(samples)
         # Reproduce the retired one-bin guard: only three input bins are
         # nonzero, with the edge bin aliasing onto output Nyquist itself.
@@ -205,8 +233,8 @@ class BandEdge(unittest.TestCase):
         self.assertLess(old_power, proposal.FOLD_LIMIT)
         self.assertAlmostEqual(old_power / 5.855165e-10, 1.0, delta=1e-6)
         self.assertEqual(proposal.folded_verdict(old_power, periodic_record=False), 'PENDING')
-        exact = self.graded(samples)
-        self.assertAlmostEqual(exact / self.expected(edge + 1, 38e-6), 1.0, delta=1e-6)
+        exact = self.graded(samples, ORIGINAL_TAPS)
+        self.assertAlmostEqual(exact / self.expected(edge + 1, 38e-6, ORIGINAL_TAPS), 1.0, delta=1e-6)
         self.assertGreater(exact, proposal.FOLD_LIMIT)
         self.assertEqual(proposal.folded_verdict(exact, periodic_record=True), 'FAIL')
 
@@ -214,13 +242,15 @@ class BandEdge(unittest.TestCase):
 class CompleteBlockerAlias(unittest.TestCase):
     """DR-0002 D3: the pin limit is graded on the complete PCM alias."""
 
-    def test_8192_hz_planning_level_fails_with_admitted_dc_input(self):
-        clocks, level, before, after = next(dc_alias_check.blocker_cases())
+    def test_revised_fir_passes_8192_hz_planning_level_with_admitted_dc_input(self):
+        clocks, level, before, after = next(dc_alias_check.blocker_cases(ORIGINAL_TAPS))
         self.assertEqual(clocks, 256000)
         self.assertAlmostEqual(level, -78.8888)
         self.assertAlmostEqual(before, -77.825161, places=5)
         self.assertGreater(before, alias_grade.LIMIT_DBFS)
         self.assertLess(after, alias_grade.LIMIT_DBFS)
+        _, _, before, after = next(dc_alias_check.blocker_cases())
+        self.assertLessEqual(max(before, after), alias_grade.LIMIT_DBFS)
 
     def test_wanted_tone_in_alias_bin_uses_aligned_blocker_off_reference(self):
         clocks = 1 << 18
@@ -234,12 +264,13 @@ class CompleteBlockerAlias(unittest.TestCase):
         for rounded, expected in ((False, -86.6871), (True, -86.5728)):
             with self.subTest(rounded=rounded):
                 grade = alias_grade.complete_alias_dbfs
-                self.assertAlmostEqual(grade(reference, frequency, rounded=rounded),
+                self.assertAlmostEqual(grade(reference, frequency, rounded=rounded, taps=ORIGINAL_TAPS),
                                        -6.0153, places=3)
                 self.assertEqual(grade(blocker_off, frequency, rounded=rounded,
-                                       wanted_only_bits=reference), proposal.gain_db(0))
+                                       wanted_only_bits=reference, taps=ORIGINAL_TAPS),
+                                 proposal.gain_db(0))
                 self.assertAlmostEqual(grade(combined, frequency, rounded=rounded,
-                                             wanted_only_bits=reference), expected, places=3)
+                                             wanted_only_bits=reference, taps=ORIGINAL_TAPS), expected, places=3)
         with self.assertRaisesRegex(ValueError, "same.*length"):
             alias_grade.complete_alias_dbfs(combined, frequency, rounded=True,
                                             wanted_only_bits=reference[:-1])
@@ -255,7 +286,7 @@ class CompleteBlockerAlias(unittest.TestCase):
             blocker_sweep.measure(15000, -44.81, blocker_sweep.CORNERS['nominal'], 8192)
         settled = alias_grade.blocker_bits(16000, -10, 1, 1 << 18)
         for rounded, expected in ((False, -76.0083), (True, -76.3296)):
-            self.assertAlmostEqual(alias_grade.complete_alias_dbfs(settled, 16000, rounded=rounded),
+            self.assertAlmostEqual(alias_grade.complete_alias_dbfs(settled, 16000, rounded=rounded, taps=ORIGINAL_TAPS),
                                    expected, places=3)
 
     def test_coherence_is_checked_after_removing_startup_words(self):
@@ -264,21 +295,21 @@ class CompleteBlockerAlias(unittest.TestCase):
         frequency, level = 15000, -44.81
         bits = alias_grade.blocker_bits(frequency, level, 0, 65 * proposal.model.DECIM)
         with self.assertRaisesRegex(ValueError, "integer number of alias cycles"):
-            alias_grade.complete_alias_dbfs(bits[:-proposal.model.DECIM], frequency, rounded=True)
-        expected = alias_grade.component_dbfs(proposal.pcm_words(bits)[33:], frequency)
-        self.assertEqual(alias_grade.complete_alias_dbfs(bits, frequency, rounded=True), expected)
+            alias_grade.complete_alias_dbfs(bits[:-proposal.model.DECIM], frequency, rounded=True, taps=ORIGINAL_TAPS)
+        expected = alias_grade.component_dbfs(proposal.pcm_words(bits, ORIGINAL_TAPS)[33:], frequency)
+        self.assertEqual(alias_grade.complete_alias_dbfs(bits, frequency, rounded=True, taps=ORIGINAL_TAPS), expected)
         ratios = blocker_sweep.CORNERS['nominal']
         with self.assertRaisesRegex(ValueError, "integer number of alias cycles"):
-            blocker_sweep.measure(frequency, level, ratios, 64 * proposal.model.DECIM)
-        _, measured = blocker_sweep.measure(frequency, level, ratios, len(bits))
+            blocker_sweep.measure(frequency, level, ratios, 64 * proposal.model.DECIM, taps=ORIGINAL_TAPS)
+        _, measured = blocker_sweep.measure(frequency, level, ratios, len(bits), taps=ORIGINAL_TAPS)
         self.assertAlmostEqual(measured, expected, places=6)
 
     def test_isolated_line_passes_while_complete_alias_exceeds_limit(self):
         frequency, level, phase, clocks = 8093.75, -77.6406640625, 13 / 3, 1 << 18
         bits = alias_grade.blocker_bits(frequency, level, phase, clocks)
-        isolated = alias_grade.isolated_line_dbfs(bits, frequency, level)
-        before = alias_grade.complete_alias_dbfs(bits, frequency, rounded=False)
-        after = alias_grade.complete_alias_dbfs(bits, frequency, rounded=True)
+        isolated = alias_grade.isolated_line_dbfs(bits, frequency, level, taps=ORIGINAL_TAPS)
+        before = alias_grade.complete_alias_dbfs(bits, frequency, rounded=False, taps=ORIGINAL_TAPS)
+        after = alias_grade.complete_alias_dbfs(bits, frequency, rounded=True, taps=ORIGINAL_TAPS)
         self.assertLess(isolated, alias_grade.LIMIT_DBFS)  # the old rule passes
         self.assertAlmostEqual(isolated, -78.0552, places=3)
         self.assertGreater(before, alias_grade.LIMIT_DBFS)  # the complete alias fails
@@ -295,9 +326,9 @@ class CompleteBlockerAlias(unittest.TestCase):
             with self.subTest(level=level, phase=phase):
                 bits = alias_grade.blocker_bits(frequency, level, phase, clocks)
                 observed = (
-                    alias_grade.isolated_line_dbfs(bits, frequency, level),
-                    alias_grade.complete_alias_dbfs(bits, frequency, rounded=False),
-                    alias_grade.complete_alias_dbfs(bits, frequency, rounded=True),
+                    alias_grade.isolated_line_dbfs(bits, frequency, level, taps=ORIGINAL_TAPS),
+                    alias_grade.complete_alias_dbfs(bits, frequency, rounded=False, taps=ORIGINAL_TAPS),
+                    alias_grade.complete_alias_dbfs(bits, frequency, rounded=True, taps=ORIGINAL_TAPS),
                 )
                 for actual, reference in zip(observed, expected):
                     self.assertAlmostEqual(actual, reference, places=4)

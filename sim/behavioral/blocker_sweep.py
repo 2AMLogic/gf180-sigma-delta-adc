@@ -17,7 +17,7 @@ CORNERS = {
 }
 
 
-def measure(frequency, pin_dbfs, factors, clocks):
+def measure(frequency, pin_dbfs, factors, clocks, *, taps=proposal.TAPS):
     if clocks <= 0 or clocks % model.DECIM:
         raise ValueError("the sweep requires a positive number of whole PCM frames")
     if not 0 < alias_grade.folded_hz(frequency) < model.F_OUT_HZ / 2:
@@ -27,8 +27,8 @@ def measure(frequency, pin_dbfs, factors, clocks):
     drive = model.tone(amplitude, cycles, clocks)
     coef = {name: model.COEF[name] * factor for name, factor in zip(model.RATIO_NAMES, factors)}
     bits = model.loop(drive, coef)[0]
-    words = proposal.pcm_words(bits)
-    start = alias_grade.retained_word_start(clocks, len(words))
+    words = proposal.pcm_words(bits, taps)
+    start = alias_grade.retained_word_start(clocks, len(words), taps)
     pcm_level = alias_grade.component_dbfs(words[start:], frequency)
     bit_peak = proposal.peak_amplitude(bits[start * model.DECIM:], model.FS_HZ, frequency)
     return proposal.gain_db(bit_peak / amplitude), pcm_level
@@ -79,15 +79,13 @@ def complete_alias_cases():
 def main():
     print('# Single-blocker gain and rounded PCM observations\n')
     print('Command: `python3 -B sim/behavioral/blocker_sweep.py`\n')
-    for path in (Path(__file__), Path(model.__file__), Path(proposal.__file__), Path(alias_grade.__file__)):
+    for path in (Path(__file__), Path(model.__file__), Path(proposal.__file__), Path(alias_grade.__file__), Path(__file__).with_name("fir_taps.py")):
         print(f'- SHA-256 `{path.name}` = `{hashlib.sha256(path.read_bytes()).hexdigest()}`')
-    print('\nSupersedes the [earlier sweep](20261220-155925-1882545.md). '
-          'The original sampled rounded grades are retained. The complete-alias table '
-          'adds the two opposite matching-envelope corners, the 8093.75 Hz blocker '
-          'and its adverse phase of 13/3 radians.')
+    print('\nRepeats the [original observations](20261220-162643-7df4599.md) '
+          'with the revised FIR.')
     print('\nOne sine from a zero crossing and reset, with no wanted tone. '
           'Each row measures the second half of a continuous ideal-loop run. '
-          'The 255-tap integer candidate supplies the rounded PCM. '
+          'The 512-tap integer candidate supplies the rounded PCM. '
           'The first pin level uses the +1.75 dB planning allowance and is '
           'capped at 0.8 reference peak. The second is 1 dB lower.')
     print('\nRatio multipliers (b1, a1, c1, a2): ' +
@@ -119,7 +117,7 @@ def main():
     print('\nThe sampled normalized ratios are nominal and all four corners of '
           'the proposed matching envelope, with g = b1/a1 and r = a1*c1/a2. '
           'They are ideal-loop settings. The earlier 8093.75 Hz counterexample '
-          'at -77.6406640625 dBFS remains a failure; the levels below use the '
+          'at -77.6406640625 dBFS used the original FIR. The levels below use the '
           'isolated-line planning allocation and 1 dB below it.')
     print('\n| Blocker (Hz) | Pin (dBFS) | g | r | Wanted | Phase (rad) | '
           'Before rounding (dBFS) | Rounded (dBFS) | Both ≤ −78 dBFS |')

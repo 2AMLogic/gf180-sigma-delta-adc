@@ -11,25 +11,8 @@ from pathlib import Path
 
 import modulator_check as model
 
-# A 255-tap, signed Q18 feasibility witness. These are the first 127 taps;
-# reflecting them about the center gives exactly unity DC gain.
-HALF = (
-    -49, -116, -217, -281, -252, -71, 251, 638, 946, 1030, 795, 258,
-    -454, -1129, -1547, -1549, -1096, -284, 676, 1525, 2027, 2034,
-    1530, 630, -449, -1446, -2124, -2319, -1987, -1203, -147, 947,
-    1839, 2336, 2338, 1849, 978, -92, -1137, -1946, -2359, -2301,
-    -1789, -931, 102, 1106, 1889, 2305, 2280, 1824, 1029, 48,
-    -936, -1741, -2221, -2291, -1943, -1244, -324, 651, 1506, 2089,
-    2298, 2099, 1527, 685, -279, -1196, -1907, -2287, -2272, -1862,
-    -1127, -192, 784, 1634, 2212, 2417, 2211, 1625, 752, -264,
-    -1254, -2051, -2518, -2569, -2188, -1428, -406, 715, 1749, 2524,
-    2902, 2806, 2235, 1265, 38, -1253, -2399, -3204, -3517, -3259,
-    -2438, -1153, 417, 2036, 3442, 4387, 4678, 4205, 2969, 1088,
-    -1208, -3600, -5715, -7174, -7636, -6849, -4687, -1170, 3523,
-    9070, 15034, 20907, 26163, 30319, 32982,
-)
-FIR_SCALE = 1 << 18
-TAPS = HALF + (33910,) + HALF[::-1]
+from fir_taps import FIR_SCALE, ORIGINAL_TAPS, TAPS
+
 CIC_R = 32
 CIC_REGISTER_DELAY = 4  # three interstage registers and the pre-edge comb read
 FIR_RATE = model.FS_HZ / CIC_R
@@ -50,12 +33,15 @@ def cic_gain(f):
     return (math.sin(CIC_R * x) / (CIC_R * math.sin(x))) ** 4
 
 
-def fir_gain(f):
-    # The linear-phase delay drops out of the magnitude.
-    w = 2 * math.pi * f / FIR_RATE
-    return abs(TAPS[len(HALF)] + 2 * sum(
-        tap * math.cos(w * k) for k, tap in enumerate(reversed(HALF), 1)
-    )) / FIR_SCALE
+def fir_gain(f, taps=TAPS):
+    # Use the zero-phase response of the symmetric coefficients.
+    w = math.tau * f / FIR_RATE
+    center = (len(taps) - 1) / 2
+    half = len(taps) // 2
+    gain = 2 * sum(taps[k] * math.cos(w * (center - k)) for k in range(half))
+    if len(taps) % 2:
+        gain += taps[half]
+    return abs(gain) / FIR_SCALE
 
 
 def gain_db(gain):
@@ -132,17 +118,17 @@ def periodic_bins(samples):
     return [value / n for value in bins[:n // 2 + 1]]
 
 
-def fold_response(n):
+def fold_response(n, taps=TAPS):
     """Quantized chain response, including the phase of the output strobe."""
     if n < model.DECIM or n & (n - 1):
         raise ValueError("the periodic record must contain a power of two clocks and at least one PCM frame")
     size = n // CIC_R
     # Circular filtering wraps every tap into the CIC period. A periodic
     # replay can be shorter than the FIR, so accumulate overlapping taps.
-    taps = [0j] * size
-    for index, tap in enumerate(TAPS):
-        taps[index % size] += tap / FIR_SCALE
-    fir = model.fft_radix2(taps)
+    circular = [0j] * size
+    for index, tap in enumerate(taps):
+        circular[index % size] += tap / FIR_SCALE
+    fir = model.fft_radix2(circular)
     # The pinned register order delays the four moving averages by another
     # four input clocks. The FIR uses the last CIC sample of the preceding
     # frame; circularly retaining indices DECIM-1, 2*DECIM-1, ... gives that
@@ -185,7 +171,7 @@ def folded_verdict(power, *, periodic_record):
     return 'PASS' if power <= FOLD_LIMIT else 'FAIL'
 
 
-def coherent_alias_cases():
+def coherent_alias_cases(taps=TAPS):
     """Judge's two-tone reproduction through the nominal 1-bit loop."""
     period = round(model.FS_HZ / 1000)
     wanted = model.tone(0.8, 1, period)
@@ -196,11 +182,15 @@ def coherent_alias_cases():
                    math.cos(math.tau * 17000 * i / model.FS_HZ - 2.7258838600724618)
                    for i in range(period)]
     settle = 32768
-    response = fold_response(N_CLOCKS)
+    response = fold_response(N_CLOCKS, taps)
     first_fold = math.floor(model.BW_HZ * N_CLOCKS / model.FS_HZ) + 1
     for name, sign in (('reinforcing', 1), ('cancelling', -1)):
         drive = [a + b + sign * c for a, b, c in zip(wanted, blocker_15k, blocker_17k)]
-        bits = model.loop(drive * ((settle + N_CLOCKS) // period), model.COEF)[0][settle:]
+        stream = model.loop(drive * ((settle + N_CLOCKS) // period + 1), model.COEF)[0][settle:]
+        bits = stream[:N_CLOCKS]
+        first_difference = next(
+            (i for i, decision in enumerate(stream[N_CLOCKS:]) if decision != bits[i]), None
+        )
         # Replay the retained clocks periodically as an explicit test input.
         # This exact circular grade is for the replay; the free-running loop
         # is not established to repeat this record.
@@ -216,7 +206,7 @@ def coherent_alias_cases():
                            2 * sum(abs(bins[k] * response[k]) ** 2
                                    for k in range(first_fold, len(bins) - 1)))
             total, _, _ = folded_powers(bins, response)
-            yield replay_name, independent * model.V_REF_V ** 2, total * model.V_REF_V ** 2
+            yield replay_name, independent * model.V_REF_V ** 2, total * model.V_REF_V ** 2, first_difference
 
 
 def sampled_spectral_check():
@@ -279,9 +269,14 @@ def pcm_edges(bits, taps=TAPS, reset_edges=(), *, rounded=True):
     reset takes priority over the input, MAC and output strobe. With
     rounded=False, dout is the full MAC in PCM counts before saturation.
     """
-    if not 1 <= len(taps) <= model.DECIM:
+    if not 1 <= len(taps) <= 2 * model.DECIM:
         raise ValueError("the FIR must fit in one output frame")
-    last_tap = len(taps) - 1
+    paired = len(taps) > model.DECIM
+    if paired and taps != taps[::-1]:
+        raise ValueError("paired FIR coefficients must be symmetric")
+    mac_clocks = (len(taps) + 1) // 2 if paired else len(taps)
+    last_mac = mac_clocks - 1
+    history_size = len(taps) + last_mac // CIC_R
     modulus_mask = (1 << 21) - 1
     for edge, bit in enumerate(bits):
         reset = edge in reset_edges
@@ -289,16 +284,21 @@ def pcm_edges(bits, taps=TAPS, reset_edges=(), *, rounded=True):
             fc = mac = dout = 0
             i1 = i2 = i3 = i4 = 0
             comb_delays = [0] * 4
-            history = [0] * (len(taps) + last_tap // CIC_R)
+            history = [0] * history_size
         if reset:
             yield dout, False
             continue
 
-        if fc <= last_tap:
-            # Read the frame-start sample before this edge's CIC shift.
-            product = taps[fc] * history[fc + fc // CIC_R]
+        if fc < mac_clocks:
+            # Read both samples from the frame-start history, even on a CIC shift edge.
+            shift = fc // CIC_R
+            sample = history[fc + shift]
+            partner = len(taps) - 1 - fc
+            if paired and partner != fc:
+                sample += history[partner + shift]
+            product = taps[fc] * sample
             mac = product if fc == 0 else mac + product
-        valid = fc == last_tap
+        valid = fc == last_mac
         if valid:
             dout = rounded_pcm(mac) if rounded else mac / (1 << 22)
         if fc % CIC_R == CIC_R - 1:
@@ -316,8 +316,8 @@ def pcm_edges(bits, taps=TAPS, reset_edges=(), *, rounded=True):
         yield dout, valid
 
 
-def pcm_words(bits, *, rounded=True):
-    return [word for word, valid in pcm_edges(bits, rounded=rounded) if valid]
+def pcm_words(bits, taps=TAPS, *, rounded=True):
+    return [word for word, valid in pcm_edges(bits, taps, rounded=rounded) if valid]
 
 
 def peak_amplitude(samples, rate, frequency):
@@ -347,14 +347,12 @@ def blocker_check():
 
 
 def main():
-    assert len(TAPS) == 255 and sum(TAPS) == FIR_SCALE and max(map(abs, TAPS)) < 65536
+    assert len(TAPS) == 512 and sum(TAPS) == FIR_SCALE and max(map(abs, TAPS)) < 65536
     print('# Supplemental ideal-loop and integer-filter feasibility', flush=True)
     print('\nCommand: `python3 -B sim/behavioral/proposal_check.py`')
-    for path in (Path(__file__), Path(model.__file__)):
+    for path in (Path(__file__), Path(model.__file__), Path(__file__).with_name("fir_taps.py")):
         print(f'\nSHA-256 `{path.name}`: `{hashlib.sha256(path.read_bytes()).hexdigest()}`')
-    print('\nSupersedes the [previous matching and integer-filter run](20261220-155925-cee7c16.md). '
-          'Circular FIR coefficients now accumulate into short CIC replay periods. '
-          'The matching sweep checks whether the captured bitstream continues as replayed. '
+    print('\nThis run revises the FIR from the [255-tap matching run](20261220-162357-7df4599.md). '
           'Free-running folded power still requires periodicity or a conservative bound.')
     print('\nAll results are behavioral. For the filter, the committed integers are a feasibility witness.')
     pb_min, pb_max, (margin, f) = response_check()
@@ -388,18 +386,20 @@ def main():
     print('\nCoherent 15 and 17 kHz aliases on the nominal 1 kHz drive '
           '(periodic replay, pre-rounding):')
     alias_verdicts = {}
-    for name, independent, total in coherent_alias_cases():
+    for name, independent, total, first_difference in coherent_alias_cases():
         replay_verdict = folded_verdict(total, periodic_record=True)
         alias_verdicts[name] = replay_verdict
         print(f'- {name}: independent-bin estimate {independent:.6e} V², '
-              f'phase-preserving {total:.6e} V² ({replay_verdict} for the replay); '
-              f'free-running case {folded_verdict(total, periodic_record=False)}.',
-              flush=True)
+              f'phase-preserving {total:.6e} V² ({replay_verdict} for the replay).', flush=True)
+        if 'rotated' not in name:
+            comparison = (f'first differing bit at offset {first_difference}'
+                          if first_difference is not None else 'no difference in the next 4096 clocks')
+            print(f'  Free-running case {folded_verdict(total, periodic_record=False)}; {comparison}.')
     level, blocker_gain, pcm = blocker_check()
     print(f'\n15 kHz blocker at {level:.2f} dBFS, all 25 wide-stress ratio sets, '
           f'worst bitstream fundamental gain {blocker_gain[0]:+.4f} dB at {blocker_gain[1]}.')
     print(f'Worst 1 kHz rounded PCM alias {pcm[0]:.4f} dBFS at {pcm[1]}.', flush=True)
-    dc = [pcm_words(([1] * ones + [-1] * (16 - ones)) * 640)[-1] for ones in (0, 7, 9, 16)]
+    dc = [pcm_words(([1] * ones + [-1] * (16 - ones)) * 1100)[-1] for ones in (0, 7, 9, 16)]
     ties = [rounded_pcm(mac) for mac in (-(1 << 21) - 1, -(1 << 21), (1 << 21) - 1, 1 << 21)]
     print(f'\nSettled DC PCM (0, 7, 9, 16 ones per 16 bits): {dc}.')
     print(f'Rounding around negative and positive half-LSB ties: {ties}.')
@@ -409,9 +409,7 @@ def main():
         'sampled matching SQNR': sqnr[0] > model.SQNR_MIN_DB,
         'quantization allocation': q[0] <= Q_LIMIT,
         'periodic-replay folded noise allocation': folded_verdict(folded[0], periodic_record=True) == 'PASS',
-        'coherent alias regression': alias_verdicts == {
-            'reinforcing': 'FAIL', 'reinforcing, rotated right 97 clocks': 'FAIL', 'cancelling': 'PASS',
-        },
+        'two-tone periodic replays': all(value == 'PASS' for value in alias_verdicts.values()),
         'sampled blocker gain': blocker_gain[0] <= 1.75,
         'rounded blocker alias': pcm[0] <= -78,
         'DC and rounding': dc == [-32768, -4096, 4096, 32767] and ties == [-1, 0, 0, 1],
