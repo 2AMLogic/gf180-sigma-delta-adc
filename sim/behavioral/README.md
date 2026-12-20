@@ -62,13 +62,14 @@ edge 8703) after both resets. For the 100 matching streams, the first
 4096 clocks beyond each capture are compared with the start of the
 replay. All 100 diverge. The free-running fold remains pending. The phase +2 rad
 band-edge regression reproduces the former Hann false pass and checks the
-exact periodic FAIL. The command above reproduces the record with the
-Python standard library.
+exact periodic FAIL. The command above reproduces the numerical results
+with the Python standard library. The recorded hashes identify the script
+versions used for that run.
 
 ## Single-blocker sweep
 
 `python3 -B sim/behavioral/blocker_sweep.py` reproduces the
-[blocker record](records/20261220-144452-56b1118.md). It measures bitstream
+[blocker record](records/20261220-153609-d97d130.md). It measures bitstream
 gain and rounded PCM at five coherent frequencies, two drives and three
 sets of ratios. The −6000 dBFS display floor denotes zero estimated PCM
 amplitude. The 8062.5 Hz case exceeds the −78 dBFS limit at the
@@ -77,12 +78,17 @@ At 150 kHz a corner with unity DC gain exceeds the +1.75 dB allowance.
 
 The sweep uses the isolated-fundamental planning allocation from DR-0002 D3
 to choose its drives. Its PASS and FAIL entries cover the sampled rounded
-PCM. `alias_grade.py` grades the complete PCM alias before and after
-rounding, including at output DC and Nyquist. It requires a nonempty
-retained capture with an integer number of alias cycles. The
+PCM. `alias_grade.py` grades the complete blocker-only bin, or the
+blocker-induced error when a wanted input is present. For the latter,
+supply an aligned wanted-only stream (`wanted_only_bits`). It subtracts
+the unrounded outputs for one grade and the final signed PCM words for
+the other. Both graders skip the D7 start-up words after reset and check
+coherence on the remaining measurement interval. The
 `CompleteBlockerAlias` regressions in `test_proposal_check.py` exercise
 cancellation, a failing unrounded alias concealed by rounding, and
-fractional-cycle records near both output endpoints. The physical pin
+fractional-cycle records near both output endpoints. They also cover a
+1 kHz wanted tone coincident with a 15 kHz blocker alias and short
+captures that would grade start-up words. The physical pin
 mask remains pending.
 
 ## Spectral qualification regression
