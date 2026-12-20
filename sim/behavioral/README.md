@@ -48,8 +48,9 @@ steady DC codes and half-LSB rounding ties. These are Python feasibility
 checks. Circuit model, mismatch, final RTL timing and routed results
 remain qualification tests in #2, #3 and #4.
 
-The [supplemental record](records/20261220-144128-8766d7d.md) includes
-the hashes of both scripts and exact periodic-replay row 3.5 results.
+The [supplemental record](records/20261220-155925-cee7c16.md) includes
+the current hashes of both scripts and exact periodic-replay row 3.5 results.
+The re-run reproduces every prior supplemental numerical result and verdict.
 In the regression, 15 and 17 kHz fold onto the same 1 kHz output bin.
 The reinforcing replay exceeds the allocation and the cancelling replay
 passes. Both would pass if their aliases were added as powers. The
@@ -69,10 +70,13 @@ versions used for that run.
 ## Single-blocker sweep
 
 `python3 -B sim/behavioral/blocker_sweep.py` reproduces the
-[blocker record](records/20261220-153609-d97d130.md). It measures bitstream
+[blocker record](records/20261220-155925-1882545.md). It measures bitstream
 gain and rounded PCM at five coherent frequencies, two drives and three
-sets of ratios. The −6000 dBFS display floor denotes zero estimated PCM
-amplitude. The 8062.5 Hz case exceeds the −78 dBFS limit at the
+sets of ratios. The complete-alias table adds 72 observations at
+8062.5 Hz and 15 kHz with nominal and two matching-envelope settings,
+two phases, two pin levels and wanted input off, DC or a coincident
+sine. All these sampled cases pass both the unrounded and rounded grades.
+The −6000 dBFS display floor denotes zero estimated PCM amplitude. The 8062.5 Hz case exceeds the −78 dBFS limit at the
 isolated-line planning level in two record lengths at the wide-stress corner.
 At 150 kHz a corner with unity DC gain exceeds the +1.75 dB allowance.
 

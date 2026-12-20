@@ -7,7 +7,7 @@
 - **Evidence**: the ideal-loop bitstream noise spectrum of behavioral record
   [`sim/behavioral/records/20261220-125601-4a2fbfd.md`](../../sim/behavioral/records/20261220-125601-4a2fbfd.md)
   and analytic filter responses. The supplemental [integer-filter
-  feasibility record](../../sim/behavioral/records/20261220-144128-8766d7d.md)
+  feasibility record](../../sim/behavioral/records/20261220-155925-cee7c16.md)
   exercises a concrete 255-tap candidate and settled PCM arithmetic in
   Python. RTL and circuit qualification are pending.
 - **Spec lines affected**: `spec/target-spec.md` §3, rows 3.1–3.8 (all new;
@@ -164,7 +164,7 @@ input including the wanted signal must also stay within row 2.7.
 DR-0001 §2 gives the DC gain range `b1/a1 = 0.8182…1.2222` in the
 ratio sweep. Its maximum corresponds to `20·log10(1.1/0.9) = +1.7430 dB`.
 The table uses +1.75 dB as an illustrative gain, rounded up from DC.
-The [single-blocker sweep](../../sim/behavioral/records/20261220-153609-d97d130.md)
+The [single-blocker sweep](../../sim/behavioral/records/20261220-155925-1882545.md)
 rules it out as a broadband upper bound even in the ideal model. At
 150 kHz and ±1.60 V, the `(1.1, 1.1, 1.1, 0.9)` ratio multipliers give
 `b1/a1 = 1` at DC and **+3.53066 dB** fundamental gain at the blocker.
@@ -201,7 +201,7 @@ the first alias band and the stopband, including aliases at DC and
 Nyquist. Pin levels beyond the coverage of the complete-alias evidence
 remain pending.
 
-The [supplemental behavioral check](../../sim/behavioral/records/20261220-144128-8766d7d.md)
+The [supplemental behavioral check](../../sim/behavioral/records/20261220-155925-cee7c16.md)
 uses a coherent 15 kHz tone at −44.81 dBFS from reset for 2¹⁸ clocks
 at nominal and all 24 wide-stress ratio sets. The largest settled
 analog-input-to-ideal-bitstream gain is +1.7431 dB. With the integer FIR
@@ -213,8 +213,31 @@ The wide-stress corner gives **−77.98325 dBFS** in 512 retained words and
 **−77.98819 dBFS** in 2048 retained words. An extra 1 dB of input
 attenuation gives −78.95024 and −78.99667 dBFS in those runs.
 This is a sampled recovery at that frequency and corner.
-#3 and #2 still have to establish the frequency-dependent pin limits
-using the complete alias in the actual implementation.
+
+The same [blocker record](../../sim/behavioral/records/20261220-155925-1882545.md)
+adds 72 complete-alias observations at 8062.5 Hz and 15 kHz. At each
+frequency it tests the planning pin level and 1 dB below it at nominal
+`(g,r)` and the two sampled matching endpoints
+`(0.95, 0.27613636)` and `(1.05, 0.50416667)`. For each setting it tests
+blocker phases 0 and π/2 rad with wanted input off, +0.5 reference DC
+or a 0.5-reference sine at the aliased frequency. Each paired run has
+the same wanted waveform, corner and reset-to-strobe timing as its
+blocker-off control. Grade the final 512 words of 262,144 clocks before
+and after rounding. All 72 sampled grades pass both PCM limits.
+
+| Blocker | Planning pin level (dBFS) | Worst sampled level before rounding (dBFS) | Worst sampled level after rounding (dBFS) |
+|---|---:|---:|---:|
+| 8062.5 Hz | −79.537109 | −79.18295 | −79.00357 |
+| 15 kHz | −44.806250 | −86.25488 | −85.42527 |
+
+These maxima cover 18 observations at each planning level. The earlier
+wide-stress failures remain part of the evidence. The sampled matching
+results leave the between-sample behavior, the remaining wanted drives
+and phases, and PVT unqualified. #3 and #2 still have to establish the
+frequency-dependent pin limits using the complete alias in the actual
+implementation, including bounds on the measurement uncertainty and
+coverage between sampled conditions. Publish the maximum verified pin
+level and its applicable conditions only after both grades are qualified.
 
 **Integration limitation for ratification.** The 8 kHz passband ends at
 the 16 kS/s Nyquist frequency. A finite filter passing the band edge
@@ -387,6 +410,26 @@ For finite captured streams, an explicitly defined periodic replay can
 be graded exactly by circular filtering. The free-running stream remains
 pending until periodicity or a sufficient bound is established for it.
 
+One sufficient conservative route uses jointly valid upper bounds
+`U_T` and `U_S` on the mean-square transition-only and stopband-only
+outputs of the actual quantized chain, in the same voltage reference,
+over the qualifying interval. By the Cauchy–Schwarz inequality the
+signed cross term is bounded above by `2·sqrt(U_T·U_S)`, so
+
+```
+P_fold ≤ (sqrt(U_T) + sqrt(U_S))².
+```
+
+Use this bound when only the separate powers can be bounded and coherence
+is unknown. Include any unresolved content and statistical uncertainty
+in the individual bounds. Apply it in both pin- and PCM-referred units,
+using the larger result. For a pass, the resulting upper bound must be
+at most 6.339573e-10 V² at every required condition. For a fail, establish
+an actual folded power or a sufficient lower bound above the limit.
+The replay powers below apply to their replay periods. Qualification of
+the free-running streams still needs the corresponding bounds on their
+actual band outputs or an exact periodic grade.
+
 Use clock-aligned records with a whole number of decimation frames and
 phase-preserving complex FFT coefficients. Keep both signs of the bins
 strictly above 8 kHz in absolute frequency. For a record of
@@ -462,7 +505,7 @@ limit in D3.
 ### Quantized feasibility candidate
 
 The earlier envelope describes a design trade-off. The supplemental
-[behavioral record](../../sim/behavioral/records/20261220-144128-8766d7d.md)
+[behavioral record](../../sim/behavioral/records/20261220-155925-cee7c16.md)
 and [`proposal_check.py`](../../sim/behavioral/proposal_check.py) exercise
 an actual symmetric 255-tap, signed 17-bit FIR at 128 kS/s, with integer
 sum 262144 and scale 2⁻¹⁸. A linear programming design (SciPy 1.18.1,
