@@ -56,9 +56,9 @@ Two consequences of the nominal rates drive every number below.
 
 ## Decision
 
-**D1. Architecture: retarget the upstream CIC-plus-FIR chain to a total
-ratio of 256: CIC order 4, `R = 32`, `M = 1`, then a linear-phase FIR
-decimating by 8.** Rates: `4.096 MHz → 128 kS/s` after the CIC, `→ 16 kS/s`
+**D1. Architecture candidate under evaluation (selection pending in issue #1):
+retarget the upstream CIC-plus-FIR chain to a total ratio of 256 with
+CIC order 4, `R = 32`, `M = 1`, then a linear-phase FIR decimating by 8.** Rates: `4.096 MHz → 128 kS/s` after the CIC, `→ 16 kS/s`
 after the FIR. "`sinc³`" in the README and `CLAUDE.md` is shorthand for
 this chain; neither file is edited by this PR. The FIR equalizes the CIC
 passband droop (−0.223 dB at 8 kHz) and supplies the stopband; its
@@ -303,7 +303,7 @@ broadband modulator noise and coherent out-of-band idle lines.
 **D4. Folded noise (row 3.5): total out-of-band content folded into
 `0–8 kHz` `≤ 2 %` of the dynamic-range budget, `≤ 6.34e-10 V²`,
 graded with the phase-preserving method in §3.** Under the uncorrelated
-noise assumption, the planning envelope for the chosen chain (D1, D3,
+noise assumption, the planning envelope for the candidate chain (D1, D3,
 transition to 24 kHz) gives **7.205e-11 V²**, or 0.23 % of the budget
 and 0.39·`P_q`.
 
@@ -438,12 +438,29 @@ the preceding frame boundary to the output strobe.
   which is the CIC-plus-FIR chain. Its folded noise is not the problem:
   the record computes 1.1e-11 V² (0.03 % of the budget) for it, because its
   droop also attenuates the noise just above 8 kHz.
-- **(c) CIC order 4, `R = 64`, FIR ÷ 4.** Admissible: folded noise 5.86e-11 V²
-  with the 8–24 kHz transition (0.18 % of the budget), and a 64 kS/s FIR
-  input whose Nyquist is 32 kHz leaves only 8 kHz of transition room before
-  the stopband must start at 24 kHz. Not chosen: the CIC droop to equalize
-  is −0.895 dB at 8 kHz, four times `R = 32`'s, and the stopband edge sits
-  8 kHz from the FIR's Nyquist instead of 40 kHz.
+- **(c) CIC order 4, `R = 64`, FIR ÷ 4.** Rejected by row 3.4.
+  The CIC output rate is 64 kS/s. A tone at `64 kHz − f` folds to
+  the same real FIR frequency as a wanted tone at `f`. Their FIR
+  magnitudes are identical, regardless of tap count, so the chain's
+  gain difference is fixed by the normalized CIC magnitude
+  `|sin(πRf/f_s)/(R·sin(πf/f_s))|⁴`. Let `G_CIC` denote its gain
+  in dB. Unity DC gain and 0.1 dB peak-to-peak ripple (row 3.3)
+  require the combined wanted gain to be at least −0.1 dB. The
+  maximum image attenuation is therefore
+  `0.1 + G_CIC(f) − G_CIC(64 kHz − f)` dB.
+
+  | Wanted / image (kHz) | Wanted CIC gain (dB) | Image CIC gain (dB) | Maximum chain image attenuation (dB) |
+  |---|---:|---:|---:|
+  | 7 / 57 | −0.68623 | −73.53748 | 72.95124 |
+  | 8 / 56 | −0.89740 | −68.49478 | 67.69738 |
+
+  Both images exceed the 24 kHz stopband edge and require at least
+  80 dB attenuation. Even ideal FIR compensation cannot meet both
+  rows at this split. The 5.86e-11 V² folded-noise planning estimate
+  (0.18 % of the budget) in §3 does not establish joint feasibility.
+  For any alternative first-stage rate or order, check the fixed CIC
+  attenuation difference for every image folding into the wanted band
+  before using folded-noise estimates to select the architecture.
 - **(c′) CIC order 3.** The README's "`sinc³`" read literally. The FIR's
   response repeats every 128 kS/s, so within 8 kHz of each multiple of
   128 kHz it is back in its passband and the CIC stands alone there: order 4
@@ -556,7 +573,7 @@ mask requires the quantized, compensated response in #2.
 | `sinc³`, ratio 256 | — | 1.054e-11 | 1.054e-11 | −12.5 dB | 0.03 % |
 | **CIC4 `R = 32`, FIR ÷ 8, 80 dB, transition to 24 kHz (rows 3.1–3.4)** | 7.204e-11 | 1.143e-14 | **7.205e-11** | −4.1 dB | **0.23 %** |
 | CIC4 `R = 32`, FIR ÷ 8, 80 dB, transition to 8.5 kHz | 1.424e-12 | 5.855e-15 | 1.430e-12 | −21.1 dB | 0.00 % |
-| CIC4 `R = 64`, FIR ÷ 4, 80 dB, transition to 24 kHz | 5.852e-11 | 8.039e-14 | 5.860e-11 | −5.0 dB | 0.18 % |
+| CIC4 `R = 64`, FIR ÷ 4, 80 dB, transition to 24 kHz (fails row 3.4, §2) | 5.852e-11 | 8.039e-14 | 5.860e-11 | −5.0 dB | 0.18 % |
 | CIC4 `R = 32`, FIR ÷ 8, 40 dB, transition to 24 kHz | 2.020e-10 | 3.527e-11 | 2.372e-10 | +1.1 dB | 0.75 % |
 | CIC4 `R = 32`, FIR ÷ 8, 60 dB, transition to 24 kHz | 1.084e-10 | 3.665e-13 | 1.088e-10 | −2.3 dB | 0.34 % |
 
@@ -747,11 +764,13 @@ and the existing coefficients as controls. Before #2 adopts a
 filter, resolve a revised architecture capable of meeting the
 folded-noise limit. A longer FIR with parallel MAC lanes could
 retain the 32 × 8 split at higher history, multiplier and startup
-cost. An alternative CIC/FIR rate split could sharpen the
-normalized FIR transition at the cost of different CIC droop and
-alias constraints. Either choice requires new response and fold
-evidence, multiplier throughput, memory, startup, power and area
-estimates against the proposed rows. The
+cost. A different CIC/FIR rate or order may change the normalized
+FIR transition, CIC droop and image rejection. Screen it against
+the row 3.3/3.4 image constraint in §2 before assessing folded noise.
+Either route requires new response and fold evidence, multiplier
+throughput, memory, startup, power and area estimates against the
+proposed rows. Architecture selection is the outstanding deliverable
+on issue #1; issue #2 remains dependent on it. The
 present record gives no passing feasibility witness for that
 revised architecture. Regrade the full DC family, response,
 periodic and free-running folds, and rounded blocker aliases for
@@ -813,12 +832,14 @@ conflict in §3 before implementation adopts this architecture.
 
 ## 5. What this record does not decide
 
-The final FIR tap count, coefficients, transition shape within the D3
-mask and synthesis and place-and-route results are determined during
-implementation. The 512-tap candidate gives one passing sampled response within the
-allowed tap count, width and scale. It fails the DC-family fold limit,
-and the sampled lower bound above establishes the architecture conflict
-for decision before implementation.
+The 512-tap candidate gives one passing sampled response within the
+tested tap count, width and scale. It fails the DC-family fold limit,
+and the sampled lower bound above establishes the architecture conflict.
+Issue #1 must select a feasible architecture and demonstrate a response,
+folded-power and blocker witness before final RTL implementation in
+issue #2. Implementation then determines the final coefficient values
+and transition shape within the selected architecture and D3 mask,
+and qualifies synthesis and place-and-route results.
 
 Issue #2 grades row 3.5 with the ideal-loop bitstream through the actual
 quantized chain, then repeats the procedure with each available non-ideal

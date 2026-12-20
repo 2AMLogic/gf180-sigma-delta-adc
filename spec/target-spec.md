@@ -77,9 +77,10 @@ convention the same-PDK sibling `gf180-sar-adc` states in its README
 
 ## 3. Digital decimation filter
 
-Architecture, ratios and the numbers behind rows 3.3–3.5 are decided in
-[DR-0002](decision-records/0002-decimator-architecture.md). RTL adaptation,
-verification and pin enforcement belong to issue #2; this section specifies.
+[DR-0002](decision-records/0002-decimator-architecture.md) derives the
+numbers behind rows 3.3–3.5 and documents the evaluated architecture and
+ratios. Issue #1 must select a feasible decimator before issue #2 can
+adopt it for RTL adaptation, verification and pin enforcement.
 
 | # | Parameter | Target | Test condition |
 |---|---|---|---|
