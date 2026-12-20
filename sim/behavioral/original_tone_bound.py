@@ -23,7 +23,9 @@ CIRCLE = 2 * UNIT
 MODES = 256
 TAIL_TERMS = 262144
 MIN_DEN = 10**14
-RESPONSE_ERROR = 5e-8
+# The sharper quantized sections have smaller denominators at the band edge.
+# induced_gains() checks this absolute allowance against the section bounds.
+RESPONSE_ERROR = 2e-7
 
 
 def ticks(x):

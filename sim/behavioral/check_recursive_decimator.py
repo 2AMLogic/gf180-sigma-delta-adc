@@ -3,6 +3,7 @@
 import argparse
 import math
 from concurrent.futures import ProcessPoolExecutor
+from fractions import Fraction
 
 import alias_grade
 import dc_alias_check as dc
@@ -11,6 +12,12 @@ import numpy as np
 import proposal_check as proposal
 import recursive_decimator as filt
 from scipy.optimize import minimize_scalar
+
+NEAR_EDGE_DC = Fraction(51, 511)
+# Periods near 512 clocks put the first line at the band edge. The smaller
+# denominators also produce doubled periods, and the longer ones test higher
+# harmonics even when the fundamental is in band.
+NEAR_EDGE_DENOMINATORS = (*range(249, 257), *range(500, 516), 767, 769, 1023, 1025)
 
 
 def check_response():
@@ -65,28 +72,67 @@ def fold(bits, prefix, scale):
     return (*powers[:2], powers[2] - sum(powers[:2]), powers[2])
 
 
-def check_dc():
-    # All fractions in the original 850-member family recur within this bound.
-    worst = 0.0
+def near_edge_dc_families():
+    """Cover both input polarities across the proposed ±0.8 reference range."""
+    levels = [
+        Fraction(numerator, denominator)
+        for denominator in NEAR_EDGE_DENOMINATORS
+        for numerator in range(-(4 * denominator // 5), 4 * denominator // 5 + 1)
+        if math.gcd(numerator, denominator) == 1
+    ]
+    for ratio in (dc.NOMINAL_R, dc.DC_RATIO_STRESS):
+        yield ratio, levels
+
+
+def grade_dc_families(name, families, expected_count):
+    scale = model.V_REF_V
+    error = scale * filt.error_bounds(filt.SETTLE_SAMPLES)[0]
+    worst = (0.0,)
     total = 0
-    for ratio, levels in dc.dc_families():
-        count = 0
+    for ratio, levels in families:
         for level in levels:
-            result = dc.exact_cycle(level, ratio, max_clocks=8192)
+            result = dc.exact_cycle(level, ratio, max_clocks=16384)
             assert result is not None, (level, ratio)
             prefix, bits = result
-            t, s, cross, power = fold(bits, len(prefix), model.V_REF_V)
-            bound = (
-                math.sqrt(power) + model.V_REF_V * filt.error_bounds(filt.SETTLE_SAMPLES)[0]
-            ) ** 2
-            if bound > worst:
-                worst = bound
-                worst_row = (level, ratio, len(bits), t, s, cross)
-            count += 1
-        total += count
-        print(f"DC r={ratio}: {count} exact cycles", flush=True)
-    print(f"DC worst upper power {worst:.9e} V² at {worst_row}", flush=True)
-    assert total == 850 and worst <= proposal.FOLD_LIMIT
+            transition, stop, cross, power = fold(bits, len(prefix), scale)
+            bound = (math.sqrt(power) + error) ** 2
+            worst = max(worst, (bound, level, ratio, len(bits), transition, stop, cross))
+        total += len(levels)
+        print(f"{name} DC r={ratio}: {len(levels)} exact cycles", flush=True)
+    bound, level, ratio, period, transition, stop, cross = worst
+    print(
+        f"{name} DC worst upper power {bound:.9e} V² at {level} V_REF, r={ratio}, "
+        f"period {period} (transition={transition:.9e}, stop={stop:.9e}, cross={cross:.9e} V²)",
+        flush=True,
+    )
+    assert total == expected_count and bound <= proposal.FOLD_LIMIT
+
+
+def check_near_edge_control():
+    """Compare the EE counterexample's signed fold with direct fixed PCM."""
+    prefix, orbit = dc.settled_dc_cycle(NEAR_EDGE_DC, dc.NOMINAL_R)
+    assert not prefix and len(orbit) == 511
+    scale = model.V_REF_V
+    error, tail, _ = filt.error_bounds(filt.SETTLE_SAMPLES)
+    spectral = fold(orbit, 0, scale)[-1]
+    bound = (math.sqrt(spectral) + scale * error) ** 2
+    stream = np.resize(orbit, filt.capture_clocks(len(orbit)))
+    words = np.fromiter(filt.pcm_counts(stream), dtype=np.int64)[-len(orbit) :]
+    assert len(words) == len(orbit)
+    serial = np.var(scale * words / filt.STATE)
+    print(
+        f"DC {NEAR_EDGE_DC} V_REF, {len(orbit)} clocks: "
+        f"signed-fold upper {bound:.9e} V², direct fixed PCM before rounding {serial:.9e} V²",
+        flush=True,
+    )
+    assert max(bound, serial) <= proposal.FOLD_LIMIT
+    assert abs(math.sqrt(serial) - math.sqrt(spectral)) <= scale * (error + 2 * tail)
+
+
+def check_dc():
+    check_near_edge_control()
+    grade_dc_families("Original", dc.dc_families(), 850)
+    grade_dc_families("Near-edge", near_edge_dc_families(), 28724)
 
 
 def check_replays(workers=1):
@@ -161,7 +207,7 @@ def check_pcm():
     for value, want in ((-half - 1, -1), (-half, 0), (half - 1, 0), (half, 1)):
         assert filt.pcm16(value) == want
     for ones, want in ((16, 32767), (0, -32768), (9, 4096), (7, -4096)):
-        clocks = (filt.DISCARD + 3) * 256 + 64
+        clocks = filt.capture_clocks(3)
         stream = np.resize([1] * ones + [-1] * (16 - ones), clocks)
         result = list(filt.pcm_counts(stream))
         assert len(result) == filt.DISCARD + 3
@@ -184,7 +230,7 @@ def check_pcm():
     for level, ratio in controls:
         prefix, orbit = dc.settled_dc_cycle(level, ratio)
         length = len(orbit) // math.gcd(len(orbit), 256)
-        clocks = (filt.DISCARD + length) * 256 + 64
+        clocks = filt.capture_clocks(length)
         stream = prefix + list(np.resize(orbit, clocks - len(prefix)))
         words = list(filt.pcm_counts(stream))[-length:]
         transition, stop = folded_bands(orbit, len(prefix))
@@ -201,7 +247,7 @@ def blocker(job):
     frequency, gain, ratio, phase, wanted, levels, lengths = job
     # Preserve the reset trajectory, grade both lengths after the IIR settles.
     skip = filt.DISCARD
-    n = (skip + max(lengths)) * 256 + 64
+    n = filt.capture_clocks(max(lengths))
     clk = np.arange(n)
     dc_level = float(dc.DC) / gain if wanted == "idle" else 0.5 if wanted == "DC" else 0.0
     base = np.full(n, dc_level)

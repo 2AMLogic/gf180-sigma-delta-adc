@@ -14,6 +14,17 @@ class RecursiveDecimatorTests(unittest.TestCase):
     def test_response_mask_and_ripple(self):
         check.check_response()
 
+    def test_ee_near_edge_dc_control(self):
+        check.check_near_edge_control()
+
+    def test_capture_ends_at_last_requested_strobe(self):
+        blanking = 3
+        retained = 2
+        clocks = filt.capture_clocks(retained, blanking)
+        strobes = list(filt.strobes(np.ones(clocks, dtype=np.int8), settle_frames=blanking))
+        self.assertEqual(len(strobes), blanking + filt.DISCARD + retained)
+        self.assertEqual(strobes[-1], (clocks - 1, 32767))
+
     def test_cic_matches_direct_boxcars(self):
         probes = np.random.default_rng(5).choice((-1, 1), size=4096)
         direct = probes
@@ -66,7 +77,8 @@ class RecursiveDecimatorTests(unittest.TestCase):
         # These lines lie on both sides of 8 kHz and some share an output bin.
         # Synthesize a periodic state, recover decisions by the loop difference
         # equation in time, then use the independent signed DFT of a whole period.
-        frac = 1 / 32
+        rotations = 256
+        frac = 1 / rotations
         ratio = 0.375
         j = np.arange(tones.P)
         state = sum(
@@ -74,7 +86,7 @@ class RecursiveDecimatorTests(unittest.TestCase):
             for k, amp in ((8, 0.4j), (-8, 2), (24, 1j), (-56, -1 + 2j))
         )
         real_state = np.concatenate(
-            [(2 * state * np.exp(2j * np.pi * n * frac)).real for n in range(32)]
+            [(2 * state * np.exp(2j * np.pi * n * frac)).real for n in range(rotations)]
         )
         difference = -(np.roll(real_state, -2) - 2 * np.roll(real_state, -1) + real_state)
         forcing = np.roll(difference, 1)
@@ -89,7 +101,7 @@ class RecursiveDecimatorTests(unittest.TestCase):
         for value, want in ((-half - 1, -1), (-half, 0), (half - 1, 0), (half, 1)):
             self.assertEqual(filt.pcm16(value), want)
         for ones, want in ((16, 32767), (0, -32768)):
-            clocks = (filt.DISCARD + 3) * 256 + 64
+            clocks = filt.capture_clocks(3)
             stream = np.resize([1] * ones + [-1] * (16 - ones), clocks)
             words = list(filt.pcm_counts(stream))
             self.assertEqual([filt.pcm16(x) for x in words[-3:]], [want] * 3)
