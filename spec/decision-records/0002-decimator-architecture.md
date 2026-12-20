@@ -5,9 +5,9 @@
 - **Date**: 2026-12-20
 - **Decided by**: Loom Builder agent, issue #1
 - **Evidence**: the ideal-loop bitstream noise spectrum of behavioral record
-  [`sim/behavioral/records/20261220-121209-34e2257.md`](../../sim/behavioral/records/20261220-121209-34e2257.md)
+  [`sim/behavioral/records/20261220-125601-4a2fbfd.md`](../../sim/behavioral/records/20261220-125601-4a2fbfd.md)
   and analytic filter responses. The supplemental [integer-filter
-  feasibility record](../../sim/behavioral/records/20261220-121050-34e2257.md)
+  feasibility record](../../sim/behavioral/records/20261220-125848-4a2fbfd.md)
   exercises a concrete 255-tap candidate and settled PCM arithmetic in
   Python. RTL and circuit qualification are pending.
 - **Spec lines affected**: `spec/target-spec.md` §3, rows 3.1–3.8 (all new;
@@ -128,7 +128,7 @@ method throughout the first alias band and the stopband; a
 frequency with no established gain bound has a pending pin-level
 check.
 
-The [supplemental behavioral check](../../sim/behavioral/records/20261220-121050-34e2257.md)
+The [supplemental behavioral check](../../sim/behavioral/records/20261220-125848-4a2fbfd.md)
 uses a coherent 15 kHz tone at −44.81 dBFS from reset for 2¹⁸ clocks
 at nominal and all 24 wide-stress ratio sets. The largest settled
 analog-input-to-ideal-bitstream gain is +1.7431 dB. With the integer FIR
@@ -261,22 +261,30 @@ filter group delay is `62 + 16·(N_taps − 1)` input clocks (2094 clocks,
 
 ### Row 3.5 grading
 
-**Band-edge attribution.** At `L = 262144` clocks, bin 512 is exactly
-8 kHz and is in band. For a record that is a whole number of periods of its
-content, use the unwindowed DFT and keep bins strictly above 8 kHz: a
-coherent line at bin 513 then counts in full and a line at 8 kHz counts
-zero. For a record that needs a window, also keep the edge bin (one bin of
-guard), which bounds Hann leakage of a bin-centred line from above the
-edge; this can overcount a line at or just below 8 kHz, so a windowed FAIL
-within one bin of the edge is re-graded on a periodic record before it is
-reported. Leakage of non-bin-centred lines beyond one bin is not bounded by
-the guard: such content needs a periodic record. The regression tests cover
-38 µV at the first bin above the edge and 135 µV at the edge.
+**Band-edge attribution and evidence.** At `L = 262144` clocks, bin 512
+is exactly 8 kHz and is in band. For a record comprising whole periods of
+its content, use the unwindowed DFT and keep bins strictly above 8 kHz.
+A coherent line at bin 513 counts in full and a line at 8 kHz counts zero.
+A periodic Hann redistributes both amplitude and phase: the edge leakage
+can map conjugate coefficients onto output Nyquist and partially cancel.
+For a 38 µV peak cosine at 8,015.625 Hz with phase +2 radians, the retired
+Hann guard gave 5.855165e-10 V², below the 6.339573e-10 V² limit; the exact
+periodic result is 7.032181e-10 V² and fails. The regression tests include
+this phase, both sides of the edge and the edge itself.
 
-Use a steady-state, clock-aligned bitstream or its phase-preserving complex
-FFT. Use a whole number of decimation frames and a consistent window with
-unit RMS gain (the feasibility run uses a periodic Hann). Keep both signs
-of the bins strictly above 8 kHz in absolute frequency. For a record of
+A PASS requires an exact periodic grade or a demonstrated conservative
+upper bound on the actual folded power at or below the limit. Document the
+record's periodicity, or the bound's coverage of leakage, unresolved content,
+phase and alias cross terms. An estimate above the limit without exact
+or lower-bound evidence still leaves qualification pending. A windowed
+estimate alone, even with an edge-bin guard, establishes neither verdict.
+For finite captured streams, an explicitly defined periodic replay can
+be graded exactly by circular filtering. The free-running stream remains
+pending until periodicity or a sufficient bound is established for it.
+
+Use clock-aligned records with a whole number of decimation frames and
+phase-preserving complex FFT coefficients. Keep both signs of the bins
+strictly above 8 kHz in absolute frequency. For a record of
 `L` modulator clocks, there are `M = L/256` output words. Multiply each
 retained input coefficient at signed bin `k` by the complex CIC and
 quantized FIR response, including the sample phase of the CIC history used
@@ -300,8 +308,9 @@ For components established as uncorrelated at the alias bins, the expected
 cross terms are zero. Their expected folded power can be estimated by
 summing one-sided bin power (PSD × bin width) times `|H(f)|²`. State the
 independence assumption and apply phase-preserving grading to any coherent
-content. When coherence is unknown, a PSD alone leaves verification
-pending. At 16 kS/s, for example, 15 and 17 kHz both fold to 1 kHz and
+content. An expected-power estimate for non-periodic content needs a
+conservative bound, including statistical uncertainty, to establish a PASS.
+When coherence is unknown, a PSD alone leaves verification pending. At 16 kS/s, for example, 15 and 17 kHz both fold to 1 kHz and
 can reinforce or cancel.
 
 ### Planning estimates for uncorrelated noise
@@ -340,7 +349,7 @@ limit in D3.
 ### Quantized feasibility candidate
 
 The earlier envelope describes a design trade-off. The supplemental
-[behavioral record](../../sim/behavioral/records/20261220-121050-34e2257.md)
+[behavioral record](../../sim/behavioral/records/20261220-125848-4a2fbfd.md)
 and [`proposal_check.py`](../../sim/behavioral/proposal_check.py) exercise
 an actual symmetric 255-tap, signed 17-bit FIR at 128 kS/s, with integer
 sum 262144 and scale 2⁻¹⁸. A linear programming design (SciPy 1.18.1,
@@ -361,19 +370,24 @@ The quantized chain, graded on a 5 Hz grid through 2.048 MHz with
 mask margin of **+0.01885 dB** near 8.0972 kHz and 41.88086 dB of
 digital attenuation at 15 kHz. The supplemental grader keeps the complex
 bins for both drives across all 50 sampled matching settings from DR-0001
-§5. The matching sweep applies the periodic Hann to the original records
-from reset. Worst folded power in this windowed sweep is **1.006807e-10 V²**, with
-1.005405e-10 V² from the transition alone, 8.53849e-15 V² from the stopband
-alone, and a +1.316547e-13 V² cross term. These are the larger of pin- and
-PCM-referred powers. The nominal 0.8-reference case gives 3.948116e-11 V².
-The worst sampled case has 8.0 dB of margin to the 6.34e-10 V² limit.
+§5. The matching sweep uses the periodic Hann for SQNR and the
+unwindowed DFT for an explicit periodic replay of each complete captured
+bitstream. Worst periodic-replay folded power is **9.364521e-11 V²**, with
+9.353205e-11 V² from the transition alone, 8.640821e-15 V² from the
+stopband alone, and a +1.045172e-13 V² cross term. These are the larger
+of pin- and PCM-referred powers. The nominal 0.8-reference replay gives
+3.846425e-11 V². The worst replay has 8.31 dB of margin to the
+6.339573e-10 V² limit.
 
 The coherent regression adds 15 and 17 kHz components to the nominal
-1 kHz drive, keeps 262,144 clocks after discarding 32,768, and repeats
-with the 17 kHz component inverted. The reinforcing case fails row 3.5
-at 9.215216e-10 V² and the cancelling case passes at 6.272624e-11 V².
-An independent-bin estimate gives 4.763679e-10 V² and 5.075724e-10 V²,
-respectively, which would pass both cases.
+1 kHz drive, retains 262,144 clocks after discarding 32,768, and repeats
+with the 17 kHz component inverted. The periodic replay of the reinforcing
+case fails at 9.215111e-10 V² and that of the cancelling case passes at
+5.191922e-11 V². An independent-bin estimate gives 4.748261e-10 V² and
+5.005693e-10 V², respectively, which would pass both replay cases. These
+exact circular results verify the alias bookkeeping. The original free-running
+matching and two-tone cases remain pending because their bitstream periodicity
+or a conservative bound on their fold has yet to be established.
 
 The direct CIC/FIR behavioral calculation reproduces the four settled
 DC output codes and rounding ties from D6, and the rounded blocker
@@ -397,9 +411,11 @@ and the non-ideal spectral checks are qualification work in #2 and #4.
   minima of attenuation minus the mask between grid points. Report digital
   attenuation and the conditional external attenuation using D3, then grade
   folded noise with the phase-preserving procedure in §3. Reproduce the
-  reinforcing and cancelling 15/17 kHz cases with the feasibility witness
-  as a grader regression. Combine the verified digital response
-  with #3's characterized gain bound and verify the folded PCM tone as in D3.
+  periodic replays of the reinforcing and cancelling 15/17 kHz cases
+  with the feasibility witness as a grader regression. Establish periodicity
+  or a conservative bound for the free-running cases before grading. Combine
+  the verified digital response with #3's characterized gain bound and
+  verify the folded PCM tone as in D3.
 - Verify the RTL against the bit-exact `Decimator` model with the
   behavioral bitstream and D6's known DC codes. At 256 taps compare every
   MAC input against the frame's starting sample history, including taps
@@ -424,4 +440,4 @@ Issue #2 grades row 3.5 with the ideal-loop bitstream through the actual
 quantized chain, then repeats the procedure with each available non-ideal
 bitstream or qualifying spectral record from #3, including all
 transition-band bins. The non-ideal check remains pending until the
-required data are available.
+required data support an exact periodic grade or a conservative bound.

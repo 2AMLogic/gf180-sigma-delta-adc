@@ -48,12 +48,16 @@ steady DC codes and half-LSB rounding ties. These are Python feasibility
 checks. Circuit model, mismatch, final RTL timing and routed results
 remain qualification tests in #2, #3 and #4.
 
-The [supplemental record](records/20261220-121050-34e2257.md) includes
-the hashes of both scripts and the phase-preserving row 3.5 results.
+The [supplemental record](records/20261220-125848-4a2fbfd.md) includes
+the hashes of both scripts and exact periodic-replay row 3.5 results.
 In the regression, 15 and 17 kHz fold onto the same 1 kHz output bin.
-The reinforcing case exceeds the allocation and the cancelling case
+The reinforcing replay exceeds the allocation and the cancelling replay
 passes. Both would pass if their aliases were added as powers. The
-command above reproduces the record with the Python standard library.
+free-running matching and alias cases remain pending: a finite window
+or a replay alone cannot establish their folded power. The phase +2 rad
+band-edge regression reproduces the former Hann false pass and checks the
+exact periodic FAIL. The command above reproduces the record with the
+Python standard library.
 
 ## Spectral qualification regression
 
@@ -75,8 +79,9 @@ in the header and a JSON block at the end. `--write-record` never
 overwrites an existing record; a later record supersedes an earlier one by
 saying why, never by editing it. The current record grades DC from reset
 and adds tones starting at either peak with the revised second-stage
-coefficients. The spec cites
-[`records/20261220-121209-34e2257.md`](records/20261220-121209-34e2257.md).
+coefficients, and corrects the second-stage four-event sampling variance.
+The spec cites
+[`records/20261220-125601-4a2fbfd.md`](records/20261220-125601-4a2fbfd.md).
 
 When the script changes, commit it first and then run with
 `--write-record`, so the id's short SHA names a commit that contains the

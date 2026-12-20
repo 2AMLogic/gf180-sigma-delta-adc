@@ -5,10 +5,10 @@
 - **Date**: 2026-12-20
 - **Decided by**: Loom Builder agent, issue #1
 - **Evidence**: behavioral model B only, record
-  [`sim/behavioral/records/20261220-121209-34e2257.md`](../../sim/behavioral/records/20261220-121209-34e2257.md),
+  [`sim/behavioral/records/20261220-125601-4a2fbfd.md`](../../sim/behavioral/records/20261220-125601-4a2fbfd.md),
   script [`sim/behavioral/modulator_check.py`](../../sim/behavioral/modulator_check.py)
-  (sha256 `d7ff8e3f…cca99e8`, printed in the record). The supplemental
-  [matching and quantized-filter feasibility record](../../sim/behavioral/records/20261220-121050-34e2257.md)
+  (sha256 `447abb40…1f8974`, printed in the record). The supplemental
+  [matching and quantized-filter feasibility record](../../sim/behavioral/records/20261220-125848-4a2fbfd.md)
   uses the same ideal loop and adds a spectral matching study. Circuit and
   silicon evidence is pending.
 - **Spec lines affected**: `spec/target-spec.md` rows 2.4–2.7, 2.9
@@ -247,12 +247,15 @@ alone. For white per-clock step variance `σ²`, the in-band (0–8 kHz)
 input-referred power is
 `2·(1 − sin(π/N)/(π/N)) / (N·(b1·c1)²) · σ² = 0.00571153·σ²` at `N = 256`.
 The 1 % allocation (3.17e-10 V²) therefore corresponds to `σ = 235.6 µV`
-rms per clock, differential, at the `C_I2` output step. The sampling
-capacitors map to that step by `(C_S/C_I2)²` under the same `4kT/C`
-convention as the first stage: `4kT·(0.75 + 0.125) pF / (8 pF)²` gives
-17.34 µV rms and 1.717e-12 V² in band, 0.54 % of the allocation. The
-residual allowance for the second OTA's own white noise, referred to that
-same step, is 234.9 µV rms per clock, differential. Issue #3 verifies the
+rms per clock, differential, at the `C_I2` output step. Each side
+samples the `0.75 pF` x1 capacitor and the `0.125 pF` DAC capacitor
+once per clock. Each independent event contributes charge variance `kT·C`.
+Adding the four variances gives `2·kT·(0.75 + 0.125) pF`; for equal
+capacitors this reduces to the first stage's `4·kT·C`. Dividing by
+`(8 pF)²` gives 12.26 µV rms and, with the referral factor above,
+8.585e-13 V² in band, 0.27 % of the allocation. The residual allowance
+for the second OTA's own white noise, referred to that same step, is
+235.3 µV rms per clock, differential. Issue #3 verifies the
 loaded second-stage circuit against that bound; coloured (flicker) noise
 there needs its own referral. The row stays a ceiling, not a measurement.
 
@@ -588,7 +591,7 @@ as its nominal value. This caps the effective feedback-range drive at
 coordinates `x1/a1`, `x2/a2` the loop depends on `g` and
 `r = a1·c1/a2`; keep the full stressed `r` interval
 `[(3/8)·0.9²/1.1, (3/8)·1.1²/0.9] = [0.276136…, 0.504167…]`.
-The [supplemental record](../../sim/behavioral/records/20261220-121050-34e2257.md)
+The [supplemental record](../../sim/behavioral/records/20261220-125848-4a2fbfd.md)
 samples five gain values across the proposed matching interval and ten
 `r` values covering both endpoints, intermediate values and nominal.
 At 0.8 reference and −3 dBFS, each of the 100 cases uses a coherent 1 kHz tone
