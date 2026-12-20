@@ -293,8 +293,10 @@ def main():
     print('\nCommand: `python3 -B sim/behavioral/proposal_check.py`')
     for path in (Path(__file__), Path(model.__file__)):
         print(f'\nSHA-256 `{path.name}`: `{hashlib.sha256(path.read_bytes()).hexdigest()}`')
-    print('\nSupersedes the [independent-bin feasibility run](20261220-101638-cc9661f.md). '
-          'The row 3.5 grader now keeps the relative phase of aliases at each output bin.')
+    print('\nSupersedes the [phase-preserving run](20261220-115455-1dfd9eb.md), which '
+          'discarded the Hann-leaked part of a line just above 8 kHz at the edge bin. '
+          'The windowed row 3.5 grader now keeps the edge bin (one bin of guard) and a '
+          'periodic record uses the unwindowed DFT; the edge cases are regression tests.')
     print('\nAll results are behavioral. For the filter, the committed integers are a feasibility witness.')
     pb_min, pb_max, (margin, f) = response_check()
     print(f'\nCandidate: {len(TAPS)} taps, sum {sum(TAPS)}, coefficient extrema {min(TAPS)} to {max(TAPS)}.')
