@@ -31,6 +31,14 @@ class RecursiveDecimatorTests(unittest.TestCase):
             ["-3/1535", "3/1535", "-4/2047", "4/2047", "-3/3071", "3/3071", "-6/3071", "6/3071"],
         )
 
+    def test_review_dc_edge_line_rejects_the_candidate(self):
+        output = io.StringIO()
+        with redirect_stdout(output), self.assertRaises(SystemExit) as failed:
+            check.check_dc_edge()
+        self.assertEqual(failed.exception.code, 1)
+        self.assertIn("FAIL DC 511/261631", output.getvalue())
+        self.assertIn("8000.030577416 Hz", output.getvalue())
+
     def test_capture_ends_at_last_requested_strobe(self):
         blanking = 3
         retained = 2

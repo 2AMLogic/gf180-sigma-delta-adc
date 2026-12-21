@@ -49,7 +49,11 @@ and 19th-order elliptic ÷4. The
 withdraws this candidate. Run `check_recursive_decimator.py response dc`
 to reproduce the passing response and eight failing exact DC orbits.
 The `dc` gate compares the signed fold and settled fixed-point MACs before
-PCM rounding and exits 1 for this candidate.
+PCM rounding and exits 1 for this candidate. Run
+`check_recursive_decimator.py response dc-edge` to reproduce the
+[independent single-line lower bound](records/20261221-014844-dc-edge.md)
+for the longer +511/261631 V_REF reset orbit. This check exits 1 for a
+proven violation and 2 if the lower bound leaves the result pending.
 
 The `dc-samples` command retains the original 850 exact cases, 28,724
 near-edge cases and the +51/511 V_REF control. The `pcm` command

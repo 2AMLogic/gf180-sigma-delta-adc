@@ -118,6 +118,12 @@ tone inputs was 1.322e−10 V² at 0.8 reference amplitude, input/DAC gain
 41/40 and loop ratio 121/240.
 [Exact DC counterexamples](../sim/behavioral/records/20261221-011634-8f0fc43.md)
 
+A separate +511/261631 V_REF reset orbit at the same gain and loop
+ratio gives a folded-power lower bound of 3.075e−9 V² from a single
+line at 8000.030577 Hz. The line requires 6.880 dB attenuation with
+the withdrawn filter's arithmetic allowance.
+[Near-Nyquist DC regression](../sim/behavioral/records/20261221-014844-dc-edge.md)
+
 At 8192 Hz the 19th-order candidate passed the entire sampled DC-plus-blocker grid
 before and after PCM rounding. Across all 1746 blocker cases the worst
 unrounded and rounded levels are −82.521 and −82.789 dBFS respectively.

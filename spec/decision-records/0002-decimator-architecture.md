@@ -82,6 +82,17 @@ arithmetic must use its own error allowance. This is a necessary
 condition on filters using the same modulator, with whole-chain folded
 power still to be bounded.
 
+The [longer exact DC orbit](../../sim/behavioral/records/20261221-014844-dc-edge.md)
+at +511/261631 V_REF and loop ratio 3/10 puts a 56.227 µV RMS line just
+0.030577 Hz above 8 kHz. With the same arithmetic allowance it needs
+6.880 dB attenuation there. The withdrawn chain gives 0.076 dB and
+the line alone proves at least 3.075e−9 V² of folded power. The exact
+arithmetic FIR bound in that record requires over 1.02 s of whole-chain
+input history for the same modulator, even before adding analog
+settling. Use this line as an early architecture screen alongside the
+eight full-orbit regressions. A replacement must also pass the
+full-envelope bound below.
+
 Keep the 4.096 MHz clock, 16 kS/s output, 8 kHz response endpoint,
 0.1 dB ripple and row 3.5 allocation. Issue #1 must demonstrate a
 replacement filter or a revised modulator/filter pair against those

@@ -200,6 +200,45 @@ def check_dc():
     assert not failures, f"Row 3.5 lacks a passing grade at {', '.join(map(str, failures))} V_REF"
 
 
+def dc_edge_line():
+    """Measure an isolated line 31 mHz above the passband endpoint."""
+    level = Fraction(511, 261631)
+    period = 784893
+    harmonic = 1533
+    result = dc.exact_cycle(level, dc.DC_RATIO_STRESS, max_clocks=period)
+    if result is None:
+        raise ValueError(f"No exact DC orbit for {level} V_REF within {period} clocks")
+    prefix, orbit = result
+    if prefix or len(orbit) != period or math.gcd(period, model.DECIM) != 1:
+        raise ValueError(f"Unexpected reset orbit or alias collisions for {level} V_REF")
+    # Downsampling permutes the period's DFT bins. At any fixed strobe,
+    # no other input bin can cancel this conjugate pair.
+    frequency = harmonic * model.FS_HZ / period
+    coefficient = np.fft.rfft(orbit)[harmonic] / period
+    pin_rms = math.sqrt(2) * model.V_REF_V * abs(coefficient)
+    return frequency, pin_rms
+
+
+def check_dc_edge():
+    frequency, pin_rms = dc_edge_line()
+    limit_rms = math.sqrt(proposal.FOLD_LIMIT)
+    roundoff_rms = model.V_REF_V * filt.error_bounds(filt.SETTLE_SAMPLES)[0]
+    required_db = 20 * math.log10(pin_rms / (limit_rms + roundoff_rms))
+    gain = abs(filt.response(frequency))
+    lower_power = max(0.0, pin_rms * gain - roundoff_rms) ** 2
+    status = "FAIL" if lower_power > proposal.FOLD_LIMIT else "PENDING"
+    print(
+        f"{status} DC 511/261631 V_REF, r={dc.DC_RATIO_STRESS}: "
+        f"line at {frequency:.9f} Hz, {pin_rms * 1e6:.6f} µV RMS before filtering; "
+        f"requires {required_db:.6f} dB attenuation with {roundoff_rms * 1e6:.6f} µV "
+        f"arithmetic allowance; candidate gives {-20 * math.log10(gain):.6f} dB; "
+        f"folded power lower bound {lower_power:.9e} V²",
+        flush=True,
+    )
+    # Even a lower bound within the limit leaves the total unqualified.
+    raise SystemExit(1 if status == "FAIL" else 2)
+
+
 def check_replays(workers=1):
     """Grade each periodic capture and bound its original free-running drive."""
     from original_tone_bound import check_original_tones
@@ -392,7 +431,7 @@ if __name__ == "__main__":
         raise RuntimeError("the grading checks require Python assertions")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "checks", nargs="+", choices=("response", "dc", "dc-samples", "pcm", "replays", "blockers")
+        "checks", nargs="+", choices=("response", "dc", "dc-edge", "dc-samples", "pcm", "replays", "blockers")
     )
     parser.add_argument("--workers", type=int, default=1)
     args = parser.parse_args()
@@ -405,6 +444,7 @@ if __name__ == "__main__":
             {
                 "response": check_response,
                 "dc": check_dc,
+                "dc-edge": check_dc_edge,
                 "dc-samples": check_sampled_dc,
                 "pcm": check_pcm,
             }[check]()
