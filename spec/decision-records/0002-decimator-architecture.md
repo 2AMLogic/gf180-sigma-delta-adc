@@ -590,10 +590,11 @@ the preceding frame boundary to the output strobe.
 ## 2. Alternatives considered
 
 *Historical.* This section records the alternatives screened against the
-upstream FIR port at order 4. The adopted chain (Decision above) uses CIC
-order 5; where (c) and (c′) below reject order 4 or order 3, that refers to
-those candidates, not to the adopted chain. The adopted ÷64 / ÷4 split
-rejected in (c) at order 4 is admitted at order 5 because the extra order
+upstream FIR port at order 4. The CIC order 5 chain was the evaluated split that passed the
+image-rejection check; the Decision above withdraws it, so it is not an
+adopted chain. Where (c) and (c′) below reject order 4 or order 3, that refers to
+those candidates. The evaluated ÷64 / ÷4 split
+rejected in (c) at order 4 passed the image-rejection check at order 5 because the extra order
 provides the image rejection at 56 kHz and 57 kHz that (c) shows order 4
 cannot.
 
