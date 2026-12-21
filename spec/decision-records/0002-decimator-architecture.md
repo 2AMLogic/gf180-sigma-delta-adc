@@ -14,7 +14,9 @@
   row 3.5. The earlier [recursive-filter study](../../sim/behavioral/records/20261220-221050-b34d858.md)
   and [original-phase derivation](../../sim/behavioral/records/20261220-225425-1627feb.md)
   apply to the 15th-order filter. The [near-edge qualification record](../../sim/behavioral/records/20261220-232716-b2ee1be.md)
-  carries the counterexample, the revised filter and its verification.
+  carries the earlier passing samples for the 19th-order candidate. The
+  [exact DC counterexamples](../../sim/behavioral/records/20261221-011634-8f0fc43.md)
+  supersede its feasibility conclusion.
 - **Spec lines affected**: `spec/target-spec.md` §3, rows 3.1–3.8 (all new;
   this record originates them). RTL adaptation, cocotb verification and pin
   enforcement belong to issue #2; this PR adds no RTL, no `reuse.lock.json`
@@ -58,10 +60,48 @@ Two consequences of the nominal rates drive every number below.
 
 ## Decision
 
-### Proposed replacement for issue #2
+### Architecture selection remains open
 
-Use a fifth-order CIC with R = 64 and M = 1 (4.096 MHz to 64 kS/s),
-a five-tap droop equalizer, and a 19th-order elliptic low-pass sampled
+Reject the 19th-order recursive chain for issue #2. At unity input/DAC
+gain and loop ratio 3/10, all eight reset orbits at ±3/1535, ±4/2047,
+±3/3071 and ±6/3071 of the reference exceed row 3.5 in fixed-point
+PCM before rounding. The worst, −6/3071, gives 2.45038e−9 V² against
+6.33957e−10 V². The signed fold gives a lower bound of 2.42218e−9 V²
+for that orbit after allowing for fixed-point arithmetic. The earlier
+29,574 exact DC cases remain valid for their sampled inputs.
+
+The +3/1535 orbit gives a necessary filter constraint. The period 1535
+is coprime with 256, so distinct input DFT bins map to distinct word-rate
+bins and higher harmonics cannot cancel the third harmonic. Its frequency
+is 8005.211726 Hz and its RMS voltage before filtering is 61.3335 µV.
+The entire folded-noise allocation allows 25.1785 µV RMS. Even allowing
+the candidate's full 0.2874 µV RMS rounding error to cancel part of the
+line, this single harmonic needs at least 7.63 dB attenuation. The
+candidate gives only 4.63 dB there. A replacement with different
+arithmetic must use its own error allowance. This is a necessary
+condition on filters using the same modulator, with whole-chain folded
+power still to be bounded.
+
+Keep the 4.096 MHz clock, 16 kS/s output, 8 kHz response endpoint,
+0.1 dB ripple and row 3.5 allocation. Issue #1 must demonstrate a
+replacement filter or a revised modulator/filter pair against those
+targets before #2 adopts it. Require a conservative bound covering the
+admitted DC levels, input/DAC gain and loop ratio, alongside the exact
+orbit regressions. The set of admitted DC levels is continuous. Adding
+denominators can find new violations and leaves the unsampled levels
+unqualified. Changing the modulator also requires a new swing, noise and
+matching assessment under DR-0001.
+
+The 19th-order chain also projects 0.46–0.53 mm² of digital area against
+the integrated 0.40 mm² target and 625.265625 ms of digital startup
+before analog blanking. Require a replacement schedule, area and power
+estimate and a supported reset-to-data limit for the intended use case
+before making a startup or implementation claim.
+
+### Rejected 19th-order candidate
+
+The evaluated chain used a fifth-order CIC with R = 64 and M = 1
+(4.096 MHz to 64 kS/s), a five-tap droop equalizer and a 19th-order elliptic low-pass sampled
 every fourth tick (16 kS/s). The extra CIC order provides the required
 image rejection at 56 kHz. The recursive sections sharpen the transition
 immediately above 8 kHz with 19 feedback state words. Both earlier
@@ -97,7 +137,7 @@ a unity direct path and ten parallel sections, each with transfer
 (1−q)(b₀+b₁q)/(1+a₁q+a₂q²). One section is first order. The signed
 22-bit coefficients with 20 fractional bits in
 [`recursive_decimator.py`](../../sim/behavioral/recursive_decimator.py)
-are the proposed integers. To reproduce them, obtain (z,p,k) from
+are the evaluated integers. To reproduce them, obtain (z,p,k) from
 `scipy.signal.ellip(19, .05, 78, 8000, fs=64000, output="zpk")`.
 For pole pᵢ, form Rᵢ = k·∏(1−zⱼ/pᵢ)/∏ⱼ≠ᵢ(1−pⱼ/pᵢ) and
 cᵢ = −Rᵢpᵢ/(1−pᵢ). Each upper-half-plane pole contributes
@@ -166,9 +206,9 @@ Allowing another 4–8 pF of effective switched capacitance for wiring,
 other logic and internal transitions gives a first planning range of
 0.92–1.74 mW digital against 1.0 mW allocated. Activity, glitches, clock
 gating, leakage and parasitics require implementation evidence. The upper
-end exceeds the digital allocation. #2 needs to evaluate a smaller MAC
-implementation of the same arithmetic. #4 must report placed activity power
-and macro dimensions, and integration must add #3's analog power and layout
+end exceeds the digital allocation. A replacement needs its own arithmetic
+and resource estimate. #4 must report placed activity power and macro
+dimensions, and integration must add #3's analog power and layout
 before claiming either converter target.
 
 ### Earlier CIC4 and FIR evaluation
@@ -442,7 +482,7 @@ feeds back `-V_REF` (`V_REFN` on the p side, `V_REFP` on the n side) in the
 following integrate phase. Output code `= round(value × 32768)` in 16-bit
 two's complement, saturating: `+1.0 → +32767`, `-1.0 → -32768`. The
 behavioral check emits the bipolar decisions used by #2's RTL and model.
-The unipolar CIC has DC gain `32⁴ = 2²⁰`. After subtracting midscale, a
+The earlier FIR candidate's unipolar CIC has DC gain `32⁴ = 2²⁰`. After subtracting midscale, a
 steady normalized input `v` gives `x = v·2¹⁹`. With integer coefficients
 summing to `2¹⁸`, the settled MAC is `v·2³⁷`. Keep full precision through
 the last product, then round once, with ties toward positive infinity:
@@ -465,6 +505,7 @@ output word, every 256 clocks. Reset is synchronous and active high and
 clears every register: the CIC then holds an all-zeros input history (a
 `-1.0` stream), the FIR memory 0.0, `dout = 0`, `dout_valid = 0`, the frame
 counter restarted. Number the first rising edge with reset low as edge 0.
+The schedule below documents the earlier FIR candidate.
 Within each 256-clock frame, use the pre-edge counter `fc = 0…255`.
 On every edge the four CIC integrators update simultaneously from their
 old states: `i1' = i1 + din`, `i2' = i2 + i1`, `i3' = i3 + i2`,
@@ -590,13 +631,13 @@ cannot.
   128 kHz it is back in its passband and the CIC stands alone there: order 4
   gives −87 dB at 8 kHz either side of a multiple, order 3 gives −65 dB,
   under row 3.4. Order 4 was the upstream's verified choice and was kept for
-  the FIR candidate; the adopted recursive chain supersedes it with order 5.
+  the FIR candidate. The recursive candidates evaluated order 5.
 - **Start-up cost of the recursive chain.** The FIR discarded 65 words.
   The 15th-order recursive filter's first eligible word was 1604 with zero
   analog blanking. The market review rates that 100.265625 ms delay
   uncompetitive. The sharper 19th-order filter has a largest pole radius
-  of 0.999557 and needs 625.265625 ms before analog blanking. Row 3.7
-  carries the verified behavioral schedule. An acquisition-time claim
+  of 0.999557 and needs 625.265625 ms before analog blanking. The
+  candidate's schedule is recorded above. An acquisition-time claim
   requires the measured worst analog settling edge and the implemented
   decimator schedule.
 - **(a) with a wider transition or a lower stopband.** Not needed for row
@@ -620,12 +661,13 @@ Hann guard gave 5.855165e-10 V², below the 6.339573e-10 V² limit; the exact
 periodic result is 7.032181e-10 V² and fails. The regression tests include
 this phase, both sides of the edge and the edge itself.
 
-A PASS requires an exact periodic grade or a demonstrated conservative
-upper bound on the actual folded power at or below the limit. Document the
-record's periodicity, or the bound's coverage of leakage, unresolved content,
-phase and alias cross terms. An estimate above the limit without exact
-or lower-bound evidence still leaves qualification pending. A windowed
-estimate alone, even with an edge-bin guard, establishes neither verdict.
+A PASS for one input requires an exact periodic grade or a demonstrated
+conservative upper bound on the actual folded power at or below the limit.
+Document the record's periodicity, or the bound's coverage of leakage,
+unresolved content, phase and alias cross terms. The DC envelope requires
+a bound covering all admitted levels, gains and loop ratios. An estimate
+above the limit without exact or lower-bound evidence leaves the case
+pending. A windowed estimate alone leaves the case pending.
 For finite captured streams, an explicitly defined periodic replay can
 be graded exactly by circular filtering. The free-running stream remains
 pending until periodicity or a sufficient bound is established for it.
@@ -647,7 +689,8 @@ using the larger result. For a pass, the resulting upper bound must be
 at most 6.339573e-10 V² at every required condition. For a fail, establish
 an actual folded power or a sufficient lower bound above the limit.
 The historical replay powers below apply to their replay periods.
-The near-edge qualification record gives the current free-running bounds.
+The near-edge qualification record gives the 19th-order chain's
+free-running bounds for the stated tone inputs.
 
 Use clock-aligned records with a whole number of decimation frames and
 phase-preserving complex FFT coefficients. Keep both signs of the bins
@@ -888,28 +931,25 @@ rather than a formal interval-arithmetic certificate. Increasing
 precision of the existing 512-tap coefficients within their
 17-bit range or retuning their response cannot close this conflict.
 
-**Disposition.** Keep both FIR candidates as regression controls. The
-replacement above passes the full DC family and the sampled joint response,
-blocker and periodic-tone checks. The bound above also qualifies the original
-free-running tone grid on the replacement filter.
+**Disposition.** Keep both FIR candidates and the two recursive
+candidates as regression controls. The 19th-order candidate passed the
+sampled DC, response, blocker and tone checks in the earlier record.
+The review found eight further admitted DC inputs that fail the same limit.
 
 ## 4. What issue #2 inherits
 
-After ratification, port the registered CIC timing, input polarity,
-single-clock strobe and PCM convention from the pinned upstream RTL.
-Implement the CIC5, equalizer, parallel recursive sections, phase and
-blanking described above. Replicate the exact integer coefficients and
-preserve both partial products when determining accumulator widths.
-Verify recurrence, reset, the two rails, signed half-LSB ties, ±4096
-codes and the fixed strobe after a second reset. Sweep the complete pin
-alias before and after rounding with #3's circuit data using D3. Recheck
-the full DC and tone evidence using the signed-bin method of §3 and the
-actual output phase. Enforce the pins in REUSE.md.
+After #1 selects and ratifies an architecture, #2 implements its
+coefficients, widths, strobe phase and startup schedule. Verify reset, the
+two rails, signed half-LSB ties, ±4096 codes and the fixed strobe after a
+second reset. Sweep the complete pin alias before and after rounding with
+#3's circuit data using D3. Recheck the DC and tone evidence using the
+signed-bin method of §3 and the actual output phase. Enforce the applicable
+pins in REUSE.md.
 
 ## 5. Outstanding qualification
 
-The proposed filter has a behavioral witness at 256 clocks per word.
-The circuit-qualified pin mask and integrated host discard count remain open.
-#2 supplies RTL evidence, #3 supplies transistor-level settling, matching and non-ideal bitstreams,
-and #4 supplies timing, placed activity power and routed dimensions.
-Issue #2 remains dependent on the ratified specifications in #1.
+Issue #1 owns architecture selection and ideal-loop feasibility. The
+circuit-qualified pin mask and integrated host discard count remain open.
+After selection and ratification, #2 supplies RTL evidence, #3 supplies
+transistor-level settling, matching, reference-driver power and non-ideal
+bitstreams, and #4 supplies timing, placed activity power and routed dimensions.

@@ -44,7 +44,9 @@
   +0.003279 dB. The [expanded DC-family record](../sim/behavioral/records/20261220-174117-a2e8bfb.md)
   finds that the same filter exceeds the row 3.5 limit in 21 of 504 graded cases.
   The [near-edge qualification record](../sim/behavioral/records/20261220-232716-b2ee1be.md)
-  grades the revised recursive filter on 29,574 exact DC cases and documents its tone evidence.
+  grades the 19th-order recursive filter on 29,574 exact DC cases and documents
+  its tone evidence. The [counterexample record](../sim/behavioral/records/20261221-011634-8f0fc43.md)
+  supersedes its feasibility conclusion with eight admitted DC failures.
 - **Quantization-only numbers are not SNDR.** An ideal-loop SQNR excludes
   thermal noise. Total in-band noise is the budget of
   [DR-0001](decision-records/0001-modulator-coefficients-and-ktc-budget.md).
@@ -82,20 +84,20 @@ convention the same-PDK sibling `gf180-sar-adc` states in its README
 ## 3. Digital decimation filter
 
 [DR-0002](decision-records/0002-decimator-architecture.md) derives the
-numbers behind rows 3.3–3.5 and specifies the proposed replacement.
+numbers behind rows 3.3–3.5 and records the rejected candidates.
 The nominal clock, 8 kHz response endpoint, 16 kS/s output and noise
 allocation apply throughout the evaluation.
 
 | # | Parameter | Target | Test condition |
 |---|---|---|---|
-| 3.1 | Architecture | **CIC5 ÷64, five-tap equalizer and 19th-order elliptic low-pass ÷4.** Internal rate 64 kS/s, total ratio 256 | Grade the whole-chain response with the signed integer coefficients and sample phases of [DR-0002](decision-records/0002-decimator-architecture.md#proposed-replacement-for-issue-2). Verify overflow, the 38 products per CIC tick and one output per 256 clocks in RTL |
+| 3.1 | Architecture | **4.096 MHz to 16 kS/s, total ratio 256. Topology selection pending in #1.** | Document stage ratios, coefficients, sample phases and arithmetic. Demonstrate joint feasibility under rows 3.3–3.5 and estimate startup, area and power before adoption in #2. See [DR-0002](decision-records/0002-decimator-architecture.md#architecture-selection-remains-open) |
 | 3.2 | Clock and output rate | **Decimator clock = modulator clock (4.096 MHz). One single-clock `dout_valid` strobe per output word at 16 kS/s.** | In RTL, check the first post-reset strobe against the phase specified for the selected filter. Check that successive strobes are 256 clocks (62.5 µs) apart, including during startup |
-| 3.3 | Passband | **0–8 kHz, ripple ≤ 0.1 dB peak-to-peak, unity DC gain** | Grade the response of the implemented coefficients on a ≤ 50 Hz grid including 8 kHz. The proposed quantized chain gives 0.07591 dB peak-to-peak under B |
+| 3.3 | Passband | **0–8 kHz, ripple ≤ 0.1 dB peak-to-peak, unity DC gain** | Grade the selected filter's quantized response on a ≤ 50 Hz grid including 8 kHz. Refine the response extrema, including any narrow features adjacent to 8 kHz |
 | 3.4 | Single-tone alias rejection | **Whole-chain digital attenuation ≥ `A_min(f) = −0.1 + 80.1·(f−8)/16` dB for `8 < f < 24` (f in kHz), then ≥ 80 dB to 2.048 MHz. Complete PCM alias ≤ −78 dBFS both before and after rounding.** The verified pin limit at each frequency comes from the worst complete alias over admitted drives, phases and corners. `min(0, A_min(f) − 78 − G_max(f))` dBFS is the isolated-line planning allocation, where `G_max(f)` bounds analog-to-bitstream fundamental gain for the assumed conditions. At 15 kHz a +1.75 dB gain assumption allocates 44.81 dB of external attenuation for a 0 dBFS source. The ideal loop exceeds that gain at 150 kHz with unity DC gain (DR-0002 D3) | #2 grades the selected filter’s whole-chain digital response on a ≤ 50 Hz grid including the band edges and 15 kHz, refines local minima of attenuation minus the mask, and reports the worst margin. After row 3.7 discard, #2 grades coherent words from #3's blocker-only stream. With a wanted DC level or one sine below 8 kHz, grade the sample-wise difference from an aligned blocker-off capture separately before and after rounding (DR-0002 D3). Include a 1 kHz wanted tone at the 15 kHz blocker alias. Sweep relative phase, using the mean at output DC and alternating mean at Nyquist. The pin limit remains pending where complete-alias coverage is missing |
-| 3.5 | Folded noise | **out-of-band content folded into `0–8 kHz` by the decimator `≤ 2 %` of the dynamic-range budget (`≤ 6.34e-10 V²`)** ([near-edge qualification record](../sim/behavioral/records/20261220-232716-b2ee1be.md)) | Apply the actual quantized chain to the content above 8 kHz and grade total power before PCM rounding. Preserve the actual sample and strobe phases, including the five-clock CIC pipeline and the latest CIC capture at edge 255 + 256j for output word j+1. Sum filtered complex amplitudes at each output bin, or decimate the isolated out-of-band waveform directly with fixed strobes. Attribute the 8 kHz edge using the unwindowed DFT on periodic records. Require a demonstrated periodic record or conservative upper bound on actual folded power for a PASS, per DR-0002 §3. Free-running cases without either are pending. Sum bin powers times squared gain only for components established as uncorrelated (DR-0002 §3). Repeat with the available non-ideal data from #3. Report transition-only, stopband-only, cross term and total folded power alongside the total output noise |
+| 3.5 | Folded noise | **out-of-band content folded into `0–8 kHz` by the decimator `≤ 2 %` of the dynamic-range budget (`≤ 6.34e-10 V²`)** | Apply the quantized chain to the content strictly above 8 kHz and grade total power before PCM rounding. Preserve the implemented sample and strobe phases, including register and filter delay. Sum filtered complex amplitudes at each output bin, or decimate the isolated out-of-band waveform directly with fixed strobes. Use the unwindowed DFT on demonstrated periodic records. A periodic grade establishes the result for that input. To qualify the DC envelope, supply a conservative bound covering admitted input levels, gains and loop ratios, per DR-0002 §3. Grade free-running inputs using a demonstrated period or a conservative bound. Sum bin powers times squared gain only for components established as uncorrelated. Repeat with qualifying non-ideal data from #3. Report transition-only, stopband-only, cross term and total folded power alongside total output noise |
 | 3.6 | 1-bit input encoding | **`din = 1` ⇔ `y = +1` ⇔ the modulator comparator decides the second integrator's differential output is `≥ 0`; `din = 0` ⇔ `y = -1`.** With `y = +1` the DAC feeds back `-V_REF` (`V_REFN` on the p side, `V_REFP` on the n side) in the following integrate phase. The behavioral check emits the same mapping | RTL simulation with the behavioral bitstream; pin-level check in issue #2 |
-| 3.7 | Reset and start-up | **synchronous, active-high reset clears every register** (`dout = 0`, `dout_valid = 0`, frame counter restarted). The first strobe is on active edge 319 and successive strobes are 256 clocks apart. Discard B + 10003 words, with B the analog blanking interval in frames | Check reset outputs and every subsequent strobe against the selected filter’s digital timing, including after a second reset. Verify the first settled output word and its time from reset using the implemented filter’s input history (#2) and the worst-case analog settling edge (#3) |
-| 3.8 | Output format | **Round-half-up to 16 bits and saturate at the row 2.11 rails.** Size the accumulator to prevent overflow across its full input range | after the discard interval, check constant ones and zeros for +32767 and −32768. Repeated 16-bit patterns with nine or seven ones must give +4096 or −4096 respectively, and grade both half-LSB ties at the implemented rounding stage (Q34 half-LSB ties at ±2¹⁸ in the replacement behavioral model) |
+| 3.7 | Reset and start-up | **Synchronous, active-high reset clears every register** (`dout = 0`, `dout_valid = 0`, frame counter restarted). Successive strobes are 256 clocks apart. The first strobe and discard count depend on the selected architecture | Check reset outputs and every subsequent strobe against the selected filter’s digital timing, including after a second reset. Verify the first settled output word and its time from reset using the implemented filter’s input history (#2) and the worst-case analog settling edge (#3). Publish a worst-case reset-to-data limit for the intended acquisition use case |
+| 3.8 | Output format | **Round-half-up to 16 bits and saturate at the row 2.11 rails.** Size the accumulator to prevent overflow across its full input range | After the discard interval, check constant ones and zeros for +32767 and −32768. Repeated 16-bit patterns with nine or seven ones must give +4096 or −4096 respectively. Grade both half-LSB ties at the implemented rounding stage |
 
 ## 4. Proposal evidence and qualification
 
@@ -106,29 +108,28 @@ mismatch corner. In DR-0001 §5, the proposed ±5% matching requirement on
 input/DAC gain recovers a minimum of 95.28 dB at the sampled spectral
 cases. The prior 512-tap FIR exceeded the folded-noise allocation on 21 DC
 inputs. The 15th-order recursive filter exceeded the same allocation at
-+51/511 V_REF. The revised CIC5 and recursive filter passes all 850
-original cases and 28,724 additional exact DC cases. The worst upper
-folded power is 3.221e−10 V² at −2/1023 V_REF and loop ratio 3/10,
-against 6.34e−10 V² allowed. The worst bound for the 102 original-phase
-free-running tone inputs is 1.322e−10 V² at 0.8 reference amplitude,
-input/DAC gain 41/40 and loop ratio 121/240. The exact DC coverage spans
-both polarities and selected rational input levels across ±0.8 V_REF.
-[Near-edge qualification record](../sim/behavioral/records/20261220-232716-b2ee1be.md)
++51/511 V_REF. The 19th-order filter passed 29,574 sampled DC cases,
+with a worst upper bound of 3.221e−10 V². Eight admitted DC inputs outside
+that set exceed the 6.34e−10 V² allocation in settled fixed-point records.
+The worst gives 2.45038e−9 V² at −6/3071 V_REF with unity gain and loop
+ratio 3/10. DR-0002 rejects this candidate and leaves architecture
+selection open. Its worst bound for the 102 original-phase free-running
+tone inputs was 1.322e−10 V² at 0.8 reference amplitude, input/DAC gain
+41/40 and loop ratio 121/240.
+[Exact DC counterexamples](../sim/behavioral/records/20261221-011634-8f0fc43.md)
 
-At 8192 Hz the replacement passes the entire sampled DC-plus-blocker grid
+At 8192 Hz the 19th-order candidate passed the entire sampled DC-plus-blocker grid
 before and after PCM rounding. Across all 1746 blocker cases the worst
 unrounded and rounded levels are −82.521 and −82.789 dBFS respectively.
 These results cover sampled pin levels and phases in the ideal loop.
 Circuit PVT and intermediate conditions still require a qualified mask.
 [Near-edge qualification record](../sim/behavioral/records/20261220-232716-b2ee1be.md)
 
-With zero analog blanking, the first digitally usable word is word 10004
-at active edge 2561087 (625.265625 ms). For a worst settled analog edge S,
-hold the filter state in reset for B = ceil(S/256) frames. The first
-eligible word becomes B + 10004, at 625.265625 ms + B × 62.5 µs. Select
-B from #3's measured settling and verify the output in #2 before publishing
-a host discard count. The response design and arithmetic/area/power
-planning are in [DR-0002](decision-records/0002-decimator-architecture.md#proposed-replacement-for-issue-2).
+With zero analog blanking, the rejected candidate first gave a digitally
+settled word at word 10004, active edge 2561087 (625.265625 ms).
+The replacement's digital discard and #3's worst settled analog edge will
+determine its host discard count.
+[Candidate arithmetic, area and power](decision-records/0002-decimator-architecture.md#rejected-19th-order-candidate)
 
 This proposed-specification milestone defines the design-to limits and
 test conditions of issue #1. Circuit, RTL and physical qualification
@@ -146,10 +147,10 @@ The nominal spectral tests still require the full qualification below.
 | 1.1–1.4, 2.9 | Ideal-loop swing with assumed 1.40 Vpp per-node OTA range, PDK MIM device and corner checks | **Pending.** Pinned GF180 netlists, explicit MOS and MIM model sections and bench, 45-point × 3 MIM-corner loaded linear range about VCM, swing from reset on all four nodes, headroom and settling with actual phase timing, worst PVT per metric and extracted-layout anchors (DR-0001 §4) | #3 |
 | 2.4–2.7 | Ideal SQNR, analytical noise budget and sampled matching envelope | **Pending.** Row 2.7 matching evidence per the DR-0001 §5 acceptance rule (local pair-mismatch model, recorded seeds, negative control, yield and confidence). Obtain extracted effective gain ratios, noise-inclusive SNDR and SFDR at −3 dBFS and ±1.60 V including an independent bound on residual MIM ratio distortion at both drives, DR at −60 dBFS, 45-point calibrated model with passing short T spectral cross-checks, circuit-derived excluded-band and remaining-band error bounds, and post-layout anchors (DR-0001 §§4–5) | #3, with decimator from #2 |
 | 2.8, 2.10 | 1.061 mA total current allowance at 3.3 V and estimated 0.027 mm² MIM plate area. DR-0002's single-MAC proxy gives 0.46–0.53 mm² placed (0.345 mm² cells) plus the analog area, and 0.92–1.74 mW digital. The area projection exceeds 0.40 mm² and the upper power estimate exceeds the 1.0 mW allocation | **Pending.** Analog nominal current, placed digital activity power, combined channel power and integrated DRC-clean/LVS-matched macro dimensions | #2, #3 and #4, integration |
-| 3.1, 3.3 | CIC5 and recursive low-pass pass the digital response checks at 256 clocks/word | **Pending RTL.** Verify the implemented integer response and schedule | #2 |
-| 3.4 | 1746 sampled blocker cases pass both grades, including all 1440 observations at 8192 Hz | **Pending.** Frequency-dependent maximum pin level from the worst complete blocker-only aliases and paired blocker-induced errors before and after PCM rounding, covering admitted drives, phases, effective ratios and PVT | #2 with #3 |
-| 3.5 | The 29,574 exact DC cases, 103 periodic replays and 102 original-phase free-running tone bounds pass under B | **Pending implementation and circuit qualification.** Repeat on implemented coefficients and qualifying non-ideal bitstreams | #2 with #3 |
-| 2.1–2.3, 2.11, 3.2, 3.6–3.8 | External clock and word rates specified. Bit-exact arithmetic and reset timing tested for the proposed 64 × 4 chain | **Pending.** Verify the RTL sample history, first strobe phase and spacing from reset, digital discard count, polarity, DC codes, rounding ties and saturation. Combine the verified input history with #3’s worst analog settling edge for row 3.7 | #1 timing, #2 RTL, #3 analog settling |
+| 3.1, 3.3 | The rejected 19th-order chain passed the digital response checks at 256 clocks/word | **Selection pending.** Demonstrate joint feasibility in #1, then verify the implemented integer response and schedule | #1, #2 |
+| 3.4 | The rejected candidate passed 1746 sampled blocker cases, including 1440 observations at 8192 Hz | **Pending.** Frequency-dependent maximum pin level from the worst complete blocker-only aliases and paired blocker-induced errors before and after PCM rounding, covering admitted drives, phases, effective ratios and PVT | #2 with #3 |
+| 3.5 | The 19th-order candidate fails eight exact DC orbits. Its earlier DC and tone samples remain historical controls | **Failed on the evaluated candidate.** Establish a DC envelope bound for the replacement in #1. Repeat on implemented coefficients and qualifying non-ideal bitstreams | #1, #2 and #3 |
+| 2.1–2.3, 2.11, 3.2, 3.6–3.8 | External clock and word rates specified. Bit-exact arithmetic and reset timing tested for the rejected 64 × 4 chain | **Pending.** Verify the RTL sample history, first strobe phase and spacing from reset, digital discard count, polarity, DC codes, rounding ties and saturation. Combine the verified input history with #3’s worst analog settling edge for row 3.7 | #1 timing, #2 RTL, #3 analog settling |
 
 For integration, the proposed ±1.60 V linear input range and the blocker
 pin limits await qualification. The usable arbitrary-phase tone band is
@@ -187,7 +188,7 @@ differences, each deliberate:
 | Area | ≤ 0.40 mm²; stretch ≤ 0.25 mm² | row 2.10, same | — |
 | — | no SFDR row | row 2.6 adds ≥ 80 dB; stretch ≥ 90 dB | a converter table without SFDR cannot be compared with public parts |
 | — | no swing row | row 2.9 adds the `70 %` integrator swing bound | the `CLAUDE.md` rule, stated as a testable row |
-| — | "digital `sinc³` decimation filter" | §3 proposes CIC5 ÷64 followed by droop compensation and recursive ÷4 | The upstream uses CIC4 plus an FIR. [DR-0002](decision-records/0002-decimator-architecture.md) records the change needed for 16 kS/s and the folded-noise limit |
+| — | "digital `sinc³` decimation filter" | §3 specifies ratio 256. Topology selection is pending | The upstream uses CIC4 plus an FIR. [DR-0002](decision-records/0002-decimator-architecture.md) records why the evaluated candidates failed the 16 kS/s mode's requirements |
 
 ## 6. Sources
 

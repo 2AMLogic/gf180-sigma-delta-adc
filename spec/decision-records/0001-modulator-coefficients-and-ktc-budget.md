@@ -415,14 +415,14 @@ non-idealities of #3 have to live on against the 74 dB row.
 Adopt the cross-check approach of
 [sky130 DR-001 at `9e7fbce1`](https://github.com/2AMLogic/sky130-sigma-delta-adc/blob/9e7fbce1cecad19c9907977535ad8bae1cd82695/spec/decisions/DR-001-evidence-split.md).
 A long spectral record at 16 kS/s needs 2^16 retained PCM words. In the
-proposed recursive chain (DR-0002), the number of active modulator
+rejected 19th-order recursive chain (DR-0002), the number of active modulator
 clocks through the last strobe for `N` retained words is
 `256·(B + 10003 + N) + 64`. The first `B` frames blank the filter
 for analog settling, then 10003 words are discarded for digital settling.
 The final 64 clocks account for the registered MAC output. For `N = 65536`
 this takes 19,338,048 clocks (4.721203125 s), plus 256 clocks per blanking
-frame. Use the implemented first strobe and verified discard if #2
-revises the schedule.
+frame. Size the qualification capture using the selected filter's
+implemented first strobe and verified discard.
 Use short T transients to validate a non-ideal behavioral model, then
 use that model for the long records. The following is the proposed
 qualification protocol for #3 in conjunction with the implemented

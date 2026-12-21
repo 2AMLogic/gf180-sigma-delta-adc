@@ -40,17 +40,22 @@ reproduced by one command. The SQNR figures are quantization-only: the
 loop is ideal, has no thermal noise and no non-ideality, and they are never
 to be quoted as SNDR.
 
-## Proposed recursive decimator
+## Recursive decimator candidate
 
 The [near-edge qualification record](records/20261220-232716-b2ee1be.md)
-gives the commands and results for rows 3.1–3.8. Run
-`check_recursive_decimator.py response dc pcm replays blockers` for the
-quantized CIC5 ÷64, equalizer and 19th-order elliptic ÷4. The `dc` gate
-grades the original 850 exact cases and 28,724 near-edge cases. It checks
-the +51/511 V_REF counterexample using both the signed fold and fixed-point
-outputs before rounding. The `pcm` gate cross-checks all 21 earlier FIR
-failures and the original +0.192 V control. The blocker sweep grades
-both fixed-point outputs before rounding and final PCM16.
+gives the earlier passing results for the quantized CIC5 ÷64, equalizer
+and 19th-order elliptic ÷4. The
+[exact DC counterexample record](records/20261221-011634-8f0fc43.md)
+withdraws this candidate. Run `check_recursive_decimator.py response dc`
+to reproduce the passing response and eight failing exact DC orbits.
+The `dc` gate compares the signed fold and settled fixed-point MACs before
+PCM rounding and exits 1 for this candidate.
+
+The `dc-samples` command retains the original 850 exact cases, 28,724
+near-edge cases and the +51/511 V_REF control. The `pcm` command
+cross-checks all 21 earlier FIR failures and the original +0.192 V
+control. The `blockers` sweep grades both fixed-point outputs before
+rounding and final PCM16.
 
 The `replays` command requires 102 sufficient upper bounds at the original
 phases. It accepts `--workers` to grade ratios in parallel. The
