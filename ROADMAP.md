@@ -33,7 +33,9 @@ record are the append-only records under `sim/`, `verification/`, `flow/` and
   place-and-route request with a placeholder top-level name
   ([`flow/request-par.json`](flow/request-par.json)) and a bootstrap klt pin
   that requires only `drc` ([`layout/toolchain.json`](layout/toolchain.json)).
-- **No CI.** There is no `.github/workflows/` on `main` (noted in #2).
+- **Decimator CI is pending (#2).** [CodeQL's Python analysis](https://github.com/2AMLogic/gf180-sigma-delta-adc/actions/runs/50761536954/job/156641888651)
+  passed on `771849e`. That commit has no checked-in `.github/workflows/`.
+  Issue #2 calls for CI to run the reuse check and the cocotb decimator tests.
 - **The specification work is in an open, unmerged pull request, #5.** It is
   not on `main` and nothing in it is ratified. As its own description reports:
   all rows remain proposed; the modulator coefficients and `kT/C` budget have
@@ -49,9 +51,13 @@ record are the append-only records under `sim/`, `verification/`, `flow/` and
    PR #5, `loom:changes-requested` and holding an operator decision). Per #5,
    a replacement needs a conservative bound on folded noise across the
    admitted DC levels, input/DAC gains and loop ratios, then throughput,
-   startup, power and area estimates and an updated reuse plan. Ratification
-   follows [`CLAUDE.md`](CLAUDE.md): an EE review and a market review by
-   distinct non-authors, then the operator; agents do not set `RATIFIED`.
+   startup, power and area estimates and an updated reuse plan. Open the spec
+   PR with `Status: proposed`. Before requesting review, push `Status: RATIFIED`
+   for the full spec or mark only the rows proposed for partial ratification.
+   An EE reviewer and a separate market reviewer review that commit. Neither
+   may have authored the PR or the design. The operator then ratifies the
+   reviewed commit. Merge it once `2am/ratification` is green. A new push
+   requires fresh reviews before operator ratification ([`CLAUDE.md`](CLAUDE.md)).
 
 ## Next
 
@@ -129,11 +135,11 @@ Only what the repository already rules out:
    the whole macro. If no decimator that meets the proposed folded-noise row
    fits the area target, which gives way: the area row, the folded-noise row,
    or the 16 kS/s / 8 kHz interface?
-3. The README and `CLAUDE.md` say "`sinc³` decimation filter" and `OSR = 128`;
-   #2 and PR #5 find the source filter is CIC plus FIR and the decimation
-   ratio the 16 kS/s output needs is 256. Should the README and `CLAUDE.md`
-   wording be corrected when the specification is ratified, and under which
-   issue?
+3. The README and `CLAUDE.md` both describe a `sinc³` decimation filter.
+   The README gives `OSR = 128`. #2 and PR #5 find the source filter is CIC
+   plus FIR and the decimation ratio the 16 kS/s output needs is 256. Should
+   the README and `CLAUDE.md` wording be corrected when the specification is
+   ratified, and under which issue?
 4. No issue covers analog layout, modulator-plus-decimator integration or
    extracted verification. Should these be opened now as blocked placeholders,
    or only once #3 and #4 have produced evidence?
