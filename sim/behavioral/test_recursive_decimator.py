@@ -1,6 +1,8 @@
-"""Regression coverage for the proposed recursive decimator (DR-0002)."""
+"""Regression coverage for the recursive decimator candidate (DR-0002)."""
 
+import io
 import unittest
+from contextlib import redirect_stdout
 from fractions import Fraction
 
 import check_recursive_decimator as check
@@ -16,6 +18,18 @@ class RecursiveDecimatorTests(unittest.TestCase):
 
     def test_ee_near_edge_dc_control(self):
         check.check_near_edge_control()
+
+    def test_review_dc_orbits_reject_the_candidate(self):
+        output = io.StringIO()
+        with redirect_stdout(output), self.assertRaisesRegex(AssertionError, "Row 3.5"):
+            check.check_dc()
+        failures = [
+            line.split()[2] for line in output.getvalue().splitlines() if line.startswith("FAIL DC ")
+        ]
+        self.assertCountEqual(
+            failures,
+            ["-3/1535", "3/1535", "-4/2047", "4/2047", "-3/3071", "3/3071", "-6/3071", "6/3071"],
+        )
 
     def test_capture_ends_at_last_requested_strobe(self):
         blanking = 3

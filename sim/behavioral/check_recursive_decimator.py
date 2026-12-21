@@ -1,4 +1,4 @@
-"""Run the proposed recursive decimator against the DR-0002 behavioral gates."""
+"""Grade the DR-0002 recursive decimator candidate."""
 
 import argparse
 import math
@@ -18,6 +18,13 @@ NEAR_EDGE_DC = Fraction(51, 511)
 # denominators also produce doubled periods, and the longer ones test higher
 # harmonics even when the fundamental is in band.
 NEAR_EDGE_DENOMINATORS = (*range(249, 257), *range(500, 516), 767, 769, 1023, 1025)
+# At unity gain and r=3/10, the reset orbit has these periods at both signs.
+REVIEW_DC = (
+    (Fraction(3, 1535), 1535),
+    (Fraction(4, 2047), 24564),
+    (Fraction(3, 3071), 3071),
+    (Fraction(6, 3071), 12284),
+)
 
 
 def check_response():
@@ -46,8 +53,8 @@ def check_response():
     assert abs(filt.response(0) - 1) < 1e-14 and ripple <= 0.1 and mask >= 0
 
 
-def folded_bands(bits, prefix):
-    """Signed DFT of a proven period; include every coherent alias at each strobe."""
+def periodic_bands(bits, prefix):
+    """Return in-band, transition and stopband coefficients at the output phase."""
     n = len(bits)
     bins = np.fft.fft(bits) / n
     k = np.arange(n)
@@ -56,10 +63,15 @@ def folded_bands(bits, prefix):
     # Last CIC sample before the result at edge 319+256*j comes from
     # edge 255+256*j. Include the alignment of the proven orbit after reset.
     bins *= filt.response(f) * np.exp(2j * np.pi * signed * (255 - prefix) / n)
-    words = n // math.gcd(n, model.DECIM)
-    index = (k * (model.DECIM // math.gcd(n, model.DECIM))) % words
+    stride = math.gcd(n, model.DECIM)
+    words = n // stride
+    index = (k * (model.DECIM // stride)) % words
     bands = []
-    for mask in ((abs(f) > 8000) & (abs(f) < 24000), abs(f) >= 24000):
+    # Compare the exact input bin frequencies to the edges before rounding.
+    hz_times_period = abs(signed) * int(model.FS_HZ)
+    inband = hz_times_period <= 8000 * n
+    stopband = hz_times_period >= 24000 * n
+    for mask in (inband, ~(inband | stopband), stopband):
         out = np.zeros(words, complex)
         np.add.at(out, index[mask], bins[mask])
         bands.append(out)
@@ -67,7 +79,7 @@ def folded_bands(bits, prefix):
 
 
 def fold(bits, prefix, scale):
-    transition, stop = folded_bands(bits, prefix)
+    _, transition, stop = periodic_bands(bits, prefix)
     powers = [scale**2 * np.vdot(a, a).real for a in (transition, stop, transition + stop)]
     return (*powers[:2], powers[2] - sum(powers[:2]), powers[2])
 
@@ -129,10 +141,63 @@ def check_near_edge_control():
     assert abs(math.sqrt(serial) - math.sqrt(spectral)) <= scale * (error + 2 * tail)
 
 
-def check_dc():
+def check_sampled_dc():
     check_near_edge_control()
     grade_dc_families("Original", dc.dc_families(), 850)
     grade_dc_families("Near-edge", near_edge_dc_families(), 28724)
+
+
+def review_dc_power(level, period):
+    """Compare the signed fold with one settled word period of fixed-point MACs."""
+    result = dc.exact_cycle(level, dc.DC_RATIO_STRESS, max_clocks=period)
+    assert result is not None, level
+    prefix, orbit = result
+    assert not prefix and len(orbit) == period, level
+    inband, transition, stop = periodic_bands(orbit, len(prefix))
+    word_period = len(inband)
+    stream = np.resize(orbit, filt.capture_clocks(word_period))
+    words = np.fromiter(filt.pcm_counts(stream), dtype=np.int64)
+    assert len(words) == filt.DISCARD + word_period, level
+
+    def waveform(bins):
+        return np.roll(np.fft.ifft(bins).real * word_period, -filt.DISCARD)
+
+    scale = model.V_REF_V
+    error, tail, _ = filt.error_bounds(filt.SETTLE_SAMPLES)
+    # Longer DC orbits have wanted-band lines. Subtract their filtered
+    # waveform at the actual strobe, keeping any aliases that share its bins.
+    serial = scale * (words[filt.DISCARD :] / filt.STATE - waveform(inband))
+    spectral = scale * waveform(transition + stop)
+    assert np.max(np.abs(serial - spectral)) <= scale * (error + 2 * tail), level
+    rms = math.sqrt(np.mean(spectral**2))
+    return (
+        rms**2,
+        max(0.0, rms - scale * error) ** 2,
+        (rms + scale * error) ** 2,
+        float(np.mean(serial**2)),
+    )
+
+
+def check_dc():
+    failures = []
+    for magnitude, period in REVIEW_DC:
+        for level in (-magnitude, magnitude):
+            power, lower, upper, serial = review_dc_power(level, period)
+            if lower > proposal.FOLD_LIMIT or serial > proposal.FOLD_LIMIT:
+                status = "FAIL"
+            elif upper <= proposal.FOLD_LIMIT:
+                status = "PASS"
+            else:
+                status = "PENDING"
+            print(
+                f"{status} DC {level} V_REF, r={dc.DC_RATIO_STRESS}, period {period}: "
+                f"fold {power:.9e}, lower {lower:.9e}, upper {upper:.9e}, "
+                f"fixed PCM before rounding {serial:.9e} V²",
+                flush=True,
+            )
+            if status != "PASS":
+                failures.append(level)
+    assert not failures, f"Row 3.5 lacks a passing grade at {', '.join(map(str, failures))} V_REF"
 
 
 def check_replays(workers=1):
@@ -233,7 +298,7 @@ def check_pcm():
         clocks = filt.capture_clocks(length)
         stream = prefix + list(np.resize(orbit, clocks - len(prefix)))
         words = list(filt.pcm_counts(stream))[-length:]
-        transition, stop = folded_bands(orbit, len(prefix))
+        _, transition, stop = periodic_bands(orbit, len(prefix))
         waveform = np.fft.ifft(transition + stop).real * length
         target = float(level) + np.roll(waveform, -filt.DISCARD)
         assert np.max(np.abs(np.array(words) / filt.STATE - target)) <= error + 2 * tail, level
@@ -327,7 +392,7 @@ if __name__ == "__main__":
         raise RuntimeError("the grading checks require Python assertions")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "checks", nargs="+", choices=("response", "dc", "pcm", "replays", "blockers")
+        "checks", nargs="+", choices=("response", "dc", "dc-samples", "pcm", "replays", "blockers")
     )
     parser.add_argument("--workers", type=int, default=1)
     args = parser.parse_args()
@@ -340,5 +405,6 @@ if __name__ == "__main__":
             {
                 "response": check_response,
                 "dc": check_dc,
+                "dc-samples": check_sampled_dc,
                 "pcm": check_pcm,
             }[check]()
