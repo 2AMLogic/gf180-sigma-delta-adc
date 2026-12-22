@@ -11,3 +11,5 @@ Entries are grouped by date, newest first. Each entry references the merged PR o
 ## Entries
 
 ### 2026-12-21
+
+- **PR #8**: docs: write the roadmap
