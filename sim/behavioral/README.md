@@ -52,7 +52,7 @@ to a 32 kS/s output. The script commits the integer coefficients and
 regenerates them. Its gates are the quantized whole-chain response
 (ripple, exact unity DC gain, at least 80 dB at every frequency that
 folds into 0–8 kHz), the equality of a vectorized model with a serial
-register-level schedule (strobe at frame counter 52 of 128, 15 discarded
+register-level schedule (strobe at frame counter 53 of 128, 15 discarded
 words, reset), row 3.5 on 2,129 exact periodic DC orbits found by integer
 state recurrence, a control that the same orbits decimated to 16 kS/s
 exceed the row 3.5 limit, the −2 dBFS tone, and in the full run two

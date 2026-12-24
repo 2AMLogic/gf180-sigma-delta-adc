@@ -64,6 +64,9 @@ R_STRESS = Fraction(3, 10)
 COUNTEREXAMPLES = ((Fraction(3, 1535), 1535), (Fraction(4, 2047), 24564),
                    (Fraction(3, 3071), 3071), (Fraction(6, 3071), 12284))
 EDGE_ORBIT = (Fraction(511, 261631), 784893)
+LONG_WORDS = 1 << 17  # DR-0001 section 4 long record
+EDGE_REACH_HZ = 4 * F_OUT / LONG_WORDS  # main lobe of the 4-term window
+QUANT_SHARE_V2 = model.SHARE["quantization"] * model.P_N_TOTAL
 
 
 def design_fir(n=53, weight=0.01, stop=FIRST_FOLD, pieces=16):
@@ -181,7 +184,8 @@ def periodic_orbit(level, coef, bound):
     return None, bound, 0
 
 
-def folded_spectrum(bits_period, taps=TAPS, out_decim=DECIM, oob_only=False):
+def output_lines(bits_period, taps=TAPS, out_decim=DECIM, oob_only=False):
+    """Frequencies and two-sided bin powers (V^2) of the decimated periodic record."""
     p = len(bits_period)
     y = np.fft.rfft(bits_period.astype(float))
     ks = np.arange(len(y))
@@ -195,13 +199,61 @@ def folded_spectrum(bits_period, taps=TAPS, out_decim=DECIM, oob_only=False):
     np.add.at(out, (-m[1:]) % p, np.conj(lines[1:]))
     out[m[0]] += lines[0]
     fm = np.arange(p) * model.FS_HZ / (out_decim * p)
-    power = np.abs(out) ** 2 / p ** 2 * model.V_REF_V ** 2
+    return fm, np.abs(out) ** 2 / p ** 2 * model.V_REF_V ** 2
+
+
+def folded_spectrum(bits_period, taps=TAPS, out_decim=DECIM, oob_only=False):
+    p = len(bits_period)
+    fm, power = output_lines(bits_period, taps, out_decim, oob_only)
     nyquist = model.FS_HZ / (2 * out_decim)
     pos = (fm > 0) & (fm <= BW) & (fm < nyquist)
     total = 2 * float(power[pos].sum())
     if p % 2 == 0 and nyquist <= BW:
         total += float(power[p // 2])
     return total
+
+
+def estimator_fraction(freq, words=LONG_WORDS):
+    """Share of a line's windowed power that the DR-0001 section 4 sum (bins <= L/4) keeps."""
+    n = np.arange(words)
+    a = math.tau * n / words
+    window = 0.35875 - 0.48829 * np.cos(a) + 0.14128 * np.cos(2 * a) - 0.01168 * np.cos(3 * a)
+    power = np.abs(np.fft.fft(window * np.exp(1j * math.tau * freq / F_OUT * n))) ** 2
+    return float(power[:words // 4 + 1].sum() / power.sum())
+
+
+def near_edge_cases(quick):
+    """DC levels p/(512 h p - m), whose h-th idle-line harmonic lies just above 8 kHz."""
+    ps = (63, 511) if quick else (63, 127, 255, 511, 1023)
+    hms = ((1, 1),) if quick else ((1, 1), (1, 2), (1, 3), (2, 1))
+    levels = sorted({Fraction(p, 512 * h * p - m) for p in ps for h, m in hms})
+    return [(sign * level, name) for level in levels for sign in (1, -1) for name in ("nominal", "r=3/10")]
+
+
+def near_edge_check(quick):
+    """Lines above 8 kHz that stay there (not folded) but are within the estimator's reach."""
+    rows, pending = [], []
+    for level, name in near_edge_cases(quick):
+        coef = stress_coef(R_STRESS) if name == "r=3/10" else exact_coef(model.COEF)
+        bits, _, period = periodic_orbit(level, coef, 8 * level.denominator + 16)
+        if bits is None:
+            pending.append(f"{level} V_REF, {name}")
+            continue
+        fm, power = output_lines(bits)
+        idx = np.flatnonzero((fm > BW) & (fm <= BW + EDGE_REACH_HZ))
+        if not len(idx):
+            continue
+        k = idx[power[idx].argmax()]
+        rows.append({"case": f"{level} V_REF, {name}", "period": period, "line_hz": float(fm[k]),
+                     "line_v2": 2 * float(power[k]), "above_8k_v2": 2 * float(power[idx].sum())})
+    rows.sort(key=lambda r: -r["above_8k_v2"])
+    worst = rows[0]
+    share = estimator_fraction(worst["line_hz"])
+    return {"searched": len(near_edge_cases(quick)), "pending": pending, "reach_hz": EDGE_REACH_HZ,
+            "with_line": len(rows), "worst": worst, "estimator_fraction": share,
+            "estimator_v2": share * worst["line_v2"], "rows": rows[:8],
+            "over_fold_limit": sum(r["above_8k_v2"] > FOLD_LIMIT for r in rows),
+            "quantization_share_v2": QUANT_SHARE_V2}
 
 
 def decimate(bits, taps=TAPS, rounded=True):
@@ -230,7 +282,7 @@ def decimate(bits, taps=TAPS, rounded=True):
 
 
 def serial_edges(bits, taps=TAPS, reset_edges=(), rounded=True):
-    last_mac = len(taps) - 1
+    strobe_fc = len(taps)  # upstream: dout loads one clock after the last product
     for edge, bit in enumerate(bits):
         reset = edge in reset_edges
         if edge == 0 or reset:
@@ -244,7 +296,7 @@ def serial_edges(bits, taps=TAPS, reset_edges=(), rounded=True):
         if fc < len(taps):
             sample = history[fc + fc // CIC_R]
             mac = taps[fc] * sample if fc == 0 else mac + taps[fc] * sample
-        valid = fc == last_mac
+        valid = fc == strobe_fc
         if valid:
             dout = int(max(-32768, min(32767, (mac + (1 << 21)) >> 22))) if rounded else mac
         if fc % CIC_R == CIC_R - 1:
@@ -265,7 +317,7 @@ def model_check():
     words = [d for _, d, v in serial if v]
     edges = [e for e, _, v in serial if v]
     fast = decimate(bits).tolist()
-    strobe = edges[:4] == [52, 180, 308, 436] and all(b - a == FRAME for a, b in zip(edges, edges[1:]))
+    strobe = edges[:4] == [53, 181, 309, 437] and all(b - a == FRAME for a, b in zip(edges, edges[1:]))
     steps = decimate(np.concatenate([np.full(4096, 1), np.full(4096, -1)]))
     pattern = np.tile(np.concatenate([np.ones(9), np.zeros(7)]), 256)
     code_hi = int(decimate(pattern)[-1])
@@ -485,6 +537,20 @@ def main():
     for name, start, period, fold, total, control in dc["rows"]:
         say(f"| {name} | {start} | {period} | {sci(fold)} | {sci(total)} | {sci(control)} |")
     say()
+    edge = near_edge_check(args.quick)
+    say(f"- near-edge (reported, not a gate): {edge['searched']} targeted DC cases, {len(edge['pending'])} without a "
+        f"period inside the bound; {edge['with_line']} have a line in (8000, {BW + edge['reach_hz']:.3f}] Hz. It is not "
+        f"folded, so row 3.5 does not count it. Largest: {sci(edge['worst']['line_v2'])} V² at "
+        f"{edge['worst']['line_hz']:.4f} Hz, {edge['worst']['case']}; the DR-0001 section 4 sum (bins <= L/4, "
+        f"L = 2^17) keeps {edge['estimator_fraction']:.3f} of it, {sci(edge['estimator_v2'])} V², against a "
+        f"quantization share of {sci(edge['quantization_share_v2'])} V². {edge['over_fold_limit']} cases exceed "
+        f"{sci(FOLD_LIMIT)} V² above 8 kHz. The search is targeted and gives no bound.")
+    say()
+    say("| Near-edge case | Period (clocks) | Line (Hz) | Power in (8000 Hz, +reach] (V²) |")
+    say("|---|---:|---:|---:|")
+    for r in edge["rows"]:
+        say(f"| {r['case']} | {r['period']} | {r['line_hz']:.4f} | {sci(r['above_8k_v2'])} |")
+    say()
     tone = tone_check(args.quick)
     gates["tone"] = tone["pass"]
     say(f"- tone: {'PASS' if gates['tone'] else 'FAIL'} -2 dBFS 1 kHz, {tone['n_clocks']} clocks: planning fold from "
@@ -508,7 +574,7 @@ def main():
                 f"{r['line_15k_dbfs']:.2f} | {r.get('paired_inband_peak_dbfs', float('nan')):.2f} |")
         res["blocker"] = blk
     res.update({"gates": gates, "pass": all(gates.values()), "response": resp, "model": mod, "dc": dc,
-                "tone": tone, "f_out_hz": F_OUT, "decim": DECIM, "first_fold_hz": FIRST_FOLD,
+                "tone": tone, "near_edge": edge, "f_out_hz": F_OUT, "decim": DECIM, "first_fold_hz": FIRST_FOLD,
                 "taps": list(TAPS), "discard_words": mod["impulse_last_word"],
                 "script_sha256": hashlib.sha256(open(__file__, "rb").read()).hexdigest(),
                 "modulator_check_sha256": hashlib.sha256(open(model.__file__, "rb").read()).hexdigest()})

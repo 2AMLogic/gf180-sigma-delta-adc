@@ -51,7 +51,7 @@ class Model(unittest.TestCase):
         mod = ds.model_check()
         for key in ("words_equal", "strobe_ok", "serial_unrounded_equal", "reset_restarts"):
             self.assertTrue(mod[key], key)
-        self.assertEqual(mod["first_strobe_edge"], 52)
+        self.assertEqual(mod["first_strobe_edge"], 53)
         self.assertEqual(mod["strobe_period_edges"], 128)
         self.assertEqual(mod["step_codes"], [32767, -32768])
         self.assertEqual(mod["pattern_codes"], [4096, -4096])
@@ -87,6 +87,20 @@ class Orbits(unittest.TestCase):
         self.assertLess(ds.folded_spectrum(bits, oob_only=True), ds.FOLD_LIMIT)
         self.assertGreater(ds.folded_spectrum(bits, out_decim=2 * ds.DECIM), 3 * ds.FOLD_LIMIT)
 
+
+class NearEdgeLineTest(unittest.TestCase):
+    def test_line_above_8_khz_is_not_folded_but_reaches_the_estimator_sum(self):
+        level = Fraction(-255, 130559)
+        bits, _, period = ds.periodic_orbit(level, ds.stress_coef(ds.R_STRESS), 8 * level.denominator + 16)
+        self.assertEqual(period, 130559)
+        fm, power = ds.output_lines(bits)
+        near = (fm > ds.BW) & (fm <= ds.BW + ds.EDGE_REACH_HZ)
+        line = 2 * float(power[near].sum())
+        self.assertGreater(line, ds.FOLD_LIMIT)
+        self.assertGreater(line, ds.QUANT_SHARE_V2)
+        self.assertLess(ds.folded_spectrum(bits, oob_only=True), 1e-3 * ds.FOLD_LIMIT)
+        share = ds.estimator_fraction(float(fm[near][power[near].argmax()]))
+        self.assertTrue(0.5 < share < 0.75, share)
 
 if __name__ == "__main__":
     unittest.main()
