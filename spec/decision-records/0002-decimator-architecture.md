@@ -492,7 +492,8 @@ replacement response under row 3.5 after ratification.
 `y = +1` ⇔ the modulator comparator decides the second integrator's
 differential output is `≥ 0`; `din = 0` ⇔ `y = -1`. With `y = +1` the DAC
 feeds back `-V_REF` (`V_REFN` on the p side, `V_REFP` on the n side) in the
-following integrate phase. Output code `= round(value × 32768)` in 16-bit
+following integrate phase. This is negative feedback with the signs of D1 in
+DR-0001: `y = +1` steps both integrator outputs downward. Output code `= round(value × 32768)` in 16-bit
 two's complement, saturating: `+1.0 → +32767`, `-1.0 → -32768`. The
 behavioral check emits the bipolar decisions used by #2's RTL and model.
 The earlier FIR candidate's unipolar CIC has DC gain `32⁴ = 2²⁰`. After subtracting midscale, a
@@ -511,6 +512,8 @@ the rounding bias. In #2, repeat a 16-clock pattern of nine ones and
 seven zeros. Its non-DC harmonics fall at CIC nulls, leaving a settled
 mean of +0.125, centered CIC output +65536 and PCM **+4096**. Its
 complement must produce **−4096**. Test both alongside the two endpoints.
+These pattern codes depend on this CIC's nulls, which no spec row requires of
+a replacement. Row 3.8 therefore grades ±0.125 → ±4096 at the output encoder.
 
 **D7. Clock, strobe, reset, start-up (rows 3.2, 3.7).** The decimator clock
 is the modulator clock `f_s`. `dout_valid` is a one-clock strobe once per
@@ -954,7 +957,7 @@ The review found eight further admitted DC inputs that fail the same limit.
 
 After #1 selects and ratifies an architecture, #2 implements its
 coefficients, widths, strobe phase and startup schedule. Verify reset, the
-two rails, signed half-LSB ties, ±4096 codes and the fixed strobe after a
+two rails, signed half-LSB ties, ±4096 output-encoder codes and the fixed strobe after a
 second reset. Sweep the complete pin alias before and after rounding with
 #3's circuit data using D3. Recheck the DC and tone evidence using the
 signed-bin method of §3 and the actual output phase. Enforce the applicable
