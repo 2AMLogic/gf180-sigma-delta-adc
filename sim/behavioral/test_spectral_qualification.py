@@ -6,9 +6,10 @@ import unittest
 from modulator_check import rfft_mag2
 
 
-SHORT_WORDS = 1024
-LONG_WORDS = 65536
-F_OUT_HZ = 16000
+SHORT_WORDS = 2048
+LONG_WORDS = 131072
+F_OUT_HZ = 32000
+BAND_HZ = 8000
 F_TONE_HZ = 1000
 SNDR_TARGET_DB = 74
 SFDR_TARGET_DB = 80
@@ -30,7 +31,7 @@ def signal_and_residual(power):
     n = 2 * (len(power) - 1)
     k0 = F_TONE_HZ * n // F_OUT_HZ
     signal = sum(power[k0 - 4:k0 + 5])
-    residual = {k: power[k] for k in range(5, len(power))
+    residual = {k: power[k] for k in range(5, BAND_HZ * n // F_OUT_HZ + 1)
                 if abs(k - k0) > 4}
     return signal, residual
 
@@ -52,7 +53,7 @@ def required_coverage(short_words, long_words):
     """Long residual bins covered by the short masks and their lobe guards."""
     guard = 8 * long_words // short_words
     k0 = F_TONE_HZ * long_words // F_OUT_HZ
-    return {k for k in range(5, long_words // 2 + 1)
+    return {k for k in range(5, BAND_HZ * long_words // F_OUT_HZ + 1)
             if abs(k - k0) > 4 and (k <= guard or abs(k - k0) <= guard)}
 
 
@@ -102,7 +103,8 @@ def synthetic_remaining_errors(model, comparison, bounds):
 def noisy_tone(noise_dbfs=-82):
     rng = random.Random(5)
     amplitude = 10 ** (-3 / 20)
-    noise_rms = 10 ** (noise_dbfs / 20) / math.sqrt(2)
+    # noise_dbfs sets the noise in 0-8 kHz, half of the 16 kHz Nyquist span.
+    noise_rms = 10 ** (noise_dbfs / 20)
     return [amplitude * math.sin(2 * math.pi * F_TONE_HZ * i / F_OUT_HZ)
             + rng.gauss(0, noise_rms) for i in range(LONG_WORDS)]
 
@@ -123,11 +125,25 @@ class SpectralQualification(unittest.TestCase):
             with self.subTest(words=n):
                 _, residual = signal_and_residual([1.0] * (n // 2 + 1))
                 self.assertEqual(set(residual),
-                                 set(range(5, k0 - 4)) | set(range(k0 + 5, n // 2 + 1)))
+                                 set(range(5, k0 - 4)) | set(range(k0 + 5, n // 4 + 1)))
         self.assertEqual(required_coverage(SHORT_WORDS, LONG_WORDS),
                          set(range(5, 513)) | set(range(3584, 4092)) | set(range(4101, 4609)))
-        self.assertEqual(required_coverage(2048, LONG_WORDS),
+        self.assertEqual(required_coverage(4096, LONG_WORDS),
                          set(range(5, 257)) | set(range(3840, 4092)) | set(range(4101, 4353)))
+
+    def test_content_above_the_band_does_not_enter_the_grade(self):
+        clean = rounded_pcm(noisy_tone())
+        blocked = rounded_pcm(noisy_tone(), 12000, -40)
+        graded = [signal_and_residual(pcm_spectrum(x[:SHORT_WORDS])) for x in (clean, blocked)]
+        # The line changes the rounding errors, so allow a small difference.
+        self.assertAlmostEqual(sndr_db(*graded[0]), sndr_db(*graded[1]), delta=0.5)
+        self.assertGreater(sfdr_db(*graded[1]), SFDR_TARGET_DB)
+        # Summing through the 16 kHz output Nyquist would count the line.
+        power = pcm_spectrum(blocked[:SHORT_WORDS])
+        signal, residual = signal_and_residual(power)
+        unrestricted = {k: power[k] for k in range(min(residual), len(power))
+                        if k in residual or k > max(residual)}
+        self.assertLess(sndr_db(signal, unrestricted), SNDR_TARGET_DB)
 
     def test_short_agreement_cannot_qualify_hidden_spurs(self):
         samples = noisy_tone()
@@ -137,16 +153,16 @@ class SpectralQualification(unittest.TestCase):
         model_short_sfdr = sfdr_db(short_signal, short_residual)
         model_signal, model_residual = signal_and_residual(pcm_spectrum(model))
         model_long = sndr_db(model_signal, model_residual)
-        self.assertAlmostEqual(model_short, 79.865, places=3)
-        self.assertAlmostEqual(model_long, 78.863, places=3)
+        self.assertAlmostEqual(model_short, 80.111, places=3)
+        self.assertAlmostEqual(model_long, 79.040, places=3)
         self.assertGreater(model_long, SNDR_TARGET_DB)
         self.assertGreater(sfdr_db(model_signal, model_residual), SFDR_TARGET_DB)
         required = required_coverage(SHORT_WORDS, LONG_WORDS)
 
         for spur_hz, expected_short, expected_long in (
-                (15.625, 79.571, 71.180),
-                (984.375, 79.723, 71.171),
-                (1015.625, 79.775, 71.182)):
+                (15.625, 80.035, 71.196),
+                (984.375, 79.986, 71.223),
+                (1015.625, 80.033, 71.216)):
             with self.subTest(spur_hz=spur_hz):
                 comparison = rounded_pcm(samples, spur_hz)
                 short_signal, short_residual = signal_and_residual(
@@ -217,9 +233,9 @@ class SpectralQualification(unittest.TestCase):
         # passes the targets, but the long comparison fails a spectral row.
         cases = (
             ("broadband", rounded_pcm(noisy_tone(-78.5)),
-             rounded_pcm(noisy_tone(-76.5)), 0, SNDR_TARGET_DB, 73.46),
+             rounded_pcm(noisy_tone(-76.5)), 0, SNDR_TARGET_DB, 73.58),
             ("harmonic", rounded_pcm(noisy_tone(), 3000, -84.5),
-             rounded_pcm(noisy_tone(), 3000, -82.5), 1, SFDR_TARGET_DB, 79.49),
+             rounded_pcm(noisy_tone(), 3000, -82.5), 1, SFDR_TARGET_DB, 79.47),
         )
         for name, model, comparison, metric, target, expected in cases:
             with self.subTest(case=name):

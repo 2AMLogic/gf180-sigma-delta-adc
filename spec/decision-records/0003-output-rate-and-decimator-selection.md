@@ -17,7 +17,7 @@
   (regressions in `test_decimator_selection.py`), the exact-orbit records of
   DR-0002 and the EE and market key reviews of pull request #5 at `6502d50`.
 - **Spec lines affected**: `spec/target-spec.md` rows 2.2, 2.3, 3.1–3.5, 3.7
-  and the §4 table; row 2.8's output-rate mention; §5 README parity. No RTL,
+  and the §4 table; row 2.8's output-rate mention; §5 README parity; DR-0001 §4's PCM estimator and record lengths. No RTL,
   no `reuse.lock.json` and nothing under `scripts/` is added.
 
 ## Context
@@ -66,9 +66,10 @@ stretch keeps the clock and halves the bandwidth to 4 kHz at `f_out = 16 kS/s`
 
 Reason: a 16 kHz transition band, 8–24 kHz, now separates the passband
 from the first frequency that folds into it, `f_out − f_B = 24 kHz`. Content
-at 8–24 kHz reaches the output at its own frequency, outside the 0–8 kHz
-band that rows 2.4–2.6 grade. This is the geometry of the ratified sibling
-and of shipping wide-band delta-sigma parts.
+at 8–24 kHz reaches the output outside the 0–8 kHz band that rows 2.4–2.6
+grade: 8–16 kHz at its own frequency, 16–24 kHz mirrored to `32 kHz − f`.
+This is the geometry of the ratified sibling and of shipping wide-band
+delta-sigma parts.
 
 ### D2. Architecture (row 3.1)
 
@@ -102,7 +103,16 @@ The stopband is graded only where it matters: a frequency folds into
 and the CIC alone rejects the image: 94.0 dB at 120 kHz and 98.4 dB at
 136 kHz. Frequencies 8–24 kHz away from every multiple of 32 kHz are
 rejected by at least 72.6 dB (the minimum at 112.05 kHz; 145 kHz gets
-82.4 dB) and land in the output's 8–24 kHz region.
+82.4 dB) from 24 kHz upward and land in the output's 8–16 kHz region.
+
+Row 3.4 therefore also binds a **70 dB floor** at every non-folding
+frequency from 24 kHz to 2.048 MHz, so the stopband is graded across its
+whole range. This departs from the sibling's ratified 75 dB floor, which
+these coefficients do not meet (72.62 dB). The floor protects only the
+8–16 kHz part of the output, outside the graded band, where direct input
+already arrives with 0.29 dB (12 kHz) to 5.05 dB (16 kHz) of attenuation
+and the host must filter. Redesigning the FIR to reach 75 dB there would
+not remove that obligation.
 
 ### D3. Folded noise (row 3.5)
 
@@ -155,8 +165,9 @@ complete alias of −117.2 dBFS alone and −112.7 dBFS paired with a −3 dBFS
 1 kHz wanted tone; a 15 kHz blocker at −20 dBFS induces −112.4 dBFS of
 in-band error over the same wanted tone. All are below −78 dBFS.
 
-A blocker in 8–24 kHz passes to the output at its own frequency with the
-transition-band attenuation above (a −20 dBFS 15 kHz blocker leaves
+A blocker in 8–24 kHz passes to the output (at its own frequency up to
+16 kHz, mirrored to `32 kHz − f` above) with the transition-band attenuation
+above (a −20 dBFS 15 kHz blocker leaves
 −22.95 dBFS at 15 kHz). It cannot saturate the output encoder: row 2.7
 bounds the total input to ±1.60 V, so the output stays within ±0.8 of full
 scale plus noise. A host that uses the 32 kS/s words directly must filter
@@ -186,8 +197,9 @@ saturation:
 code = clamp((mac + 2²¹) >>> 22, −32768, +32767)
 ```
 
-The MAC is at most `2¹⁹·Σ|taps|`, about 2⁴², so a signed 43-bit accumulator
-suffices; #2 sizes `ACC_W` with the upstream `acc_bits_needed()` check.
+The MAC magnitude is at most `2¹⁹·Σ|taps| = 2¹⁹·412,668 ≈ 2.16e11`, about
+2^37.7, so a signed 39-bit accumulator suffices, including the rounding
+offset; #2 sizes `ACC_W` with the upstream `acc_bits_needed()` check.
 Nine-of-sixteen and seven-of-sixteen patterns settle to +4096 and −4096;
 constant ones and zeros settle to +32767 and −32768.
 
@@ -213,13 +225,26 @@ flip-flops, 0.11 mm². Scaling DR-0002's synthesized 42×22 MAC by its
 0.41 area ratio gives about 0.06 mm² for the 21×18 product; allowing
 0.05 mm² for adders, selection and control gives about 0.22 mm² of cells
 and 0.30–0.35 mm² placed at 65–75 % utilization, plus #3's analog area.
-Clocking 1,400 flip-flop pins at 4.9 fF and 4.096 MHz is 0.30 mW ungated;
-1,302 of them toggle at 128 kS/s and can be clock-gated, and the scaled MAC
+Clocking 1,400 flip-flop pins at 4.9 fF and 4.096 MHz is 0.30 mW ungated.
+The 84 CIC integrator bits update on every `f_s` edge; the 1,134 history and
+84 comb bits (1,218 flip-flops) change only at 128 kS/s and can be
+clock-gated. The scaled MAC
 switching estimate is 0.17–0.44 mW, so the planning range is 0.2–0.5 mW
 digital against the 1.0 mW allocation. These are planning estimates for
 #2 and #4 to replace with synthesis and placed activity power; the
 integrated 0.40 mm² row stays proposed until #4 reports the routed
 dimensions.
+
+### D7. Spectral estimator at 32 kS/s (rows 2.4–2.7)
+
+The 16 kS/s estimator summed every bin through the output Nyquist, which
+was the 8 kHz band edge. At 32 kS/s the output Nyquist is 16 kHz. The
+residual and spur sums therefore stop at 8 kHz inclusive (bin `L/4`);
+nothing above it enters signal, noise or spur power. The record lengths
+double to `2^11` short and `2^17` long words, which keeps the capture time,
+bin widths, bin indices and short-record coverage intervals of DR-0001 §4.
+DR-0001 §4 carries the updated protocol and
+`test_spectral_qualification.py` exercises it.
 
 ## Alternatives considered
 

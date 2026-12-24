@@ -24,6 +24,11 @@ class Response(unittest.TestCase):
         self.assertGreaterEqual(resp["stopband_min_db"], 80.0)
         self.assertLess(resp["nonfolding_min_db"], resp["stopband_min_db"])
 
+    def test_committed_taps_meet_the_row_3_4_floor_between_folding_bands(self):
+        grid = np.arange(ds.FIRST_FOLD, model.FS_HZ / 2 + 1, 5.0)
+        other = grid[~ds.folding_set(grid)]
+        self.assertGreaterEqual(chain_attenuation_db(other, ds.TAPS).min(), 70.0)
+
     def test_folding_geometry(self):
         f = np.array([24000.0, 32000.0, 39000.0, 120000.0, 136000.0, 56000.0, 64000.0,
                       8000.0, 8005.2, 16000.0, 23999.0, 40000.0, 145000.0, 2048000.0])
