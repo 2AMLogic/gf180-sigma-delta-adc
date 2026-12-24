@@ -1,13 +1,13 @@
 # Target specification — gf180 delta-sigma ADC
 
 - **Status**: **partially RATIFIED** (issue #1): only the interface rows 2.1,
-  2.2, 2.3, 2.11, 3.6 and 3.8, each marked **RATIFIED** in its table. Every other
+  2.2, 2.11, 3.6 and 3.8, each marked **RATIFIED** in its table. Every other
   row is **proposed**. The mark takes effect only when the pull request that
   carries it has its EE and market reviews and the operator's approval, and is
   merged (`CLAUDE.md` § ratification). Until then no row binds a design. A
-  ratified row's references to a proposed row (for example the blocker planning
-  figures in row 2.3 and the discard interval in row 3.8) do not ratify that
-  row or its values.
+  ratified row's references to a proposed row (for example the bandwidth `f_B`
+  in row 2.2 and the discard interval in row 3.8) do not ratify that row or its
+  values.
 - **Date**: 2026-12-20
 - **Design under spec**: 3.3 V switched-capacitor second-order single-bit
   delta-sigma modulator plus a digital decimation filter, on the `gf180mcuD`
@@ -71,7 +71,7 @@
 |---|---|---|---|---|
 | 2.1 **RATIFIED** | Modulator clock `f_s` | **4.096 MHz** | — | measure the input period (244.140625 ns), count 256 rising edges between output strobes and measure their 62.5 µs interval in RTL simulation |
 | 2.2 **RATIFIED** | Decimation ratio and oversampling ratio | **`f_s / f_out = 256`, `N = f_s/(2·f_B) = 256`** (README: `OSR = 128`) | Deferred `N = 512` stretch at 4.096 MHz and 4 kHz bandwidth (README: `OSR = 256`) | Count 256 input clocks between nominal output strobes. For future stretch verification, count 512 clocks between strobes at 8 kS/s |
-| 2.3 **RATIFIED** | Signal bandwidth and output rate | **`f_B = 8 kHz`, `f_out = f_s/256 = 16 kS/s`** | 4 kHz, 8 kS/s in the deferred row 2.2 mode | The recoverable tone band is below 8 kHz for arbitrary phase. Row 3.3 grades the filter response at 8 kHz. For a full-scale 15 kHz blocker, row 3.4’s +1.75 dB planning example allocates 44.81 dB of external attenuation at the blocker, 7 kHz above the band edge. The verified pin mask is pending. These rates do not establish that a suitable decimator exists: no evaluated filter meets rows 3.3–3.5 together with the band edge at output Nyquist, and selection is open in #1 ([DR-0002](decision-records/0002-decimator-architecture.md#architecture-selection-remains-open)). If none is found, this row returns through a decision record. Count output strobes in RTL simulation |
+| 2.3 | Signal bandwidth and output rate | **`f_B = 8 kHz`, `f_out = f_s/256 = 16 kS/s`** | 4 kHz, 8 kS/s in the deferred row 2.2 mode | The recoverable tone band is below 8 kHz for arbitrary phase. Row 3.3 grades the filter response at 8 kHz. For a full-scale 15 kHz blocker, row 3.4’s +1.75 dB planning example allocates 44.81 dB of external attenuation at the blocker, 7 kHz above the band edge. The verified pin mask is pending. These rates do not establish that a suitable decimator exists: no evaluated filter meets rows 3.3–3.5 together with the band edge at output Nyquist, and selection is open in #1 ([DR-0002](decision-records/0002-decimator-architecture.md#architecture-selection-remains-open)). If none is found, this row returns through a decision record. Count output strobes in RTL simulation |
 | 2.4 | Fixed-tone SNDR / ENOB | **`SNDR ≥ 74 dB` (`ENOB ≥ 12.0 bits`)** at `f_in = 1 kHz`, `-3 dBFS` differential, over `0–8 kHz` | Deferred `SNDR ≥ 84 dB` (`13.7 bits`) because the current noise budget exceeds the stretch allowance (DR-0001 §3) | FFT of the decimated output, ≥ 2^16 output samples, coherent tone, periodic 4-term Blackman-Harris window, exclude DC bins 0–4 and tone bin ±4, include Nyquist. Use circuit-calibrated B with passing T cross-check and circuit-derived full-band bounds (short FFT exclusions and remaining-band model error) or a qualifying long T run at every one of the 45 points. For either route, missing required bounds leave SNDR/ENOB pending. These bounds must include voltage-dependent MIM ratio distortion remaining after differential cancellation. Repeat with P evidence at the anchors (DR-0001 §4). Report achieved SNDR and ENOB at the stated tone, drive and bandwidth, and any amplitude-sweep peak separately. Ideal B gives the quantization floor |
 | 2.5 | Dynamic range | **`≥ 78 dB`** | Deferred `≥ 86 dB` because the current noise budget exceeds the stretch allowance (DR-0001 §3) | `DR = 10·log10(P_0dBFS / P_N)` with `P_N` the input-referred thermal plus quantization noise in `0–8 kHz`; grade the unweighted decimated SNDR at `-60 dBFS` plus 60 dB with circuit noise included, using the long-record, cross-check and full-band bound protocol in DR-0001 §4. Reconcile with the noise budget of [DR-0001](decision-records/0001-modulator-coefficients-and-ktc-budget.md) with component estimates checked at `125 °C` |
 | 2.6 | SFDR | **`≥ 80 dB`** at `f_in = 1 kHz`, `-3 dBFS`, over `0–8 kHz` | `≥ 90 dB` | FFT of the decimated output, largest nine-bin residual power sum in `0–8 kHz` relative to the tone; use row 2.4’s protocol at all 45 points and P anchors. SFDR remains pending until the spur bound includes residual voltage-dependent MIM ratio distortion (DR-0001 §4) |

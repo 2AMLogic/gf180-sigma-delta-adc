@@ -5,7 +5,7 @@ goes through a decision record with EE and market review, and is ratified
 only when its pull request is merged (`CLAUDE.md` § ratification).
 
 - [`target-spec.md`](target-spec.md) — the converter's single target table,
-  **partially RATIFIED** (issue #1; rows 2.1–2.3, 2.11, 3.6 and 3.8 only, all
+  **partially RATIFIED** (issue #1; rows 2.1, 2.2, 2.11, 3.6 and 3.8 only, all
   others proposed): operating conditions, converter targets and the digital
   decimation filter rows, with README parity and sources.
 - `decision-records/` — one file per decision,
