@@ -2,6 +2,8 @@
 
 - **Status**: proposed; ratified only by the operator's approval of the pull
   request that carries it (issue #1), after its EE and market reviews.
+  The target table marks rows 3.6 and 3.8 for partial ratification; rows
+  3.1–3.5 and 3.7 and this record's architecture content stay proposed.
 - **Date**: 2026-12-20
 - **Decided by**: Loom Builder agent, issue #1
 - **Evidence**: the ideal-loop bitstream noise spectrum of behavioral record
