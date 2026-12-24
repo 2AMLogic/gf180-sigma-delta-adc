@@ -1,8 +1,9 @@
 # behavioral
 
 Behavioral model of the ideal modulator loop: `modulator_check.py`, the
-testbench behind `spec/decision-records/0001-…` and `0002-…`, and its
-records under `records/` (append-only). The modulator script uses the Python
+testbench behind `spec/decision-records/0001-…` and `0002-…`, the decimator
+selection check behind `0003-…`, and their records under `records/`
+(append-only). The modulator script uses the Python
 standard library. Behavioral test discovery and the recursive-filter checks
 also use NumPy, SciPy and mpmath.
 
@@ -18,6 +19,8 @@ python3 -I sim/behavioral/modulator_check.py            # full run
 python3 -I sim/behavioral/modulator_check.py --quick    # short records, smoke only
 python3 -I sim/behavioral/modulator_check.py --write-record sim/behavioral/records
 python3 -B sim/behavioral/proposal_check.py           # supplemental feasibility checks
+uv run --no-project --with numpy==2.5.5 --with scipy==1.18.1 python -B sim/behavioral/decimator_selection.py            # full run
+uv run --no-project --with numpy==2.5.5 --with scipy==1.18.1 python -B sim/behavioral/decimator_selection.py --quick    # smoke
 ```
 
 Exit status 0 when every gate passes, 1 otherwise. The report printed on
@@ -39,6 +42,25 @@ arithmetic of decision record 0002, so every number in those records is
 reproduced by one command. The SQNR figures are quantization-only: the
 loop is ideal, has no thermal noise and no non-ideality, and they are never
 to be quoted as SNDR.
+
+## Selected decimator (DR-0003)
+
+`decimator_selection.py` grades the chain selected in
+[DR-0003](../../spec/decision-records/0003-output-rate-and-decimator-selection.md):
+a CIC of order 4 with `R = 32` and a 53-tap symmetric FIR decimating by 4
+to a 32 kS/s output. The script commits the integer coefficients and
+regenerates them. Its gates are the quantized whole-chain response
+(ripple, exact unity DC gain, at least 80 dB at every frequency that
+folds into 0–8 kHz), the equality of a vectorized model with a serial
+register-level schedule (strobe at frame counter 52 of 128, 15 discarded
+words, reset), row 3.5 on 2,129 exact periodic DC orbits found by integer
+state recurrence, a control that the same orbits decimated to 16 kS/s
+exceed the row 3.5 limit, the −2 dBFS tone, and in the full run two
+blockers. `test_decimator_selection.py` holds the regressions, including a
+33-tap design that must fail the stopband gate. The current record is
+[`records/20261224-154016-905802d.md`](records/20261224-154016-905802d.md). The quick run skips the
+larger DC denominators and the blockers. Every number the script prints
+is quantization-only and ideal-loop.
 
 ## Recursive decimator candidate
 

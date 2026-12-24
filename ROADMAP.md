@@ -11,7 +11,7 @@ up the README's design-stage ladder: `spec`, `schematic-sim`,
 friction protocol: every klayout-tools gap met on the way is filed against the
 tool, generically ([`CLAUDE.md`](CLAUDE.md)).
 
-Status as of 2026-12-21, `main` @ `771849e`. This file orders the work. It is
+Status as of 2026-12-24, `main` @ `b8f2971`. This file orders the work. It is
 not evidence and it sets no targets: the targets are the README's draft table
 until [`spec/`](spec/README.md) holds a ratified specification, and results of
 record are the append-only records under `sim/`, `verification/`, `flow/` and
@@ -36,28 +36,30 @@ record are the append-only records under `sim/`, `verification/`, `flow/` and
 - **Decimator CI is pending (#2).** [CodeQL's Python analysis](https://github.com/2AMLogic/gf180-sigma-delta-adc/actions/runs/50761536954/job/156641888651)
   passed on `771849e`. That commit has no checked-in `.github/workflows/`.
   Issue #2 calls for CI to run the reuse check and the cocotb decimator tests.
-- **The specification work is in an open, unmerged pull request, #5.** It is
-  not on `main` and nothing in it is ratified. As its own description reports:
-  all rows remain proposed; the modulator coefficients and `kT/C` budget have
-  behavioral (ideal-loop, no SPICE, no RTL) evidence; and every decimator
-  candidate evaluated so far has been rejected or withdrawn against the
-  proposed response and folded-noise rows, so the decimator architecture is
-  still open in #1.
+- **The specification is on `main` and partially ratified (PR #5).** Rows
+  2.1 (clock), 2.11 (output word), 3.6 (bitstream encoding) and 3.8 (output
+  format) are ratified; every other row is proposed. The modulator
+  coefficients and `kT/C` budget have behavioral (ideal-loop, no SPICE, no
+  RTL) evidence. Every decimator candidate evaluated at a 16 kS/s output was
+  rejected against the proposed response and folded-noise rows, because an
+  8 kHz band at a 16 kS/s output leaves no transition band. #1 now proposes
+  a 32 kS/s output (`f_out = 4·f_B`, the sibling's ratified geometry) with a
+  CIC-plus-FIR chain ([`spec/decision-records/0003`](spec/decision-records/0003-output-rate-and-decimator-selection.md)),
+  which passes those rows in the behavioral model.
 
 ## Now
 
-1. **Select a decimator architecture that meets the proposed rows, and bring
-   the target specification to ratification** (#1, `loom:very-important`;
-   PR #5, `loom:changes-requested` and holding an operator decision). Per #5,
-   a replacement needs a conservative bound on folded noise across the
-   admitted DC levels, input/DAC gains and loop ratios, then throughput,
-   startup, power and area estimates and an updated reuse plan. Open the spec
-   PR with `Status: proposed`. Before requesting review, push `Status: RATIFIED`
-   for the full spec or mark only the rows proposed for partial ratification.
-   An EE reviewer and a separate market reviewer review that commit. Neither
-   may have authored the PR or the design. The operator then ratifies the
-   reviewed commit. Merge it once `2am/ratification` is green. A new push
-   requires fresh reviews before operator ratification ([`CLAUDE.md`](CLAUDE.md)).
+1. **Ratify the 32 kS/s output rate and the selected decimator, then the
+   remaining proposed rows** (#1, `loom:very-important`). DR-0003 selects
+   CIC4 `R = 32` plus a 53-tap FIR ÷ 4 on behavioral evidence; rows 2.2, 2.3
+   and 3.1–3.5, 3.7 wait on its EE and market reviews and the operator. The
+   circuit rows 1.x, 2.4–2.10 stay proposed until #2–#4 produce evidence.
+   Before requesting review, push `Status: RATIFIED` for the full spec or
+   mark only the rows proposed for partial ratification. An EE reviewer and
+   a separate market reviewer review that commit. Neither may have authored
+   the PR or the design. The operator then ratifies the reviewed commit.
+   Merge it once `2am/ratification` is green. A new push requires fresh
+   reviews before operator ratification ([`CLAUDE.md`](CLAUDE.md)).
 
 ## Next
 
@@ -65,10 +67,13 @@ In dependency order, as the tracker records it. All three are parked
 (`loom:blocked`) today; see the next section.
 
 2. **Pin the reused decimator RTL and verify it in cocotb + Icarus** (#2):
-   a hash lock and `REUSE.md` for the files taken from
-   [`sky130-sigma-delta-adc`](https://github.com/2AMLogic/sky130-sigma-delta-adc),
-   a reuse check, bit-true and FFT SNDR tests against the spec's rows, results
-   recorded as "simulated RTL, no timing", and a CI job to run them.
+   a hash lock for the files taken from
+   [`sky130-sigma-delta-adc`](https://github.com/2AMLogic/sky130-sigma-delta-adc)
+   and listed in [`REUSE.md`](REUSE.md), `rtl/decimator.v` retargeted to
+   `CIC_LOG2R = 5`, `FIR_LOG2D = 2`, `N_TAPS = 53`, `COEF_W = 18` with the
+   coefficients of DR-0003, a reuse check, bit-true and FFT SNDR tests
+   against the spec's rows, results recorded as "simulated RTL, no timing",
+   and a CI job to run them.
 3. **Design the analog half across the 45 PVT corners** (#3): gf180mcuD 3.3 V
    OTA, non-overlapping clock generator, comparator and the second-order
    switched-capacitor modulator, holding the `<= 70%` OTA output-swing rule up
@@ -98,8 +103,8 @@ The README's stage ladder and layout name these, but no issue covers them yet:
 
 | Item | Waiting on |
 |---|---|
-| PR #5 (`loom:operator`) | The operator decision posted in #5: seek partial ratification of six interface rows now, or keep every row proposed until a passing decimator is selected. |
-| #2 | #1: which filter to port is a spec choice. The curator found the source decimator is a CIC-plus-FIR chain, not the `sinc³` the README and `CLAUDE.md` name, so the RTL cannot be pinned before the decimator rows are settled. |
+| #1 rows 2.2, 2.3, 3.1–3.5, 3.7 (proposed) | The EE and market reviews and the operator's ratification of the 32 kS/s output rate and the selected chain (DR-0003). |
+| #2 | #1: the decimator rows of DR-0003 are selected but not ratified. Feasibility work may start against them (the 2026-12-21 settlement on #1). |
 | #3 | #1 (parked by the curator on the specification). |
 | #4 | #2: it consumes the pinned RTL and the top-level name #2 fixes. |
 
@@ -130,16 +135,15 @@ Only what the repository already rules out:
 1. The settlement on #1 that lets feasibility work in #2 and #3 start against
    the proposed interface was auto-selected, not an operator ruling. Does the
    operator confirm it, and should `loom:blocked` then come off #2 and #3?
-2. PR #5 reports a placed digital area estimate of 0.46-0.53 mm² for the
-   withdrawn decimator candidate, above the README's `<= 0.40 mm²` target for
-   the whole macro. If no decimator that meets the proposed folded-noise row
-   fits the area target, which gives way: the area row, the folded-noise row,
-   or the 16 kS/s / 8 kHz interface?
-3. The README and `CLAUDE.md` both describe a `sinc³` decimation filter.
-   The README gives `OSR = 128`. #2 and PR #5 find the source filter is CIC
-   plus FIR and the decimation ratio the 16 kS/s output needs is 256. Should
-   the README and `CLAUDE.md` wording be corrected when the specification is
-   ratified, and under which issue?
+2. DR-0003 plans 0.30-0.35 mm² of placed digital logic for the selected
+   decimator, before the analog area, against the README's `<= 0.40 mm²`
+   target for the whole macro. If #4's routed dimensions exceed the target,
+   which gives way: the area row, or the history register's implementation?
+3. The README and `CLAUDE.md` both describe a `sinc³` decimation filter at
+   a "16 kS/s Nyquist output rate" with `OSR = 128`. The selected chain is
+   CIC plus FIR at `f_s/128 = 32 kS/s`. Should the README's output-rate cell
+   and the `sinc³` wording be corrected when DR-0003 is ratified, and under
+   which issue?
 4. No issue covers analog layout, modulator-plus-decimator integration or
    extracted verification. Should these be opened now as blocked placeholders,
    or only once #3 and #4 have produced evidence?
