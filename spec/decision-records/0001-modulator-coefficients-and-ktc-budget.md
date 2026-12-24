@@ -551,6 +551,9 @@ Sum the nine tone bins `k₀−4 … k₀+4` for signal power `S`. Exclude
 DC bins 0–4 and those nine tone bins from the residual noise/distortion
 power `E`. Sum every other bin up to and including 8 kHz (bin `L/4`). Bins
 above 8 kHz, including the 16 kHz output Nyquist, enter neither `S` nor `E`.
+The limit is by bin index: window leakage from a line just above 8 kHz into
+bins `≤ L/4` stays in `E`. Ideal-loop DC inputs can place a line of about
+3.3e-9 V² there ([DR-0003](0003-output-rate-and-decimator-selection.md) D3).
 `SNDR = 10·log10(S/E)` and row 2.5 uses `SNDR + 60 dB` at −60 dBFS.
 For SFDR, use the largest sum over a nine-bin window centered at any
 retained residual bin (clip at DC and at 8 kHz and omit excluded bins),

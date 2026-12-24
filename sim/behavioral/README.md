@@ -58,7 +58,7 @@ state recurrence, a control that the same orbits decimated to 16 kS/s
 exceed the row 3.5 limit, the −2 dBFS tone, and in the full run two
 blockers. `test_decimator_selection.py` holds the regressions, including a
 33-tap design that must fail the stopband gate. The current record is
-[`records/20261224-154016-905802d.md`](records/20261224-154016-905802d.md). The quick run skips the
+[`records/20261224-173614-7cb1933.md`](records/20261224-173614-7cb1933.md). The quick run skips the
 larger DC denominators and the blockers. Every number the script prints
 is quantization-only and ideal-loop.
 

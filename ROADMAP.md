@@ -71,7 +71,7 @@ In dependency order, as the tracker records it. All three are parked
    [`sky130-sigma-delta-adc`](https://github.com/2AMLogic/sky130-sigma-delta-adc)
    and listed in [`REUSE.md`](REUSE.md), `rtl/decimator.v` retargeted to
    `CIC_LOG2R = 5`, `FIR_LOG2D = 2`, `N_TAPS = 53`, `COEF_W = 18` with the
-   coefficients of DR-0003 and the source changes of its D5, a reuse check, bit-true and FFT SNDR tests
+   coefficients of DR-0003 and the source change of its D5, a reuse check, bit-true and FFT SNDR tests
    against the spec's rows, results recorded as "simulated RTL, no timing",
    and a CI job to run them.
 3. **Design the analog half across the 45 PVT corners** (#3): gf180mcuD 3.3 V

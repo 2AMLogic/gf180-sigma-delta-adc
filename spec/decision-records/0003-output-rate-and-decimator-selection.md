@@ -11,10 +11,11 @@
   [DR-0002](0002-decimator-architecture.md). DR-0002's rejected candidates,
   counterexamples and grading methods remain evidence and are not withdrawn.
 - **Evidence**: the selection record
-  [`sim/behavioral/records/20261224-154016-905802d.md`](../../sim/behavioral/records/20261224-154016-905802d.md),
+  [`sim/behavioral/records/20261224-173614-7cb1933.md`](../../sim/behavioral/records/20261224-173614-7cb1933.md),
   produced by
   [`decimator_selection.py`](../../sim/behavioral/decimator_selection.py)
-  (regressions in `test_decimator_selection.py`), the exact-orbit records of
+  (regressions in `test_decimator_selection.py`; it supersedes record
+  `20261224-154016-905802d`, run with the strobe at frame counter 52), the exact-orbit records of
   DR-0002 and the EE and market key reviews of pull request #5 at `6502d50`.
 - **Spec lines affected**: `spec/target-spec.md` rows 2.2, 2.3, 3.1–3.5, 3.7
   and the §4 table; row 2.8's output-rate mention; §5 README parity; DR-0001 §4's PCM estimator and record lengths. No RTL,
@@ -78,7 +79,8 @@ delta-sigma parts.
 FIR that decimates by 4 (128 kS/s to 32 kS/s).** Total ratio 128. In the
 upstream RTL ([`REUSE.md`](../../REUSE.md) §1) this is
 `CIC_LOG2R = 5`, `FIR_LOG2D = 2`, `N_TAPS = 53`, `COEF_W = 18`,
-`COEF_FRAC = 18`; `FIR_LOG2D` keeps the upstream default and the CIC gains
+`COEF_FRAC = 22` (the upstream output shift, D5; the coefficient scale
+stays `2⁻¹⁸`); `FIR_LOG2D` keeps the upstream default and the CIC gains
 one bit of ratio. "`sinc³`" in the README and `CLAUDE.md` is shorthand for
 this chain; neither file is edited by this record.
 
@@ -114,6 +116,14 @@ already arrives with 0.29 dB (12 kHz) to 5.05 dB (16 kHz) of attenuation
 and the host must filter. Redesigning the FIR to reach 75 dB there would
 not remove that obligation.
 
+The folding-band bound is 80 dB where the sibling ratifies 90 dB (80 dB is
+its fallback). The sibling states its 90 dB against an 80 dB SNDR target.
+This block targets 74 dB SNDR and 78 dB DR (rows 2.4, 2.5), and row 3.4
+limits the complete alias to −78 dBFS: 80 dB puts a 0 dBFS folding source
+2 dB below that limit, which covers the +1.75 dB analog gain allowance of
+DR-0002 D3 without external attenuation. The measured
+93.65 dB is margin, not a bound that a later coefficient set must meet.
+
 ### D3. Folded noise (row 3.5)
 
 The row keeps its limit: out-of-band content folded into 0–8 kHz at most
@@ -147,9 +157,41 @@ budgeted in DR-0001.
 
 In-band idle lines below 8 kHz are the modulator's own output and no
 decimator removes them. The counterexample orbits carry 2.2e-12 to
-2.3e-10 V² of such content, within DR-0001's 10 % quantization share
-(`3.17e-9 V²`). A line within one measurement bin of 8 kHz is attributed by
-the measurement's resolution, not by the decimator.
+2.3e-10 V² of such content.
+
+**Lines just above 8 kHz are reclassified, not attenuated.** At 32 kS/s a
+bitstream line at 8000.03 Hz stays at 8000.03 Hz in the output, where the
+chain gain is about 0 dB. It is not folded, so row 3.5 (content strictly
+above 8 kHz folded into 0–8 kHz) does not count it. The spectral estimator
+of rows 2.4–2.6 sums bins through `L/4` (DR-0001 §4), and the 4-term window
+spreads such a line into those bins, so those rows do count part of it. The
+2,129 orbits of the table do not show how large such lines are. A targeted
+search of DC levels `p/(512·h·p − m)` (80 cases, nominal and loop ratio
+3/10; 8 have no period inside the bound) finds:
+
+| Quantity | Value |
+|---|---|
+| Largest line in (8000, 8000.98] Hz | 3.27e-9 V² at 8000.061 Hz, −255/130559 `V_REF`, r = 3/10 |
+| Cases above row 3.5's 6.34e-10 V² in that interval | 36 |
+| Share the §4 sum keeps of the largest line, `L = 2^17` | 0.631 (2.06e-9 V²) |
+| DR-0001 quantization share (10 % of the DR budget) | 3.17e-9 V² |
+
+So one such line, charged whole, is 103 % of the planning quantization share
+and 10 % of the row 2.5 noise budget (about 0.43 dB of DR); the §4 long
+record charges 65 % of the share for the largest one. The share of a line
+that the sum keeps depends on its offset from bin `L/4`, so the whole line
+is the planning figure. The search is targeted: it is neither exhaustive nor
+a bound.
+
+The two estimators are kept, with that split: row 3.5 grades what the
+decimator folds, and rows 2.4–2.6 grade what appears in bins `≤ L/4`, keeping
+their limits and their inclusive band edge. Excluding bin `L/4` from §4 would
+drop the line from every row, and counting it in row 3.5 would fail that row
+for content that no practical filter separates from the passband edge. The
+cost is that these DC inputs can consume the whole quantization share of rows
+2.4 and 2.5. #3 has to show the rows are met with its non-ideal bitstreams,
+where noise may or may not break the orbits; no credit is taken for that
+here.
 
 ### D4. Blockers (row 3.4)
 
@@ -182,8 +224,8 @@ simultaneously from their old states, modulo `2²¹`. On edges 31, 63, 95 and
 delays, then shifts the centred sample (`unipolar − 2¹⁹`, signed 21-bit)
 into a 54-entry history. At `fc = k < 53` the single multiplier forms
 `taps[k]` times the frame-start history entry `k + floor(k/32)`; the
-strobe `dout_valid` asserts for one clock at `fc = 52`, so word `j`
-appears at edge `128j + 52`. The first active edge after reset is edge 0;
+strobe `dout_valid` asserts for one clock at `fc = 53`, the edge after
+the last product, so word `j` appears at edge `128j + 53`. The first active edge after reset is edge 0;
 synchronous active-high reset clears every register, `dout`, `dout_valid`
 and the frame counter, and restarts this phase. The serial reference model
 and a vectorized model agree word for word, including across a reset
@@ -201,30 +243,27 @@ The MAC magnitude is at most `2¹⁹·Σ|taps| = 2¹⁹·412,668 ≈ 2.16e11`, a
 2^37.7, so a signed 39-bit accumulator suffices, including the rounding
 offset; #2 sizes `ACC_W` with the upstream `acc_bits_needed()` check.
 The pinned upstream `rtl/decimator.v` (blob `2d997887…`) does not give this
-behavior by changing `CIC_LOG2R`, `N_TAPS`, `COEF_W` and `ACC_W` alone. #2
-also makes three source changes:
+behavior by changing `CIC_LOG2R`, `N_TAPS`, `COEF_W` and `ACC_W` alone.
 
-1. **Strobe one clock earlier.** Upstream registers the last product into
-   `acc` and loads `dout` on the following edge (`fc == N_TAPS`, which would
-   be 53). Here the final product is added into the output path: on the edge
-   with `fc = N_TAPS − 1 = 52`, `dout` takes the rounded, saturated value of
-   `acc + prod`, and `dout_valid` is set from the same condition. This puts
-   the multiplier, adder, rounding and saturation in one clock period, which
-   #2 checks in timing.
-2. **Output shift 22.** Upstream shifts by `COEF_FRAC = 18`, which is right
-   only for its 17-bit CIC word. The shift and its half-LSB rounding constant
-   become `COEF_FRAC + CIC_W − 17 = COEF_FRAC + 4·(CIC_LOG2R − 4) = 22`.
-   `COEF_FRAC` stays 18, the coefficient scale.
-3. **Coefficient index.** Upstream pads `fc` to the 6-bit `decimator_coef`
-   port with `6 − FC_W` zeros. `FC_W` is 7 here, so #2 passes `fc[5:0]`
-   (indices 0–52; the product is unused from `fc = 53`) or widens the port.
+The strobe needs no change: upstream loads `dout` and sets `dout_valid` at
+`fc == N_TAPS = 53`, which fits the 7-bit counter and the 128-clock frame.
+The output shift needs no change either: `COEF_FRAC` is read only by the
+rounding constant `1 <<< (COEF_FRAC − 1)` and the shift `>>> COEF_FRAC`, so
+setting it to `COEF_FRAC + 4·(CIC_LOG2R − 4) = 22` gives both for the 21-bit
+CIC word. The coefficient scale `2⁻¹⁸` lives in the committed integers, not in
+that parameter. #2 makes one source change:
+
+- **Coefficient index.** Upstream pads `fc` to the 6-bit `decimator_coef`
+  port with `6 − FC_W` zeros. `FC_W` is 7 here, a negative replication count,
+  so #2 passes `fc[5:0]` (indices 0–52; the product is unused from `fc = 53`)
+  or widens the port.
 
 Nine-of-sixteen and seven-of-sixteen patterns settle to +4096 and −4096;
 constant ones and zeros settle to +32767 and −32768.
 
 Discard the first 15 words after each reset: a decision at edge 0 reaches
 CIC samples 0–3 and so words 1–15. The first retained word is word 16 at
-edge 1972, 481.4 µs after reset. With `S` the first post-reset input edge
+edge 1973, 481.7 µs after reset. With `S` the first post-reset input edge
 that #3 establishes as settled, the first word whose whole input history
 is settled is the one-based index
 
@@ -232,7 +271,7 @@ is settled is the one-based index
 1 + ceil((S + 1796)/128)
 ```
 
-at edge `128·(word − 1) + 52`. The digital discard is 15 words against
+at edge `128·(word − 1) + 53`. The digital discard is 15 words against
 10,004 for the withdrawn 19th-order chain.
 
 ### D6. Planning cost
@@ -284,7 +323,7 @@ DR-0001 §4 carries the updated protocol and
   geometry; the FIR needs about 20 taps at 64 kS/s but needs a droop
   equaliser for 0.26 dB of fifth-order droop and wider 26-bit samples.
   The order-4 chain reuses the upstream structure, with the parameter and
-  source changes of D2 and D5.
+  source change of D2 and D5.
 - **A relaxed folded-noise row at 16 kS/s** (allow idle lines in the
   transition band to exceed 2 %). Rejected: it would loosen a row to
   admit a known failure instead of removing its cause.
@@ -296,7 +335,7 @@ DR-0001 §4 carries the updated protocol and
   target table records that its "16 kS/s Nyquist output rate" becomes
   32 kS/s when the README is next touched, as its `OSR` cell already
   implies.
-- #2 retargets `rtl/decimator.v` with the parameters above and the source changes of D5,
+- #2 retargets `rtl/decimator.v` with the parameters above and the source change of D5,
   generates the coefficient file from the committed integers, verifies the
   schedule,
   reset, strobe phase, rounding ties and saturation in cocotb, and grades
@@ -307,5 +346,9 @@ DR-0001 §4 carries the updated protocol and
   dominant digital state and the 0.40 mm² row remains open until placed
   dimensions exist.
 - A host that wants 16 kS/s words decimates the 32 kS/s output by two
-  after its own low-pass filter; that filter needs a 16 kHz transition
-  band, not a brick wall.
+  after its own low-pass filter, and faces the geometry DR-0002 rejected:
+  8–16 kHz folds into 0–8 kHz. Protecting a passband up to `f_p < 8 kHz`
+  leaves a transition band from `f_p` to `16 kHz − f_p`, at most 8 kHz wide
+  from the 8 kHz point to the top of the 32 kS/s spectrum and none for
+  `f_p = 8 kHz`. The filter must suppress 16 kHz, which folds to DC and which
+  this chain attenuates by only 5.05 dB.
