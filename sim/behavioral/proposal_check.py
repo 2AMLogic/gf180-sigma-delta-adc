@@ -401,8 +401,11 @@ def main():
           f'worst bitstream fundamental gain {blocker_gain[0]:+.4f} dB at {blocker_gain[1]}.')
     print(f'Worst 1 kHz rounded PCM alias {pcm[0]:.4f} dBFS at {pcm[1]}.', flush=True)
     dc = [pcm_words(([1] * ones + [-1] * (16 - ones)) * 1100)[-1] for ones in (0, 7, 9, 16)]
+    # Exact values at the rounding stage, independent of the CIC (mac = value * 2^37).
+    encoder = [rounded_pcm(sign * (1 << 34)) for sign in (1, -1)]
     ties = [rounded_pcm(mac) for mac in (-(1 << 21) - 1, -(1 << 21), (1 << 21) - 1, 1 << 21)]
     print(f'\nSettled DC PCM (0, 7, 9, 16 ones per 16 bits): {dc}.')
+    print(f'Output encoder at exact +0.125 and -0.125: {encoder}.')
     print(f'Rounding around negative and positive half-LSB ties: {ties}.')
     gates = {
         'passband ripple': pb_max - pb_min <= 0.1,
@@ -414,6 +417,7 @@ def main():
         'sampled blocker gain': blocker_gain[0] <= 1.75,
         'rounded blocker alias': pcm[0] <= -78,
         'DC and rounding': dc == [-32768, -4096, 4096, 32767] and ties == [-1, 0, 0, 1],
+        'direct output encoder': encoder == [4096, -4096],
     }
     print('\n## Gates\n')
     for name, passed in gates.items():

@@ -30,6 +30,16 @@ def reference_words(bits, taps):
     return expected
 
 
+class OutputEncoder(unittest.TestCase):
+    def test_exact_values_at_the_rounding_stage(self):
+        # Rows 2.11 and 3.8: the MAC holds value * 2^37 before rounding.
+        full_scale = 1 << 37
+        self.assertEqual(proposal.rounded_pcm(full_scale // 8), 4096)
+        self.assertEqual(proposal.rounded_pcm(-full_scale // 8), -4096)
+        self.assertEqual(proposal.rounded_pcm(full_scale), 32767)
+        self.assertEqual(proposal.rounded_pcm(-full_scale), -32768)
+
+
 class FoldedNoise(unittest.TestCase):
     def test_revised_fir_meets_fold_allocation_at_free_running_dc(self):
         cycle = dc_alias_check.dc_cycle()
