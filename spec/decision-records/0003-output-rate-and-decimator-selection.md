@@ -182,7 +182,7 @@ simultaneously from their old states, modulo `2²¹`. On edges 31, 63, 95 and
 delays, then shifts the centred sample (`unipolar − 2¹⁹`, signed 21-bit)
 into a 54-entry history. At `fc = k < 53` the single multiplier forms
 `taps[k]` times the frame-start history entry `k + floor(k/32)`; the
-strobebe `dout_valid` asserts for one clock at `fc = 52`, so word `j`
+strobe `dout_valid` asserts for one clock at `fc = 52`, so word `j`
 appears at edge `128j + 52`. The first active edge after reset is edge 0;
 synchronous active-high reset clears every register, `dout`, `dout_valid`
 and the frame counter, and restarts this phase. The serial reference model
@@ -200,6 +200,25 @@ code = clamp((mac + 2²¹) >>> 22, −32768, +32767)
 The MAC magnitude is at most `2¹⁹·Σ|taps| = 2¹⁹·412,668 ≈ 2.16e11`, about
 2^37.7, so a signed 39-bit accumulator suffices, including the rounding
 offset; #2 sizes `ACC_W` with the upstream `acc_bits_needed()` check.
+The pinned upstream `rtl/decimator.v` (blob `2d997887…`) does not give this
+behavior by changing `CIC_LOG2R`, `N_TAPS`, `COEF_W` and `ACC_W` alone. #2
+also makes three source changes:
+
+1. **Strobe one clock earlier.** Upstream registers the last product into
+   `acc` and loads `dout` on the following edge (`fc == N_TAPS`, which would
+   be 53). Here the final product is added into the output path: on the edge
+   with `fc = N_TAPS − 1 = 52`, `dout` takes the rounded, saturated value of
+   `acc + prod`, and `dout_valid` is set from the same condition. This puts
+   the multiplier, adder, rounding and saturation in one clock period, which
+   #2 checks in timing.
+2. **Output shift 22.** Upstream shifts by `COEF_FRAC = 18`, which is right
+   only for its 17-bit CIC word. The shift and its half-LSB rounding constant
+   become `COEF_FRAC + CIC_W − 17 = COEF_FRAC + 4·(CIC_LOG2R − 4) = 22`.
+   `COEF_FRAC` stays 18, the coefficient scale.
+3. **Coefficient index.** Upstream pads `fc` to the 6-bit `decimator_coef`
+   port with `6 − FC_W` zeros. `FC_W` is 7 here, so #2 passes `fc[5:0]`
+   (indices 0–52; the product is unused from `fc = 53`) or widens the port.
+
 Nine-of-sixteen and seven-of-sixteen patterns settle to +4096 and −4096;
 constant ones and zeros settle to +32767 and −32768.
 
@@ -264,8 +283,8 @@ DR-0001 §4 carries the updated protocol and
 - **CIC of order 5 with `R = 64` and an FIR decimating by 2.** Same
   geometry; the FIR needs about 20 taps at 64 kS/s but needs a droop
   equaliser for 0.26 dB of fifth-order droop and wider 26-bit samples.
-  The order-4 chain reuses the upstream structure with one parameter
-  changed.
+  The order-4 chain reuses the upstream structure, with the parameter and
+  source changes of D2 and D5.
 - **A relaxed folded-noise row at 16 kS/s** (allow idle lines in the
   transition band to exceed 2 %). Rejected: it would loosen a row to
   admit a known failure instead of removing its cause.
@@ -277,8 +296,9 @@ DR-0001 §4 carries the updated protocol and
   target table records that its "16 kS/s Nyquist output rate" becomes
   32 kS/s when the README is next touched, as its `OSR` cell already
   implies.
-- #2 retargets `rtl/decimator.v` with the parameters above, generates the
-  coefficient file from the committed integers, verifies the schedule,
+- #2 retargets `rtl/decimator.v` with the parameters above and the source changes of D5,
+  generates the coefficient file from the committed integers, verifies the
+  schedule,
   reset, strobe phase, rounding ties and saturation in cocotb, and grades
   the quantized chain against rows 3.3–3.5 with #3's bitstreams.
 - #3 is unaffected in coefficients, swing, noise and matching. Its
