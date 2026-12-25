@@ -169,7 +169,7 @@ def main(block: str, report_path: str) -> int:
     mim = any("cap_mim" in p.read_text() for p in netlists[:-1])
     sections = ("`mimcap_typical` only, at every point (the ff/ss MIM sections are not swept here)"
                 if mim else "none (no capacitor model instantiated; bench loads are ideal)")
-    lines = [f"# {block} PVT record {rid}", "",
+    lines = [f"# {block} {'PVT' if grid is GRID else 'single-point'} record {rid}", "",
              f"- **Verdict**: {status} ({len(points)}/{len(grid)} points, {missed} with a missed limit, "
              f"{len(problems)} run problems)",
              "- **Evidence class**: transistor-level ngspice, pre-layout schematic netlist",
@@ -178,8 +178,10 @@ def main(block: str, report_path: str) -> int:
              f"host; klt `{prov.get('klt_version') or prov.get('tool', {}).get('version')}`",
              f"- **Batch job**: `{env.get('remote', {}).get('job_id')}`" if env.get("remote")
              else "- **Batch job**: none (run locally)",
-             "- **Model sections**: MOS `typical` (tt) / `ff` / `ss` / `fs` / `sf` from "
-             f"`libs.tech/ngspice/sm141064.ngspice` with `design.ngspice`; MIM: {sections}",
+             "- **Model sections**: MOS "
+             + ("`typical` (tt) / `ff` / `ss` / `fs` / `sf`" if grid is GRID else "`typical` (tt)")
+             + " from `libs.tech/ngspice/sm141064.ngspice` with `design.ngspice`; MIM: "
+             + (sections if grid is GRID or not mim else "`mimcap_typical`"),
              "- **Grid**: process x (-40, 27, 125) C x (2.97, 3.30, 3.63) V" if grid is GRID
              else "- **Grid**: one nominal point (typical/27C/3.30V); this is not PVT evidence",
              ""]
