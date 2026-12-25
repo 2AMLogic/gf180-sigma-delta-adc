@@ -26,6 +26,13 @@ uv run --no-project --with numpy==2.5.5 --with scipy==1.18.1 python -B sim/behav
 Exit status 0 when every gate passes, 1 otherwise. The report printed on
 stdout is the record's body.
 
+[`scripts/check.sh`](../../scripts/check.sh) runs the discovery command above
+verbosely on Python 3.12 (`UV_PYTHON` overrides) with these pins; `npm test`
+and CI ([`ci.yml`](../../.github/workflows/ci.yml)) call it. It exits nonzero
+when a `test_*.py` file contributes no test or when the `--with` pins in this
+README differ from its own. `BEHAVIORAL_DIR=<dir> scripts/check.sh` points the
+test step at another directory.
+
 | Gate | Limit |
 |---|---|
 | Estimator self-test: 1 kHz tone in white noise | SQNR within ±1.0 dB of the closed-form value |

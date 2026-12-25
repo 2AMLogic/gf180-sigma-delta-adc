@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
+
+BEHAVIORAL_DIR="${BEHAVIORAL_DIR:-sim/behavioral}"
+BEHAVIORAL_PINS=("numpy==2.5.5" "scipy==1.18.1" "mpmath==1.4.1")
+BEHAVIORAL_README="sim/behavioral/README.md"
+export UV_PYTHON="${UV_PYTHON:-3.12}"
+
+LOG="$(mktemp)"
+trap 'rm -f "$LOG"' EXIT
+failed=""
+
+step() {
+  local name="$1"
+  shift
+  echo "== $name"
+  if "$@"; then
+    echo "-- $name: PASS"
+  else
+    echo "-- $name: FAIL"
+    failed="$failed $name"
+  fi
+}
+
+readme_pins() {
+  local expected actual
+  expected="$(printf '%s\n' "${BEHAVIORAL_PINS[@]}" | sort)"
+  actual="$(grep -oE -- '--with[= ][A-Za-z0-9_.-]+==[0-9][0-9A-Za-z.]*' "$BEHAVIORAL_README" \
+    | sed -E 's/^--with[= ]//' | sort -u)"
+  if [ "$expected" = "$actual" ]; then
+    echo "README pins agree with $0: ${BEHAVIORAL_PINS[*]}"
+    return 0
+  fi
+  echo "the --with pins in $BEHAVIORAL_README differ from $0 (< script, > README):"
+  diff <(printf '%s\n' "$expected") <(printf '%s\n' "$actual") || true
+  return 1
+}
+
+behavioral_tests() {
+  local with=() pin status files file module missing=() rc
+  if ! command -v uv >/dev/null; then
+    echo "uv is not installed; see https://docs.astral.sh/uv/getting-started/installation/"
+    return 1
+  fi
+  for pin in "${BEHAVIORAL_PINS[@]}"; do
+    with+=(--with "$pin")
+  done
+  uv run --no-project "${with[@]}" python -IB -m unittest discover -s "$BEHAVIORAL_DIR" -v 2>&1 | tee "$LOG"
+  status="${PIPESTATUS[0]}"
+  rc=0
+  if [ "$status" -ne 0 ]; then
+    echo "unittest exited $status"
+    rc=1
+  fi
+  shopt -s nullglob
+  files=("$BEHAVIORAL_DIR"/test_*.py)
+  shopt -u nullglob
+  if [ "${#files[@]}" -eq 0 ]; then
+    echo "no test_*.py files under $BEHAVIORAL_DIR"
+    return 1
+  fi
+  for file in "${files[@]}"; do
+    module="$(basename "$file" .py)"
+    grep -qF "($module." "$LOG" || missing+=("$module")
+  done
+  if [ "${#missing[@]}" -ne 0 ]; then
+    echo "no tests ran from: ${missing[*]}"
+    return 1
+  fi
+  echo "tests ran from ${#files[@]} test files under $BEHAVIORAL_DIR"
+  return "$rc"
+}
+
+step "readme-pins" readme_pins
+step "behavioral-tests" behavioral_tests
+
+if [ -n "$failed" ]; then
+  echo "checks failed:$failed" >&2
+  exit 1
+fi
+echo "all checks passed"
