@@ -9,21 +9,10 @@ end of the following ``phi1`` with the value at the end of that integrate phase.
 
 from __future__ import annotations
 
-from bisect import bisect_right
-
-from deadtime import crossings
+from deadtime import crossings, interpolate
 
 IDEAL_STEP_V = -0.225
 GUARD_S = 1e-9  # the complements switch slightly before the true phases
-
-
-
-def _at(time, values, t):
-    i = bisect_right(time, t)
-    if not 0 < i < len(time):
-        raise ValueError(f"time {t} outside the record")
-    frac = (t - time[i - 1]) / (time[i] - time[i - 1])
-    return values[i - 1] + frac * (values[i] - values[i - 1])
 
 
 def _falls(time, values, level):
@@ -44,17 +33,17 @@ def evaluate(waveform, vdd):
     keep_prev = next(t for t in p2 if t > prev)
     nominal = last + (keep_prev - prev)
     hold_end = next(t for t in p1 if t > last - 2e-9)
-    settled = _at(time, d, time[-1] - 1e-9)
-    before = _at(time, d, keep_prev)
+    settled = interpolate(time, d, time[-1] - 1e-9)
+    before = interpolate(time, d, keep_prev)
     step = settled - before
     if abs(step) < 0.01:
         raise ValueError("no integration step in the stretched phase")
     return {
-        "settle_err_int_pct": 100 * (_at(time, d, nominal) - settled) / abs(step),
-        "hold_err_pct": 100 * (_at(time, d, hold_end) - before) / abs(step),
+        "settle_err_int_pct": 100 * (interpolate(time, d, nominal) - settled) / abs(step),
+        "hold_err_pct": 100 * (interpolate(time, d, hold_end) - before) / abs(step),
         "step_v": step,
         "step_ratio": step / IDEAL_STEP_V,
-        "ocm_err_mv": 1e3 * (_at(time, ocm, nominal) - 1.65),
+        "ocm_err_mv": 1e3 * (interpolate(time, ocm, nominal) - 1.65),
         "vod_end_v": settled,
         "tau_window_ns": 1e9 * (nominal - last),
     }

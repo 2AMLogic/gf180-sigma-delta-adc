@@ -15,6 +15,8 @@ Standard library only.
 
 from __future__ import annotations
 
+from bisect import bisect_right
+
 
 def crossings(time, values, level):
     """Return ``[(t, rising)]`` for every crossing of ``level``, interpolated."""
@@ -24,6 +26,18 @@ def crossings(time, values, level):
         if (a < 0) != (b < 0):
             out.append((time[i - 1] + (time[i] - time[i - 1]) * a / (a - b), b >= 0))
     return out
+
+
+def interpolate(time, values, t):
+    """Value at ``t``, linear between the two samples that bracket it.
+
+    Raises ``ValueError`` unless ``time[0] <= t < time[-1]``.
+    """
+    i = bisect_right(time, t)
+    if not 0 < i < len(time):
+        raise ValueError(f"time {t} outside the record")
+    frac = (t - time[i - 1]) / (time[i] - time[i - 1])
+    return values[i - 1] + frac * (values[i] - values[i - 1])
 
 
 def active_intervals(time, values, vdd, threshold=0.2, complement=False):

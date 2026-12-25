@@ -8,8 +8,9 @@ Usage (from the repository root, numpy not needed):
     python3 sim/record_subblocks.py <bench> <scratch>/report.json
 
 ``<bench>`` is ``clkgen``, ``comparator``, ``ota_ac``, ``ota_slew``,
-``ota_settle`` or ``dac_sign``; the three ``ota_*`` benches live under
-``sim/ota``.  ``dac_sign`` (``sim/modulator``) is a single nominal point, not
+``ota_settle``, ``ota_settle_mimff``, ``ota_settle_mimss`` or ``dac_sign``; the
+``ota_*`` benches live under ``sim/ota``.  The two ``_mim*`` requests run the
+``ota_settle`` deck at the other two MIM corners.  ``dac_sign`` (``sim/modulator``) is a single nominal point, not
 a PVT grid.  Writes,
 without overwriting, ``sim/<dir>/records/<id>-<bench>.md`` and
 ``<id>-<bench>.report.json.gz``.  A grid with a missing point, an errored
@@ -71,6 +72,8 @@ DAC_SIGN = [
 # benches whose figures come from the waveform: (reduction, figures)
 WAVEFORM = {"clkgen": (clkgen_eval.evaluate, CLKGEN),
             "ota_settle": (settling_eval.evaluate, SETTLE),
+            "ota_settle_mimff": (settling_eval.evaluate, SETTLE),
+            "ota_settle_mimss": (settling_eval.evaluate, SETTLE),
             "dac_sign": (dac_sign_eval.evaluate, DAC_SIGN)}
 
 
@@ -78,6 +81,22 @@ def includes(deck: Path) -> list:
     """The committed netlists a bench deck pulls in."""
     return [(deck.parent / m).resolve() for m in
             re.findall(r'^\.include "(\.\./[^"]+)"', deck.read_text(), re.M)]
+
+
+def mim_sections(request: dict) -> list:
+    """The MIM library sections a request selects, over all its process corners.
+
+    Raises ``ValueError`` if any corner selects none, where the library default
+    would apply silently; call it only for a bench that instantiates a MIM.
+    """
+    found = set()
+    for p in request["corners"]["process"]:
+        sections = p.get("sections", []) if isinstance(p, dict) else []
+        mim = [s for s in sections if s.startswith("mimcap_")]
+        if not mim:
+            raise ValueError(f"MIM instantiated, no mimcap_* section at corner {p}")
+        found.update(mim)
+    return sorted(found)
 
 
 def sha(path: Path) -> str:
@@ -164,10 +183,13 @@ def main(block: str, report_path: str) -> int:
 
     env = report.get("environment", {})
     prov = report.get("provenance", {})
-    netlists = includes(bench / f"{block}.spice")
-    netlists += [bench / f"{block}.spice", bench / f"{block}.request.json"]
+    request = json.loads((bench / f"{block}.request.json").read_text())
+    deck = bench / request["netlist"]
+    netlists = includes(deck)
+    netlists += [deck, bench / f"{block}.request.json"]
     mim = any("cap_mim" in p.read_text() for p in netlists[:-1])
-    sections = ("`mimcap_typical` only, at every point (the ff/ss MIM sections are not swept here)"
+    selected = ", ".join(f"`{s}`" for s in mim_sections(request)) if mim else ""
+    sections = (f"{selected} only, at every point of this record"
                 if mim else "none (no capacitor model instantiated; bench loads are ideal)")
     lines = [f"# {block} {'PVT' if grid is GRID else 'single-point'} record {rid}", "",
              f"- **Verdict**: {status} ({len(points)}/{len(grid)} points, {missed} with a missed limit, "
@@ -181,7 +203,7 @@ def main(block: str, report_path: str) -> int:
              "- **Model sections**: MOS "
              + ("`typical` (tt) / `ff` / `ss` / `fs` / `sf`" if grid is GRID else "`typical` (tt)")
              + " from `libs.tech/ngspice/sm141064.ngspice` with `design.ngspice`; MIM: "
-             + (sections if grid is GRID or not mim else "`mimcap_typical`"),
+             + (sections if grid is GRID or not mim else selected),
              "- **Grid**: process x (-40, 27, 125) C x (2.97, 3.30, 3.63) V" if grid is GRID
              else "- **Grid**: one nominal point (typical/27C/3.30V); this is not PVT evidence",
              ""]
