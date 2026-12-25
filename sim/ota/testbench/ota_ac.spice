@@ -1,0 +1,33 @@
+* OTA small-signal bench. Two copies: A = differential open loop, B = common-mode loop opened at vcmfb.
+* Each output carries 1.7 pF (DR-0001 planning load). Bias: ideal 20 uA into ibias.
+* A: the SC CMFB is replaced by its ideal average (vbias + vocm - VCM) plus 0.25 pF per output.
+* B: the real 200 fF MIM sense capacitors drive a node with a replica of the CMFB gate load; a
+*    1e9 ohm resistor sets its DC value, and L/C break the loop at the OTA's vcmfb gate.
+.include "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice"
+.include "../../../design/netlist/sd_ota.spice"
+Vdd vdd 0 3.3
+Vcm vcm 0 1.65
+Iba vdd iba 20u
+Vid id 0 dc 0 ac 1
+Eip ip vcm id 0 0.5
+Ein in vcm id 0 -0.5
+Xa ip in fa iba opa ona vdd 0 sd_ota
+Bfa fa 0 V=v(iba)+(v(opa)+v(ona))/2-v(vcm)
+C1a opa 0 1.95p
+C2a ona 0 1.95p
+Ed d 0 opa ona 1
+Ibb vdd ibb 20u
+Xb vcm vcm g ibb opb onb vdd 0 sd_ota
+C1b opb 0 1.7p
+C2b onb 0 1.7p
+XCSP opb s cap_mim_2f0_m4m5_noshield c_width=9.8e-6 c_length=9.8e-6 m=1
+XCSN onb s cap_mim_2f0_m4m5_noshield c_width=9.8e-6 c_length=9.8e-6 m=1
+XMG1 0 s 0 0 nfet_03v3 L=1u W=6u
+XMG2 0 s 0 0 nfet_03v3 L=1u W=6u
+Bs sdc 0 V=v(ibb)+(v(opb)+v(onb))/2-v(vcm)
+Rs sdc s 1e9
+Lb s g 1e9
+Cb g inj 1e9
+Vinj inj 0 dc 0 ac 1
+.save v(d) v(s) v(g) v(opa) v(ona) v(opb) v(onb) v(vcm) i(vdd)
+.end

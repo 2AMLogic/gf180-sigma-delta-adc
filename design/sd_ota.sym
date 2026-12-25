@@ -1,0 +1,33 @@
+v {xschem version=3.4.7 file_version=1.2
+* folded cascode OTA
+}
+G {}
+K {type=subcircuit
+format="@spiceprefix@name @pinlist sd_ota"
+template="name=x1
+spiceprefix=X"
+}
+V {}
+S {}
+E {}
+L 4 -60 -50 60 -50 {}
+L 4 -60 50 60 50 {}
+L 4 -60 -50 -60 50 {}
+L 4 60 -50 60 50 {}
+B 5 -62.5 -42.5 -57.5 -37.5 {name=inp dir=in pinnumber=1}
+T {inp} -55 -45 0 0 0.2 0.2 {}
+B 5 -62.5 -22.5 -57.5 -17.5 {name=inn dir=in pinnumber=2}
+T {inn} -55 -25 0 0 0.2 0.2 {}
+B 5 -62.5 -2.5 -57.5 2.5 {name=vcmfb dir=in pinnumber=3}
+T {vcmfb} -55 -5 0 0 0.2 0.2 {}
+B 5 -62.5 17.5 -57.5 22.5 {name=ibias dir=in pinnumber=4}
+T {ibias} -55 15 0 0 0.2 0.2 {}
+B 5 57.5 -42.5 62.5 -37.5 {name=outp dir=out pinnumber=5}
+T {outp} 55 -45 0 1 0.2 0.2 {}
+B 5 57.5 -22.5 62.5 -17.5 {name=outn dir=out pinnumber=6}
+T {outn} 55 -25 0 1 0.2 0.2 {}
+B 5 57.5 -2.5 62.5 2.5 {name=vdd dir=inout pinnumber=7}
+T {vdd} 55 -5 0 1 0.2 0.2 {}
+B 5 57.5 17.5 62.5 22.5 {name=vss dir=inout pinnumber=8}
+T {vss} 55 15 0 1 0.2 0.2 {}
+T {sd_ota} -55 55 0 0 0.2 0.2 {}

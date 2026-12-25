@@ -1,0 +1,29 @@
+v {xschem version=3.4.7 file_version=1.2
+* transmission gate
+}
+G {}
+K {type=subcircuit
+format="@spiceprefix@name @pinlist sd_tg"
+template="name=x1
+spiceprefix=X"
+}
+V {}
+S {}
+E {}
+L 4 -60 -40 60 -40 {}
+L 4 -60 40 60 40 {}
+L 4 -60 -40 -60 40 {}
+L 4 60 -40 60 40 {}
+B 5 -62.5 -32.5 -57.5 -27.5 {name=a dir=in pinnumber=1}
+T {a} -55 -35 0 0 0.2 0.2 {}
+B 5 -62.5 -12.5 -57.5 -7.5 {name=en dir=in pinnumber=2}
+T {en} -55 -15 0 0 0.2 0.2 {}
+B 5 -62.5 7.5 -57.5 12.5 {name=enb dir=in pinnumber=3}
+T {enb} -55 5 0 0 0.2 0.2 {}
+B 5 57.5 -32.5 62.5 -27.5 {name=b dir=out pinnumber=4}
+T {b} 55 -35 0 1 0.2 0.2 {}
+B 5 57.5 -12.5 62.5 -7.5 {name=vdd dir=inout pinnumber=5}
+T {vdd} 55 -15 0 1 0.2 0.2 {}
+B 5 57.5 7.5 62.5 12.5 {name=vss dir=inout pinnumber=6}
+T {vss} 55 5 0 1 0.2 0.2 {}
+T {sd_tg} -55 45 0 0 0.2 0.2 {}

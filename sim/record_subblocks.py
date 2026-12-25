@@ -1,0 +1,196 @@
+#!/usr/bin/env python3
+"""Turn a finished ``klt sim`` report for a sub-block bench into a record.
+
+Usage (from the repository root, numpy not needed):
+
+    klt sim sim/<dir>/testbench/<bench>.request.json --wait-for-capacity 600 \\
+        --portable-paths -o <scratch> --report-out <scratch>/report.json
+    python3 sim/record_subblocks.py <bench> <scratch>/report.json
+
+``<bench>`` is ``clkgen``, ``comparator``, ``ota_ac``, ``ota_slew`` or
+``ota_settle``; the three ``ota_*`` benches live under ``sim/ota``.  Writes,
+without overwriting, ``sim/<dir>/records/<id>-<bench>.md`` and
+``<id>-<bench>.report.json.gz``.  A grid with a missing point, an errored
+point or a missed limit is recorded as such and the script exits 1.
+"""
+
+from __future__ import annotations
+
+import datetime
+import gzip
+import hashlib
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "sim" / "analysis"))
+import clkgen_eval  # noqa: E402
+import settling_eval  # noqa: E402
+
+GRID = [(p, t, v) for p in ("typical", "ff", "ss", "fs", "sf")
+        for t in (-40, 27, 125) for v in (2.97, 3.3, 3.63)]
+
+# (name, unit, scale, lower limit, upper limit) in SI units.  Deadtime is the
+# issue #3 requirement; the others are design targets of this bench, not
+# ratified spec rows.
+CLKGEN = [
+    ("deadtime_s", "ns", 1e9, 1.5e-9, None),
+    ("deadtime_50pct_s", "ns", 1e9, 1.5e-9, None),
+    ("bottom_plate_lag_s", "ns", 1e9, 0.1e-9, None),
+    ("phi1d_on_s", "ns", 1e9, 100e-9, None),
+    ("phi2d_on_s", "ns", 1e9, 100e-9, None),
+    ("idd_avg", "uA", 1e6, None, None),
+]
+
+SETTLE = [
+    ("settle_err_int_pct", "%", 1, -0.01, 0.01),
+    ("hold_err_pct", "%", 1, -0.01, 0.01),
+    ("step_ratio", "", 1, 0.99, 1.01),
+    ("ocm_err_mv", "mV", 1, -50, 50),
+    ("step_v", "V", 1, None, None),
+    ("tau_window_ns", "ns", 1, None, None),
+]
+# benches whose figures come from the waveform: (reduction, figures)
+WAVEFORM = {"clkgen": (clkgen_eval.evaluate, CLKGEN),
+            "ota_settle": (settling_eval.evaluate, SETTLE)}
+
+
+def includes(deck: Path) -> list:
+    """The committed netlists a bench deck pulls in."""
+    return [(deck.parent / m).resolve() for m in
+            re.findall(r'^\.include "(\.\./[^"]+)"', deck.read_text(), re.M)]
+
+
+def sha(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def main(block: str, report_path: str) -> int:
+    folder = "ota" if block.startswith("ota_") else block
+    bench = ROOT / "sim" / folder / "testbench"
+    report = json.loads(Path(report_path).read_text())
+    if report.get("error"):
+        raise SystemExit(f"report is an error envelope: {report['error']}")
+    points, problems, waves = {}, [], {}
+    for c in report["corners"]:
+        key = (c["process"], c["temperature_c"], c["supply_v"]["vdd"])
+        if key in points:
+            problems.append(f"duplicate point {c['corner_id']}")
+        meas = {m["name"]: m for m in c["measurements"]}
+        values = {n: m.get("value") for n, m in meas.items()}
+        fails = [n for n, m in meas.items() if m.get("status") != "pass"]
+        if block in WAVEFORM:
+            reduce, figures = WAVEFORM[block]
+            wf = (c.get("artifacts") or {}).get("waveform")
+            try:
+                wf = Path(wf)
+                wf = wf if wf.is_absolute() else Path(report_path).parent / wf
+                values.update(reduce(json.loads(wf.read_text()), key[2]))
+                waves[c["corner_id"]] = sha(wf)
+            except (TypeError, OSError, ValueError, StopIteration, IndexError) as exc:
+                problems.append(f"{c['corner_id']}: no waveform figures ({type(exc).__name__})")
+            for name, _, _, lo, hi in figures:
+                v = values.get(name)
+                if v is None or (lo is not None and v < lo) or (hi is not None and v > hi):
+                    fails.append(name)
+        if c.get("status") != "pass" and not fails:
+            problems.append(f"{c['corner_id']}: status {c.get('status')}")
+        if any(v is None for v in values.values()):
+            problems.append(f"{c['corner_id']}: unmeasured value")
+        points[key] = (values, fails, [d["code"] for d in c.get("diagnostics", [])])
+    problems += [f"missing point {k}" for k in GRID if k not in points]
+
+    if block in WAVEFORM:
+        figures = WAVEFORM[block][1]
+        columns = [(n, u, s) for n, u, s, _, _ in figures]
+        limits = [(n, u, None if lo is None else lo * s, None if hi is None else hi * s)
+                  for n, u, s, lo, hi in figures]
+    else:
+        units = {"dB": ("dB", 1), "Hz": ("MHz", 1e-6), "deg": ("deg", 1), "rad": ("rad", 1),
+                 "V/us": ("V/us", 1), "s": ("ns", 1e9), "V": ("mV", 1e3), "A": ("uA", 1e6), "ratio": ("", 1)}
+        columns, limits = [], []
+        for m in report["corners"][0]["measurements"]:
+            u, s = units[m["unit"]]
+            columns.append((m["name"], u, s))
+        request = json.loads((bench / f"{block}.request.json").read_text())
+        for m in request["measurements"]:
+            u, s = units[m.get("unit", "V")]
+            lim = m.get("limits", {})
+            limits.append((m["name"], u,
+                           lim["min"] * s if "min" in lim else None,
+                           lim["max"] * s if "max" in lim else None))
+
+    missed = sum(1 for _, f, _ in points.values() if f)
+    status = "PASS" if not problems and not missed else "FAIL"
+    head = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, check=True,
+                          capture_output=True, text=True).stdout.strip()
+    stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d-%H%M%S")
+    rid = f"{stamp}-{head}-{block}"
+    out = ROOT / "sim" / folder / "records"
+    out.mkdir(parents=True, exist_ok=True)
+
+    env = report.get("environment", {})
+    prov = report.get("provenance", {})
+    netlists = includes(bench / f"{block}.spice")
+    netlists += [bench / f"{block}.spice", bench / f"{block}.request.json"]
+    mim = any("cap_mim" in p.read_text() for p in netlists[:-1])
+    sections = ("`mimcap_typical` only, at every point (the ff/ss MIM sections are not swept here)"
+                if mim else "none (no capacitor model instantiated; bench loads are ideal)")
+    lines = [f"# {block} PVT record {rid}", "",
+             f"- **Verdict**: {status} ({len(points)}/45 points, {missed} with a missed limit, "
+             f"{len(problems)} run problems)",
+             "- **Evidence class**: transistor-level ngspice, pre-layout schematic netlist",
+             f"- **PDK**: gf180mcuD, `{json.dumps(prov.get('pdk', {}).get('version'))}`",
+             f"- **Simulator**: ngspice {env.get('engine_version')} on the {env.get('engine_host')} "
+             f"host; klt `{prov.get('klt_version') or prov.get('tool', {}).get('version')}`",
+             f"- **Batch job**: `{env.get('remote', {}).get('job_id')}`",
+             "- **Model sections**: MOS `typical` (tt) / `ff` / `ss` / `fs` / `sf` from "
+             f"`libs.tech/ngspice/sm141064.ngspice` with `design.ngspice`; MIM: {sections}",
+             "- **Grid**: process x (-40, 27, 125) C x (2.97, 3.30, 3.63) V",
+             ""]
+    lines += [f"- `{p.relative_to(ROOT)}` sha256 `{sha(p)}`" for p in netlists]
+    lines += ["", "## Limits", "", "| Figure | Unit | Min | Max |", "|---|---|---:|---:|"]
+    lines += [f"| {n} | {u} | {'' if lo is None else f'{lo:g}'} | {'' if hi is None else f'{hi:g}'} |"
+              for n, u, lo, hi in limits if lo is not None or hi is not None]
+    lines += ["", "## Range over the grid", "", "| Figure | Unit | Min (point) | Max (point) |",
+              "|---|---|---|---|"]
+
+    def label(k):
+        return f"{k[0]}/{k[1]}C/{k[2]:.2f}V"
+
+    for n, u, s in columns:
+        have = [(v[n] * s, k) for k, (v, _, _) in points.items() if v.get(n) is not None]
+        if have:
+            lo, hi = min(have), max(have)
+            lines.append(f"| {n} | {u} | {lo[0]:.4g} ({label(lo[1])}) | {hi[0]:.4g} ({label(hi[1])}) |")
+    lines += ["", "## Every point", "",
+              "| Point | " + " | ".join(f"{n}{f' ({u})' if u else ''}" for n, u, _ in columns)
+              + " | Missed | Diagnostics |",
+              "|---|" + "---:|" * len(columns) + "---|---|"]
+    for k in GRID:
+        if k not in points:
+            lines.append(f"| {label(k)} | MISSING |")
+            continue
+        v, f, d = points[k]
+        cells = ["n/a" if v.get(n) is None else f"{v[n] * s:.4g}" for n, _, s in columns]
+        lines.append(f"| {label(k)} | " + " | ".join(cells) + f" | {', '.join(f)} | {', '.join(d)} |")
+    if problems:
+        lines += ["", "## Run problems", ""] + [f"- {p}" for p in problems]
+    if waves:
+        lines += ["", "## Waveform digests (not committed)", ""]
+        lines += [f"- {k}: `{v}`" for k, v in sorted(waves.items())]
+
+    raw = gzip.compress(json.dumps(report, sort_keys=True).encode(), mtime=0)
+    with open(out / f"{rid}.report.json.gz", "xb") as fh:
+        fh.write(raw)
+    with open(out / f"{rid}.md", "x") as fh:
+        fh.write("\n".join(lines) + "\n")
+    print(f"{status}: sim/{folder}/records/{rid}.md")
+    return 0 if status == "PASS" else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(*sys.argv[1:]))
