@@ -304,7 +304,7 @@ the rest.
 
 **Deferred spectral stretches (rows 2.4 and 2.5).** The README's 84 dB
 SNDR and 86 dB DR stretches cannot be supported by this nominal
-16 kS/s, 8 kHz noise budget. At 125 °C the estimated first OTA thermal
+8 kHz noise budget. At 125 °C the estimated first OTA thermal
 term alone is 5.457e-9 V². For the two stretch goals, the total allowed
 noise (plus distortion for SNDR) would be:
 
@@ -414,7 +414,8 @@ non-idealities of #3 have to live on against the 74 dB row.
 
 Adopt the cross-check approach of
 [sky130 DR-001 at `9e7fbce1`](https://github.com/2AMLogic/sky130-sigma-delta-adc/blob/9e7fbce1cecad19c9907977535ad8bae1cd82695/spec/decisions/DR-001-evidence-split.md).
-A long spectral record at 16 kS/s needs 2^16 retained PCM words. In the
+A long spectral record at 32 kS/s needs 2^17 retained PCM words
+([DR-0003](0003-output-rate-and-decimator-selection.md) D7). In the
 rejected 19th-order recursive chain (DR-0002), the number of active modulator
 clocks through the last strobe for `N` retained words is
 `256·(B + 10003 + N) + 64`. The first `B` frames blank the filter
@@ -474,8 +475,8 @@ decimator from #2.
    integrate phase and both decision streams. Pass both bitstreams
    through the same implementation-verified, bit-exact decimator of
    #2, with its actual integer coefficients, rounding, saturation and startup
-   discard. Start with 2^10 retained PCM words per drive (15.625 Hz
-   bins, 64 coherent tone cycles). Size the capture as 1,024 retained words
+   discard. Start with 2^11 retained PCM words per drive (15.625 Hz
+   bins, 64 coherent tone cycles). Size the capture as 2,048 retained words
    after the selected filter's verified startup and pipeline latency, using
    the architecture-dependent rule given for the long capture above. As a
    historical example only, the withdrawn 19th-order recursive schedule
@@ -505,9 +506,9 @@ decimator from #2.
    at the corresponding PVT point and drive **and** establish circuit-derived
    bounds on the full long-record spectrum, including the short FFT's
    excluded bands and the remaining-band model error described below. Run at
-   least 2^16 retained PCM words using the same circuit-derived parameters
+   least 2^17 retained PCM words using the same circuit-derived parameters
    and decimator (0.24414 Hz bins, 4096 coherent 1 kHz cycles at exactly
-   2^16 words). Grade SNDR/ENOB and SFDR at −3 dBFS and 0.8 reference,
+   2^17 words). Grade SNDR/ENOB and SFDR at −3 dBFS and 0.8 reference,
    and DR at −60 dBFS with noise included. Retain the short T and long
    calibrated B bitstreams or phase-preserving complex spectra before
    decimation for DR-0002 §3's folded-noise check, along with the
@@ -540,25 +541,29 @@ independently of the cross-check tolerances.
 #### PCM spectral estimator and full-band qualification bounds
 
 For rows 2.4–2.7, use retained, rounded 16-bit PCM samples, a power-of-two
-record length `L`, `Δf = 16000/L` Hz and coherent 1 kHz tone bin
-`k₀ = L/16`. Apply the periodic four-term Blackman-Harris window
+record length `L`, `Δf = 32000/L` Hz and coherent 1 kHz tone bin
+`k₀ = L/32`. Apply the periodic four-term Blackman-Harris window
 `w[n] = 0.35875 − 0.48829 cos(2πn/L) + 0.14128 cos(4πn/L) − 0.01168 cos(6πn/L)`.
 With `X[k] = FFT(w[n]·x[n])`, one-sided bin power is
 `p[k] = d[k]·|X[k]|²/(L·Σw[n]²)`, where `d[k] = 1` at DC and Nyquist
 and `2` elsewhere. Use the same voltage or normalized PCM units throughout.
 Sum the nine tone bins `k₀−4 … k₀+4` for signal power `S`. Exclude
 DC bins 0–4 and those nine tone bins from the residual noise/distortion
-power `E`. Sum every other bin through Nyquist inclusive.
+power `E`. Sum every other bin up to and including 8 kHz (bin `L/4`). Bins
+above 8 kHz, including the 16 kHz output Nyquist, enter neither `S` nor `E`.
+The limit is by bin index: window leakage from a line just above 8 kHz into
+bins `≤ L/4` stays in `E`. Ideal-loop DC inputs can place a line of about
+3.3e-9 V² there ([DR-0003](0003-output-rate-and-decimator-selection.md) D3).
 `SNDR = 10·log10(S/E)` and row 2.5 uses `SNDR + 60 dB` at −60 dBFS.
 For SFDR, use the largest sum over a nine-bin window centered at any
-retained residual bin (clip at DC/Nyquist and omit excluded bins),
+retained residual bin (clip at DC and at 8 kHz and omit excluded bins),
 so a spur's windowed power is included even when it spans several bins.
 Report the center frequency and the power relative to the signal.
 
 | Retained PCM words | Bin width | Excluded DC bins | Tone bin / excluded bins | First retained bin | Retained bins adjoining the tone |
 |---|---:|---|---|---:|---|
-| 1,024 | 15.625 Hz | 0–4 (0–62.5 Hz) | 64 / 60–68 (937.5–1062.5 Hz) | 5 (78.125 Hz) | 59, 69 (921.875, 1078.125 Hz) |
-| 65,536 | 0.244140625 Hz | 0–4 (0–0.9765625 Hz) | 4096 / 4092–4100 (999.0234375–1000.9765625 Hz) | 5 (1.220703125 Hz) | 4091, 4101 (998.779296875, 1001.220703125 Hz) |
+| 2,048 | 15.625 Hz | 0–4 (0–62.5 Hz) | 64 / 60–68 (937.5–1062.5 Hz) | 5 (78.125 Hz) | 59, 69 (921.875, 1078.125 Hz) |
+| 131,072 | 0.244140625 Hz | 0–4 (0–0.9765625 Hz) | 4096 / 4092–4100 (999.0234375–1000.9765625 Hz) | 5 (1.220703125 Hz) | 4091, 4101 (998.779296875, 1001.220703125 Hz) |
 
 A passing short comparison alone leaves low-frequency noise, idle tones,
 slow settling and close-in tone sidebands unresolved. For each corner,
@@ -566,12 +571,12 @@ drive, mismatch case requiring spectral qualification and extracted
 anchor, identify the long-record residual bins inside these short-record
 frequency intervals (endpoints inclusive):
 
-- DC through `8·Δf_short` (125 Hz for 1,024 words).
-- `f_in ± 8·Δf_short` (875–1125 Hz for 1,024 words).
+- DC through `8·Δf_short` (125 Hz for 2,048 words).
+- `f_in ± 8·Δf_short` (875–1125 Hz for 2,048 words).
 
 These intervals cover the short exclusions plus a four-bin guard for the
 Blackman-Harris main lobe. Intersect them with the long-record residual
-bins (exclude only the long FFT's DC and tone bins). At 65,536 words the
+bins (exclude only the long FFT's DC and tone bins). At 131,072 words the
 required coverage is bins 5–512 and 3584–4091 / 4101–4608. Recalculate
 these intervals using the actual short and long record lengths if either
 is extended. Account for window sidelobes, off-bin tones, drift and any
@@ -660,17 +665,17 @@ target's allowed power, the model cannot qualify that row until tighter
 circuit evidence or a qualifying long circuit record establishes a pass.
 
 **Synthetic qualification regression.** The [spectral qualification test](../../sim/behavioral/test_spectral_qualification.py)
-uses a −3 dBFS, 1 kHz sine and Gaussian white noise (RMS
-`10^(−82/20)/sqrt(2)` in full-scale units, seed 5), rounded to signed
-16-bit PCM. It adds a −75 dBFS sine to the comparison stream before
-rounding, using the opening 1,024 samples and all 65,536 samples of
+uses a −3 dBFS, 1 kHz sine at 32 kS/s and Gaussian white noise (RMS
+`10^(−82/20)` in full-scale units over the 16 kHz Nyquist span, seed 5),
+rounded to signed 16-bit PCM. It adds a −75 dBFS sine to the comparison stream before
+rounding, using the opening 2,048 samples and all 131,072 samples of
 the same records. The short and long SNDR results in dB are:
 
 | Injected spur | Short model | Short comparison | Long model | Long comparison |
 |---|---:|---:|---:|---:|
-| 15.625 Hz | 79.865 | 79.571 | 78.863 | 71.180 |
-| 984.375 Hz | 79.865 | 79.723 | 78.863 | 71.171 |
-| 1015.625 Hz | 79.865 | 79.775 | 78.863 | 71.182 |
+| 15.625 Hz | 80.111 | 80.035 | 79.040 | 71.196 |
+| 984.375 Hz | 80.111 | 79.986 | 79.040 | 71.223 |
+| 1015.625 Hz | 80.111 | 80.033 | 79.040 | 71.216 |
 
 Each short SNDR and SFDR difference is below 3 dB, and the long model
 exceeds 74 dB SNDR and 80 dB SFDR. The qualification test stays pending
@@ -687,8 +692,8 @@ shows the metric at risk (all values in dB relative to the tone).
 
 | Case / metric | Short model | Short comparison | Long model | Long comparison | Covered bins only | Full-band bound |
 |---|---:|---:|---:|---:|---:|---:|
-| Broadband / SNDR | 76.14 | 74.21 | 75.43 | 73.46 | 75.31 | 73.46 |
-| 3 kHz harmonic / SFDR | 81.22 | 79.21 | 81.49 | 79.49 | 81.49 | 79.49 |
+| Broadband / SNDR | 76.51 | 74.56 | 75.57 | 73.58 | 75.46 | 73.58 |
+| 3 kHz harmonic / SFDR | 81.53 | 79.50 | 81.47 | 79.47 | 81.47 | 79.47 |
 
 Exact comparison power in every guarded bin alone produces a false pass
 in both cases. The regression obtains the remaining-band excess bounds

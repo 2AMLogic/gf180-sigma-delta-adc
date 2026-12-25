@@ -16,26 +16,31 @@ The architecture being ported: a second-order single-bit switched-capacitor
 delta-sigma modulator and its CIC-plus-FIR decimation filter, verified on
 sky130 at 1.8 V. Decisions:
 [DR-0001](spec/decision-records/0001-modulator-coefficients-and-ktc-budget.md),
-[DR-0002](spec/decision-records/0002-decimator-architecture.md).
+[DR-0002](spec/decision-records/0002-decimator-architecture.md),
+[DR-0003](spec/decision-records/0003-output-rate-and-decimator-selection.md).
+DR-0003 selects the upstream CIC-plus-FIR chain retargeted to a 32 kS/s
+output (`CIC_LOG2R = 5`, `FIR_LOG2D = 2`, `N_TAPS = 53`, `COEF_W = 18`).
 The rejected recursive candidates used the upstream registered CIC
-structure, strobe and output conventions as references. Architecture
-selection remains open in #1. Issue #2 will confirm retargeted files for
-the selected design and enforce those pins.
+structure, strobe and output conventions as references. Issue #2 retargets
+the files marked retargeted below and enforces those pins.
 
 | File at the pinned commit | Git blob id | Use | Consumer |
 |---|---|---|---|
-| [`rtl/decimator.v`](https://github.com/2AMLogic/sky130-sigma-delta-adc/blob/6185d49a3e84e7877945826710365d2f6a8f8e50/rtl/decimator.v) | `2d997887cafa39c9fb776b472da0aecb48cd70a9` | **reference** for the registered CIC, single-clock valid, synchronous reset and saturated signed PCM. Retargeting depends on the architecture | #1, #2 |
-| [`verification/decimator/model.py`](https://github.com/2AMLogic/sky130-sigma-delta-adc/blob/6185d49a3e84e7877945826710365d2f6a8f8e50/verification/decimator/model.py) | `6992525137453ab2f6e7f30ad44602e9a56796ca` | **reference** for checks of registered CIC timing and cycle-by-cycle output | #1, #2 |
-| [`verification/decimator/response.py`](https://github.com/2AMLogic/sky130-sigma-delta-adc/blob/6185d49a3e84e7877945826710365d2f6a8f8e50/verification/decimator/response.py) | `781ba7b47a0b5dc8e47f5c38e1200a3f5038fc5f` | **reference** for whole-chain response checks. The alias bands at 16 kS/s are contiguous | #1, #2 |
+| [`rtl/decimator.v`](https://github.com/2AMLogic/sky130-sigma-delta-adc/blob/6185d49a3e84e7877945826710365d2f6a8f8e50/rtl/decimator.v) | `2d997887cafa39c9fb776b472da0aecb48cd70a9` | **retargeted**: the registered CIC, serial single-tap FIR schedule, single-clock valid, synchronous reset and saturated signed PCM, with `CIC_LOG2R = 5`, `FIR_LOG2D = 2` (unchanged), `N_TAPS = 53`, `COEF_W = 18`, `COEF_FRAC = 22` (used only as the output shift and rounding constant) and `ACC_W` sized by #2 (39 bits suffice). The upstream strobe at `fc = N_TAPS` is kept. Parameters alone are not enough: #2 changes one thing in the source, taking the 6-bit coefficient index from the 7-bit frame counter ([DR-0003](spec/decision-records/0003-output-rate-and-decimator-selection.md) D2, D5) | #2 |
+| [`verification/decimator/model.py`](https://github.com/2AMLogic/sky130-sigma-delta-adc/blob/6185d49a3e84e7877945826710365d2f6a8f8e50/verification/decimator/model.py) | `6992525137453ab2f6e7f30ad44602e9a56796ca` | **reference** for checks of registered CIC timing and cycle-by-cycle output; constants updated for the 53-tap, ÷4 chain | #2 |
+| [`verification/decimator/response.py`](https://github.com/2AMLogic/sky130-sigma-delta-adc/blob/6185d49a3e84e7877945826710365d2f6a8f8e50/verification/decimator/response.py) | `781ba7b47a0b5dc8e47f5c38e1200a3f5038fc5f` | **reference** for whole-chain response checks. At 32 kS/s the graded frequencies are those within 8 kHz of each multiple of 32 kHz ([DR-0003](spec/decision-records/0003-output-rate-and-decimator-selection.md) D2) | #2 |
+| [`rtl/decimator_coef.v`](https://github.com/2AMLogic/sky130-sigma-delta-adc/blob/6185d49a3e84e7877945826710365d2f6a8f8e50/rtl/decimator_coef.v) | `2150391ce1710943aa6dabb01cb56f0ae4522fcb` | **retargeted**: replaced by the 53 symmetric 18-bit coefficients at scale `2⁻¹⁸` committed in [`sim/behavioral/decimator_selection.py`](sim/behavioral/decimator_selection.py) (sum `2¹⁸`), keeping the file's role and include convention ([DR-0003](spec/decision-records/0003-output-rate-and-decimator-selection.md) D2) | #2 |
+| [`verification/decimator/design_fir.py`](https://github.com/2AMLogic/sky130-sigma-delta-adc/blob/6185d49a3e84e7877945826710365d2f6a8f8e50/verification/decimator/design_fir.py) | `b924d6a8b6a2ca30163484a3a48d34241f5fd30b` | **reference** for the coefficient conventions only: symmetric integer taps, scale `2⁻¹⁸`, exact sum `2¹⁸`. The selected coefficients come from the least-squares design in `decimator_selection.py`, not from this minimax script | #1, #2 |
 | [`rtl/DESIGN_NOTE.md`](https://github.com/2AMLogic/sky130-sigma-delta-adc/blob/6185d49a3e84e7877945826710365d2f6a8f8e50/rtl/DESIGN_NOTE.md) | `bda4d1946d1b33dff231566aecb1485f26eb6822` | **read only**: the timing, reset and overflow policy this port's rows 3.2, 3.7 and 3.8 restate; not copied | #1, #2 |
 | [`sim/bmodel/model.py`](https://github.com/2AMLogic/sky130-sigma-delta-adc/blob/6185d49a3e84e7877945826710365d2f6a8f8e50/sim/bmodel/model.py) | `7ed040467c0ff758f2d205913cabb07e9ba1936d` | **read only**: the behavioral loop whose units (`±1` feedback is full scale), coefficient convention (`0.5 / 0.5`) and non-ideality parameters this port's [`sim/behavioral/modulator_check.py`](sim/behavioral/modulator_check.py) follows; the check itself is standard-library Python and copies no code | #1, #3 |
 | [`spec/modulator-adc.md`](https://github.com/2AMLogic/sky130-sigma-delta-adc/blob/6185d49a3e84e7877945826710365d2f6a8f8e50/spec/modulator-adc.md) and its records `DR-006`, `DR-007` under `spec/decisions/` | `46923d5d…bc2b9` (`modulator-adc.md`) | **read only**: the evidence conventions (record length, window, bin exclusions, "quantization-only is not SNDR") and the stopband reading that [DR-0002](spec/decision-records/0002-decimator-architecture.md) adapts | #1 |
 
 Not taken from that repository, deliberately:
 
-- `rtl/decimator_coef.v` and `verification/decimator/design_fir.py` belong
-  to the upstream 41-tap FIR. The recursive regression model stores its
-  own equalizer and elliptic coefficients in `sim/behavioral/recursive_decimator.py`.
+- The upstream 41-tap coefficients themselves: the retargeted
+  `rtl/decimator_coef.v` carries the 53 coefficients of DR-0003. The
+  rejected recursive regression model stores its own equalizer and
+  elliptic coefficients in `sim/behavioral/recursive_decimator.py`.
 - `design/`, `layout/`, `sim/` testbenches — sky130 devices at 1.8 V; the
   analog side is redrawn on gf180mcuD 3.3 V devices in #3.
 - `sim/harness/` — not read; this repository's harness is the scaffolded

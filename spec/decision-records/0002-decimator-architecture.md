@@ -4,6 +4,10 @@
   request that carries it (issue #1), after its EE and market reviews.
   The target table marks rows 3.6 and 3.8 for partial ratification; rows
   3.1–3.5 and 3.7 and this record's architecture content stay proposed.
+  **Superseded in part by [DR-0003](0003-output-rate-and-decimator-selection.md)**
+  (2026-12-24): the 16 kS/s rate geometry and the open selection below are
+  replaced by a 32 kS/s output and a selected chain. The rejected
+  candidates, counterexamples and grading methods below remain evidence.
 - **Date**: 2026-12-20
 - **Decided by**: Loom Builder agent, issue #1
 - **Evidence**: the ideal-loop bitstream noise spectrum of behavioral record
@@ -63,6 +67,10 @@ Two consequences of the nominal rates drive every number below.
 ## Decision
 
 ### Architecture selection remains open
+
+*Historical as of 2026-12-24: [DR-0003](0003-output-rate-and-decimator-selection.md)
+resolves this section by moving the first folding frequency to 24 kHz
+through a 32 kS/s output.*
 
 Reject the 19th-order recursive chain for issue #2. At unity input/DAC
 gain and loop ratio 3/10, all eight reset orbits at ±3/1535, ±4/2047,
