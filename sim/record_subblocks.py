@@ -68,6 +68,17 @@ def sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def scrub(node):
+    """Drop per-corner artifact pointers and reduce host paths to file names."""
+    if isinstance(node, dict):
+        return {k: scrub(v) for k, v in node.items() if k != "artifacts"}
+    if isinstance(node, list):
+        return [scrub(v) for v in node]
+    if isinstance(node, str):
+        return re.sub(r"(?:/home/|/Users/|/tmp/|/root/)[^\s'\":]*/", "<host>/", node)
+    return node
+
+
 def main(block: str, report_path: str) -> int:
     folder = "ota" if block.startswith("ota_") else block
     bench = ROOT / "sim" / folder / "testbench"
@@ -183,7 +194,7 @@ def main(block: str, report_path: str) -> int:
         lines += ["", "## Waveform digests (not committed)", ""]
         lines += [f"- {k}: `{v}`" for k, v in sorted(waves.items())]
 
-    raw = gzip.compress(json.dumps(report, sort_keys=True).encode(), mtime=0)
+    raw = gzip.compress(json.dumps(scrub(report), sort_keys=True).encode(), mtime=0)
     with open(out / f"{rid}.report.json.gz", "xb") as fh:
         fh.write(raw)
     with open(out / f"{rid}.md", "x") as fh:
