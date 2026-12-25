@@ -84,9 +84,19 @@ def includes(deck: Path) -> list:
 
 
 def mim_sections(request: dict) -> list:
-    """The MIM library sections a request selects, over all its process corners."""
-    return sorted({s for p in request["corners"]["process"] if isinstance(p, dict)
-                   for s in p.get("sections", []) if s.startswith("mimcap_")})
+    """The MIM library sections a request selects, over all its process corners.
+
+    Raises ``ValueError`` if any corner selects none, where the library default
+    would apply silently; call it only for a bench that instantiates a MIM.
+    """
+    found = set()
+    for p in request["corners"]["process"]:
+        sections = p.get("sections", []) if isinstance(p, dict) else []
+        mim = [s for s in sections if s.startswith("mimcap_")]
+        if not mim:
+            raise ValueError(f"MIM instantiated, no mimcap_* section at corner {p}")
+        found.update(mim)
+    return sorted(found)
 
 
 def sha(path: Path) -> str:
@@ -178,7 +188,7 @@ def main(block: str, report_path: str) -> int:
     netlists = includes(deck)
     netlists += [deck, bench / f"{block}.request.json"]
     mim = any("cap_mim" in p.read_text() for p in netlists[:-1])
-    selected = ", ".join(f"`{s}`" for s in mim_sections(request))
+    selected = ", ".join(f"`{s}`" for s in mim_sections(request)) if mim else ""
     sections = (f"{selected} only, at every point of this record"
                 if mim else "none (no capacitor model instantiated; bench loads are ideal)")
     lines = [f"# {block} {'PVT' if grid is GRID else 'single-point'} record {rid}", "",

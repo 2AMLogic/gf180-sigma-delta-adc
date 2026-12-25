@@ -1,6 +1,7 @@
 import math
 import unittest
 
+import deadtime
 import noise_budget
 import pcm_eval
 
@@ -22,6 +23,11 @@ class NoiseBudgetTest(unittest.TestCase):
         t = noise_budget.terms()
         self.assertAlmostEqual(t["ktc_first_sampler"][0] / 9.54e-11, 1, places=2)
         self.assertAlmostEqual(t["ota_thermal_first"][0] / 5.457e-9, 1, places=3)
+
+    def test_total_is_dr_0001_planning_total_less_quantization(self):
+        # 1.397e-8 less 1.861e-10; kT/C here is at the ff corner, +1e-11
+        self.assertEqual(len(noise_budget.terms()), 5)
+        self.assertAlmostEqual(noise_budget.total_v2() / 1.3794e-8, 1, places=3)
 
     def test_noise_lowers_sndr(self):
         signal = 1e8
@@ -60,6 +66,16 @@ class PcmTest(unittest.TestCase):
                        [t + 80e-9, q, 3.3], [t + 81e-9, q, 0.0]]
         wf = {"variables": [{"name": n} for n in names], "points": points}
         self.assertEqual(pcm_eval.bitstream(wf, 3.3, 100e-9), [1, 0, 1])
+
+    def test_start_before_the_record_is_an_error(self):
+        names = ["time", "v(q)", "v(p2)"]
+        points = [[1e-9, 0.0, 0.0], [1.5e-9, 0.0, 3.3], [2e-9, 0.0, 3.3]]
+        wf = {"variables": [{"name": n} for n in names], "points": points}
+        with self.assertRaises(ValueError):
+            pcm_eval.bitstream(wf, 3.3, 0.0)
+
+    def test_repeated_timestamp_does_not_divide_by_zero(self):
+        self.assertEqual(deadtime.interpolate([0, 1, 1, 2], [0, 1, 3, 3], 1), 3)
 
 
 if __name__ == "__main__":

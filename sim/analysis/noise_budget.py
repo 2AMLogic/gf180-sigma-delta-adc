@@ -5,6 +5,14 @@ allocations, not simulation or measurement: a transient run without noise
 sources gives quantization plus distortion only, and this budget is what has
 to be stated beside it.
 
+The terms are the five non-quantization rows of the DR-0001 section 3 budget
+table; quantization is left to the simulated residual.  The last row (jitter,
+reference, charge injection, settling, decimator rounding and aliasing) is
+taken whole.  A transistor-level transient through the decimator already
+carries part of settling, charge injection and rounding/aliasing, and the
+record does not split the row, so adding it to such a residual can count
+those parts twice: the estimate errs low in SNDR, not high.
+
 Standard library only.
 """
 
@@ -31,6 +39,8 @@ def terms():
                               "first-order estimate, planning load"),
         "ota_flicker_first": (0.10 * P_BUDGET_V2, "allocation, not extracted"),
         "second_integrator": (0.01 * P_BUDGET_V2, "allocation ceiling, not extracted"),
+        "jitter_reference_injection_settling_decimator": (
+            0.15 * P_BUDGET_V2, "allocation, not extracted"),
     }
 
 

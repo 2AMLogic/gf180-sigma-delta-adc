@@ -14,15 +14,14 @@ NumPy and SciPy are required (the decimator model imports them).
 from __future__ import annotations
 
 import sys
-from bisect import bisect_right
 from pathlib import Path
 
 import noise_budget
 import spectrum
-from deadtime import crossings
+from deadtime import crossings, interpolate
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "behavioral"))
-from decimator_selection import decimate  # noqa: E402
+from decimator_selection import F_OUT, decimate  # noqa: E402
 
 GUARD_S = 1e-9
 SETTLE_WORDS = 16  # words discarded while the filter history fills
@@ -38,9 +37,7 @@ def bitstream(waveform, vdd, start_s):
         t -= GUARD_S
         if not rising or t <= start_s:
             continue
-        i = bisect_right(time, t)
-        v = q[i - 1] + (q[i] - q[i - 1]) * (t - time[i - 1]) / (time[i] - time[i - 1])
-        bits.append(1 if v > vdd / 2 else 0)
+        bits.append(1 if interpolate(time, q, t) > vdd / 2 else 0)
     return bits
 
 
@@ -54,7 +51,8 @@ def figures(bits, record_words, f_tone_hz=1000.0):
     if words.size < record_words + SETTLE_WORDS:
         raise ValueError(f"{words.size} PCM words cannot hold {record_words} "
                          f"after {SETTLE_WORDS} discarded")
-    m = spectrum.analyze(words[-record_words:], f_tone_hz=f_tone_hz)
+    m = spectrum.analyze(words[-record_words:], fs_hz=F_OUT,
+                         f_tone_hz=f_tone_hz)
     return {
         "qd_sndr_db": m["sndr_db"],
         "qd_enob_bits": m["enob_bits"],

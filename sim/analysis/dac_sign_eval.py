@@ -13,21 +13,13 @@ sign of row 3.6, and the ratio is the gain of that step.
 
 from __future__ import annotations
 
-from deadtime import crossings
+from deadtime import crossings, interpolate
 
 FIRST_CLOCK_S = 9.9e-6  # the integrator reset is released at 9.79 us
 GUARD_S = 1e-9
 STEP1_V = 2.0 / 16
 STEP2_V = 2.0 / 64
 C1 = 3.0 / 32
-
-
-def _at(time, values, t):
-    for i in range(1, len(time)):
-        if time[i] >= t:
-            frac = (t - time[i - 1]) / (time[i] - time[i - 1])
-            return values[i - 1] + frac * (values[i] - values[i - 1])
-    raise ValueError(f"time {t} outside the record")
 
 
 def _rises(time, values, level):
@@ -70,9 +62,9 @@ def evaluate(waveform, vdd):
     col = {n: cols[names.index(f"v({n})")] for n in ("q", "x1", "x2", "p1", "p2")}
     starts = [t - GUARD_S for t in _rises(time, col["p1"], 0.1 * vdd) if t > FIRST_CLOCK_S]
     reads = [t - GUARD_S for t in _rises(time, col["p2"], 0.1 * vdd) if t > FIRST_CLOCK_S]
-    states = [(_at(time, col["x1"], t), _at(time, col["x2"], t)) for t in starts]
+    states = [(interpolate(time, col["x1"], t), interpolate(time, col["x2"], t)) for t in starts]
     bits = []
     for start, stop in zip(starts, starts[1:]):
         read = next(t for t in reads if start < t < stop)
-        bits.append(1 if _at(time, col["q"], read) > vdd / 2 else -1)
+        bits.append(1 if interpolate(time, col["q"], read) > vdd / 2 else -1)
     return figures(states, bits)

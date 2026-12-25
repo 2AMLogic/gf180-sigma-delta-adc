@@ -46,6 +46,13 @@ only. No modulator deck drives them, and no OTA linear-range characterization
 supplies `swing_eval` with its range, so there is no swing or FFT evidence.
 The `sndr_with_noise_budget_db` figure is a simulated quantization+distortion
 residual plus analytic estimates and allocations, not a simulated total.
+The budget added sums five rows of the DR-0001 §3 table: first-integrator
+`kT/C`, first-OTA thermal, first-OTA flicker, second-integrator sampling and
+OTA, and the jitter / reference / charge-injection / settling / decimator
+rounding and aliasing allocation. The quantization row is not added; the
+residual carries it. The last row is taken whole, so settling, charge
+injection and rounding/aliasing already in a residual can be counted twice,
+which lowers the estimate.
 
 ## What these records do not cover
 
