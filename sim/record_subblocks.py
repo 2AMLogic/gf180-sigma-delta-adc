@@ -7,8 +7,10 @@ Usage (from the repository root, numpy not needed):
         --portable-paths -o <scratch> --report-out <scratch>/report.json
     python3 sim/record_subblocks.py <bench> <scratch>/report.json
 
-``<bench>`` is ``clkgen``, ``comparator``, ``ota_ac``, ``ota_slew`` or
-``ota_settle``; the three ``ota_*`` benches live under ``sim/ota``.  Writes,
+``<bench>`` is ``clkgen``, ``comparator``, ``ota_ac``, ``ota_slew``,
+``ota_settle`` or ``dac_sign``; the three ``ota_*`` benches live under
+``sim/ota``.  ``dac_sign`` (``sim/modulator``) is a single nominal point, not
+a PVT grid.  Writes,
 without overwriting, ``sim/<dir>/records/<id>-<bench>.md`` and
 ``<id>-<bench>.report.json.gz``.  A grid with a missing point, an errored
 point or a missed limit is recorded as such and the script exits 1.
@@ -28,6 +30,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "sim" / "analysis"))
 import clkgen_eval  # noqa: E402
+import dac_sign_eval  # noqa: E402
 import settling_eval  # noqa: E402
 
 GRID = [(p, t, v) for p in ("typical", "ff", "ss", "fs", "sf")
@@ -53,9 +56,22 @@ SETTLE = [
     ("step_v", "V", 1, None, None),
     ("tau_window_ns", "ns", 1, None, None),
 ]
+# spec row 3.6 asks for the sign; the 10 % window on the size of each step and
+# zero decision errors are targets of this bench, not ratified rows
+DAC_SIGN = [
+    ("x1_step_ratio_min", "", 1, 0.9, None),
+    ("x1_step_ratio_max", "", 1, None, 1.1),
+    ("x2_step_ratio_min", "", 1, 0.9, None),
+    ("x2_step_ratio_max", "", 1, None, 1.1),
+    ("decision_errors", "", 1, None, 0),
+    ("steps_y_pos", "", 1, 1, None),
+    ("steps_y_neg", "", 1, 1, None),
+]
+
 # benches whose figures come from the waveform: (reduction, figures)
 WAVEFORM = {"clkgen": (clkgen_eval.evaluate, CLKGEN),
-            "ota_settle": (settling_eval.evaluate, SETTLE)}
+            "ota_settle": (settling_eval.evaluate, SETTLE),
+            "dac_sign": (dac_sign_eval.evaluate, DAC_SIGN)}
 
 
 def includes(deck: Path) -> list:
@@ -81,6 +97,9 @@ def scrub(node):
 
 def main(block: str, report_path: str) -> int:
     folder = "ota" if block.startswith("ota_") else block
+    grid = GRID
+    if block == "dac_sign":
+        folder, grid = "modulator", [("typical", 27, 3.3)]
     bench = ROOT / "sim" / folder / "testbench"
     report = json.loads(Path(report_path).read_text())
     if report.get("error"):
@@ -112,7 +131,7 @@ def main(block: str, report_path: str) -> int:
         if any(v is None for v in values.values()):
             problems.append(f"{c['corner_id']}: unmeasured value")
         points[key] = (values, fails, [d["code"] for d in c.get("diagnostics", [])])
-    problems += [f"missing point {k}" for k in GRID if k not in points]
+    problems += [f"missing point {k}" for k in grid if k not in points]
 
     if block in WAVEFORM:
         figures = WAVEFORM[block][1]
@@ -150,17 +169,21 @@ def main(block: str, report_path: str) -> int:
     mim = any("cap_mim" in p.read_text() for p in netlists[:-1])
     sections = ("`mimcap_typical` only, at every point (the ff/ss MIM sections are not swept here)"
                 if mim else "none (no capacitor model instantiated; bench loads are ideal)")
-    lines = [f"# {block} PVT record {rid}", "",
-             f"- **Verdict**: {status} ({len(points)}/45 points, {missed} with a missed limit, "
+    lines = [f"# {block} {'PVT' if grid is GRID else 'single-point'} record {rid}", "",
+             f"- **Verdict**: {status} ({len(points)}/{len(grid)} points, {missed} with a missed limit, "
              f"{len(problems)} run problems)",
              "- **Evidence class**: transistor-level ngspice, pre-layout schematic netlist",
              f"- **PDK**: gf180mcuD, `{json.dumps(prov.get('pdk', {}).get('version'))}`",
              f"- **Simulator**: ngspice {env.get('engine_version')} on the {env.get('engine_host')} "
              f"host; klt `{prov.get('klt_version') or prov.get('tool', {}).get('version')}`",
-             f"- **Batch job**: `{env.get('remote', {}).get('job_id')}`",
-             "- **Model sections**: MOS `typical` (tt) / `ff` / `ss` / `fs` / `sf` from "
-             f"`libs.tech/ngspice/sm141064.ngspice` with `design.ngspice`; MIM: {sections}",
-             "- **Grid**: process x (-40, 27, 125) C x (2.97, 3.30, 3.63) V",
+             f"- **Batch job**: `{env.get('remote', {}).get('job_id')}`" if env.get("remote")
+             else "- **Batch job**: none (run locally)",
+             "- **Model sections**: MOS "
+             + ("`typical` (tt) / `ff` / `ss` / `fs` / `sf`" if grid is GRID else "`typical` (tt)")
+             + " from `libs.tech/ngspice/sm141064.ngspice` with `design.ngspice`; MIM: "
+             + (sections if grid is GRID or not mim else "`mimcap_typical`"),
+             "- **Grid**: process x (-40, 27, 125) C x (2.97, 3.30, 3.63) V" if grid is GRID
+             else "- **Grid**: one nominal point (typical/27C/3.30V); this is not PVT evidence",
              ""]
     lines += [f"- `{p.relative_to(ROOT)}` sha256 `{sha(p)}`" for p in netlists]
     lines += ["", "## Limits", "", "| Figure | Unit | Min | Max |", "|---|---|---:|---:|"]
@@ -181,7 +204,7 @@ def main(block: str, report_path: str) -> int:
               "| Point | " + " | ".join(f"{n}{f' ({u})' if u else ''}" for n, u, _ in columns)
               + " | Missed | Diagnostics |",
               "|---|" + "---:|" * len(columns) + "---|---|"]
-    for k in GRID:
+    for k in grid:
         if k not in points:
             lines.append(f"| {label(k)} | MISSING |")
             continue
