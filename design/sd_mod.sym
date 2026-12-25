@@ -1,0 +1,57 @@
+v {xschem version=3.4.7 file_version=1.2
+* second-order 1-bit SC modulator, DR-0001 coefficients b1=a1=1/16, c1=3/32, a2=1/64
+}
+G {}
+K {type=subcircuit
+format="@spiceprefix@name @pinlist sd_mod"
+template="name=x1
+spiceprefix=X"
+}
+V {}
+S {}
+E {}
+L 4 -60 -110 60 -110 {}
+L 4 -60 110 60 110 {}
+L 4 -60 -110 -60 110 {}
+L 4 60 -110 60 110 {}
+B 5 -62.5 -102.5 -57.5 -97.5 {name=clk dir=in pinnumber=1}
+T {clk} -55 -105 0 0 0.2 0.2 {}
+B 5 -62.5 -82.5 -57.5 -77.5 {name=vinp dir=in pinnumber=2}
+T {vinp} -55 -85 0 0 0.2 0.2 {}
+B 5 -62.5 -62.5 -57.5 -57.5 {name=vinn dir=in pinnumber=3}
+T {vinn} -55 -65 0 0 0.2 0.2 {}
+B 5 -62.5 -42.5 -57.5 -37.5 {name=refp dir=in pinnumber=4}
+T {refp} -55 -45 0 0 0.2 0.2 {}
+B 5 -62.5 -22.5 -57.5 -17.5 {name=refn dir=in pinnumber=5}
+T {refn} -55 -25 0 0 0.2 0.2 {}
+B 5 -62.5 -2.5 -57.5 2.5 {name=vcm dir=in pinnumber=6}
+T {vcm} -55 -5 0 0 0.2 0.2 {}
+B 5 -62.5 17.5 -57.5 22.5 {name=ibias1 dir=in pinnumber=7}
+T {ibias1} -55 15 0 0 0.2 0.2 {}
+B 5 -62.5 37.5 -57.5 42.5 {name=ibias2 dir=in pinnumber=8}
+T {ibias2} -55 35 0 0 0.2 0.2 {}
+B 5 -62.5 57.5 -57.5 62.5 {name=rst dir=in pinnumber=9}
+T {rst} -55 55 0 0 0.2 0.2 {}
+B 5 -62.5 77.5 -57.5 82.5 {name=rstb dir=in pinnumber=10}
+T {rstb} -55 75 0 0 0.2 0.2 {}
+B 5 57.5 -102.5 62.5 -97.5 {name=q dir=out pinnumber=11}
+T {q} 55 -105 0 1 0.2 0.2 {}
+B 5 57.5 -82.5 62.5 -77.5 {name=qb dir=out pinnumber=12}
+T {qb} 55 -85 0 1 0.2 0.2 {}
+B 5 57.5 -62.5 62.5 -57.5 {name=x1p dir=out pinnumber=13}
+T {x1p} 55 -65 0 1 0.2 0.2 {}
+B 5 57.5 -42.5 62.5 -37.5 {name=x1n dir=out pinnumber=14}
+T {x1n} 55 -45 0 1 0.2 0.2 {}
+B 5 57.5 -22.5 62.5 -17.5 {name=x2p dir=out pinnumber=15}
+T {x2p} 55 -25 0 1 0.2 0.2 {}
+B 5 57.5 -2.5 62.5 2.5 {name=x2n dir=out pinnumber=16}
+T {x2n} 55 -5 0 1 0.2 0.2 {}
+B 5 57.5 17.5 62.5 22.5 {name=phi1 dir=out pinnumber=17}
+T {phi1} 55 15 0 1 0.2 0.2 {}
+B 5 57.5 37.5 62.5 42.5 {name=phi2 dir=out pinnumber=18}
+T {phi2} 55 35 0 1 0.2 0.2 {}
+B 5 57.5 57.5 62.5 62.5 {name=vdd dir=inout pinnumber=19}
+T {vdd} 55 55 0 1 0.2 0.2 {}
+B 5 57.5 77.5 62.5 82.5 {name=vss dir=inout pinnumber=20}
+T {vss} 55 75 0 1 0.2 0.2 {}
+T {sd_mod} -55 115 0 0 0.2 0.2 {}

@@ -11,10 +11,11 @@ by being drawn.
 | `sd_ota` | fully differential folded-cascode OTA, NMOS input, 20 uA external bias current |
 | `sd_cmfb` | switched-capacitor CMFB, 200 fF sense and 50 fF refresh capacitors per side |
 | `sd_tg` | transmission-gate switch |
+| `sd_dac` | DAC reference selection: `q = 1` (`y = +1`) puts `V_REFN` on the p side and `V_REFP` on the n side (spec row 3.6) |
+| `sd_mod` | modulator top level: two delaying integrators (samplers 1 pF into 16 pF; 6 and 1 units of 0.125 pF into 64), comparator clocked on `phi1`, clock generator, per-integrator reset switches |
 
-Not drawn yet: the integrator and modulator top level (the settling bench in
-`sim/ota` assembles one integrator from these cells) and the DAC switching
-logic.
+`sd_mod` uses two 20 uA bias inputs, one per OTA. Its netlist carries its own
+copy of every cell, so include it alone.
 
 `netlist/` holds the committed netlists. Regenerate, or check for drift, from
 the repository root (add `--check` to check):

@@ -1,0 +1,23 @@
+* Closed-loop DAC step bench on the full modulator (sd_mod), inputs at VCM (u = 0), for spec row 3.6.
+* With u = 0 the DR-0001 loop steps are dx1 = -y*2/16 V and dx2 - (3/32)*x1 = -y*2/64 V differential.
+* Both integrators are held in reset for the first 40 clocks (CMFB acquisition), then run for 24 clocks.
+.include "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice"
+.include "../../../design/netlist/sd_mod.spice"
+Vdd vdd 0 3.3
+Vcm vcm 0 1.65
+Vrefp refp 0 2.65
+Vrefn refn 0 0.65
+Vinp vinp 0 1.65
+Vinn vinn 0 1.65
+Vclku clku 0 PULSE(0 1 20.0n 0.2n 0.2n 121.8703125n 244.140625n)
+Bclk clk 0 V=v(vdd)*v(clku)
+Iba1 vdd ib1 20u
+Iba2 vdd ib2 20u
+Vrst rstu 0 PWL(0 1 9785.625000n 1 9786.625000n 0)
+Brst rst 0 V=v(vdd)*v(rstu)
+Brstb rstb 0 V=v(vdd)*(1-v(rstu))
+Xmod clk vinp vinn refp refn vcm ib1 ib2 rst rstb q qb x1p x1n x2p x2n p1 p2 vdd 0 sd_mod
+Ex1 x1 0 x1p x1n 1
+Ex2 x2 0 x2p x2n 1
+.save v(vdd) v(q) v(x1) v(x2) v(p1) v(p2)
+.end
