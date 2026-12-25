@@ -79,6 +79,7 @@ rtl/           Verilog sources
 sim/           analog testbenches + PVT corner results
 spec/          ratified spec + decision records
 verification/  cocotb testbenches
+scripts/       the check script that CI and `npm test` run
 ```
 
 ## License

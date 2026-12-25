@@ -3,9 +3,9 @@
   "description": "Loom-managed workspace with AI development orchestration",
   "private": true,
   "scripts": {
-    "check:ci": "echo \"check:ci not configured: wire this script to your repo's real command (edit package.json)\" && exit 1",
-    "check:all": "echo \"check:all not configured: wire this script to your repo's real command (edit package.json)\" && exit 1",
-    "test": "echo \"test not configured: wire this script to your repo's real command (edit package.json)\" && exit 1",
-    "lint": "echo \"lint not configured: wire this script to your repo's real command (edit package.json)\" && exit 1"
+    "check:ci": "scripts/check.sh",
+    "check:all": "scripts/check.sh",
+    "test": "scripts/check.sh",
+    "lint": "echo \"lint: no linter is configured for this repository; nothing to run\""
   }
 }
