@@ -1,0 +1,52 @@
+{
+ "backend": "batch",
+ "engine": "ngspice",
+ "models": {
+  "pdk": "gf180mcuD",
+  "lib": "libs.tech/ngspice/sm141064.ngspice"
+ },
+ "corners": {
+  "process": [
+   "typical",
+   "ff",
+   "ss",
+   "fs",
+   "sf"
+  ],
+  "supply_v": {
+   "vdd": [
+    2.97,
+    3.3,
+    3.63
+   ]
+  },
+  "temperature_c": [
+   -40,
+   27,
+   125
+  ]
+ },
+ "options": {
+  "ngspice_init": [
+   "set num_threads=1",
+   "set measureprec=12",
+   "set numdgt=12"
+  ],
+  "timeout_s": 75,
+  "waveforms": true,
+  "keep_artifacts": true,
+  "save_mode": "netlist"
+ },
+ "netlist": "clkgen.spice",
+ "analysis": {
+  "kind": "tran",
+  "args": "0.05n 1016.562n 0 0.05n"
+ },
+ "measurements": [
+  {
+   "name": "idd_avg",
+   "spice": ".meas tran idd_avg AVG i(vdd) FROM=264.140625n TO=752.421875n",
+   "unit": "A"
+  }
+ ]
+}

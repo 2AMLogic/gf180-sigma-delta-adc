@@ -1,0 +1,13 @@
+# Project xschemrc: PDK device symbols plus this repository's cells.
+if {[info exists env(PDK_ROOT)] && $env(PDK_ROOT) ne {}} {
+  set PDK_ROOT $env(PDK_ROOT)
+} else {
+  set PDK_ROOT [file join $env(HOME) .ciel]
+}
+set env(PDK_ROOT) $PDK_ROOT
+set PDK gf180mcuD
+set XSCHEM_LIBRARY_PATH {}
+append XSCHEM_LIBRARY_PATH :${XSCHEM_SHAREDIR}/xschem_library/devices
+append XSCHEM_LIBRARY_PATH :[file join $PDK_ROOT $PDK libs.tech xschem]
+append XSCHEM_LIBRARY_PATH :[file dirname [file normalize [info script]]]
+set XSCHEM_START_WINDOW {}

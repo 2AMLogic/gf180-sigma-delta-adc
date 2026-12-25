@@ -1,0 +1,45 @@
+** klt-netlist-inputs: {"pdk_variant": "gf180mcuD", "rcfile": "xschemrc", "xschem_version": "3.4.7"}
+** sch_path: design/sd_cmfb.sch
+.subckt sd_cmfb outp outn vcm vbias phi1 phi1b phi2 phi2b vcmfb vdd vss
+
+*.ipin outp
+*.ipin outn
+*.ipin vcm
+*.ipin vbias
+*.ipin phi1
+*.ipin phi1b
+*.ipin phi2
+*.ipin phi2b
+*.opin vcmfb
+*.iopin vdd
+*.iopin vss
+XC1P outp vcmfb cap_mim_2f0_m4m5_noshield c_width=9.8e-6 c_length=9.8e-6 m=1
+XC2P tP bP cap_mim_2f0_m4m5_noshield c_width=4.8e-6 c_length=4.8e-6 m=1
+XXSOTP outp phi1 phi1b tP vdd vss sd_tg
+XXSOBP vcmfb phi1 phi1b bP vdd vss sd_tg
+XXSRTP vcm phi2 phi2b tP vdd vss sd_tg
+XXSRBP vbias phi2 phi2b bP vdd vss sd_tg
+XC1N outn vcmfb cap_mim_2f0_m4m5_noshield c_width=9.8e-6 c_length=9.8e-6 m=1
+XC2N tN bN cap_mim_2f0_m4m5_noshield c_width=4.8e-6 c_length=4.8e-6 m=1
+XXSOTN outn phi1 phi1b tN vdd vss sd_tg
+XXSOBN vcmfb phi1 phi1b bN vdd vss sd_tg
+XXSRTN vcm phi2 phi2b tN vdd vss sd_tg
+XXSRBN vbias phi2 phi2b bN vdd vss sd_tg
+.ends
+
+* expanding   symbol:  sd_tg.sym # of pins=6
+** sym_path: design/sd_tg.sym
+** sch_path: design/sd_tg.sch
+.subckt sd_tg a en enb b vdd vss
+
+
+*.ipin a
+*.ipin en
+*.ipin enb
+*.opin b
+*.iopin vdd
+*.iopin vss
+XMN a en b vss nfet_03v3 L=0.28u W=4u nf=1 ad='int((nf+1)/2) * W/nf * 0.18u' as='int((nf+2)/2) * W/nf * 0.18u' pd='2*int((nf+1)/2) * (W/nf + 0.18u)' ps='2*int((nf+2)/2) * (W/nf + 0.18u)' nrd='0.18u / W' nrs='0.18u / W' sa=0 sb=0 sd=0 m=1
+XMP b enb a vdd pfet_03v3 L=0.28u W=12u nf=1 ad='int((nf+1)/2) * W/nf * 0.18u' as='int((nf+2)/2) * W/nf * 0.18u' pd='2*int((nf+1)/2) * (W/nf + 0.18u)' ps='2*int((nf+2)/2) * (W/nf + 0.18u)' nrd='0.18u / W' nrs='0.18u / W' sa=0 sb=0 sd=0 m=1
+.ends
+

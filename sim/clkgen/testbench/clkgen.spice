@@ -1,0 +1,18 @@
+* Non-overlapping clock generator bench. 4.096 MHz input, 200 fF on each of the 8 outputs.
+* MOS corner, supply and temperature come from the klt sim request. No MIM capacitor is instantiated.
+.include "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice"
+.include "../../../design/netlist/sd_clkgen.spice"
+Vdd vdd 0 3.3
+Vclku clku 0 PULSE(0 1 20n 0.2n 0.2n 121.8703125n 244.140625n)
+Bclk clk 0 V=v(vdd)*v(clku)
+Xdut clk phi1 phi1b phi1d phi1db phi2 phi2b phi2d phi2db vdd 0 sd_clkgen
+Cphi1 phi1 0 200f
+Cphi1b phi1b 0 200f
+Cphi1d phi1d 0 200f
+Cphi1db phi1db 0 200f
+Cphi2 phi2 0 200f
+Cphi2b phi2b 0 200f
+Cphi2d phi2d 0 200f
+Cphi2db phi2db 0 200f
+.save v(vdd) v(clk) v(phi1) v(phi1b) v(phi1d) v(phi1db) v(phi2) v(phi2b) v(phi2d) v(phi2db) i(vdd)
+.end

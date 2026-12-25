@@ -1,0 +1,39 @@
+v {xschem version=3.4.7 file_version=1.2
+* SC CMFB
+}
+G {}
+K {type=subcircuit
+format="@spiceprefix@name @pinlist sd_cmfb"
+template="name=x1
+spiceprefix=X"
+}
+V {}
+S {}
+E {}
+L 4 -60 -90 60 -90 {}
+L 4 -60 90 60 90 {}
+L 4 -60 -90 -60 90 {}
+L 4 60 -90 60 90 {}
+B 5 -62.5 -82.5 -57.5 -77.5 {name=outp dir=in pinnumber=1}
+T {outp} -55 -85 0 0 0.2 0.2 {}
+B 5 -62.5 -62.5 -57.5 -57.5 {name=outn dir=in pinnumber=2}
+T {outn} -55 -65 0 0 0.2 0.2 {}
+B 5 -62.5 -42.5 -57.5 -37.5 {name=vcm dir=in pinnumber=3}
+T {vcm} -55 -45 0 0 0.2 0.2 {}
+B 5 -62.5 -22.5 -57.5 -17.5 {name=vbias dir=in pinnumber=4}
+T {vbias} -55 -25 0 0 0.2 0.2 {}
+B 5 -62.5 -2.5 -57.5 2.5 {name=phi1 dir=in pinnumber=5}
+T {phi1} -55 -5 0 0 0.2 0.2 {}
+B 5 -62.5 17.5 -57.5 22.5 {name=phi1b dir=in pinnumber=6}
+T {phi1b} -55 15 0 0 0.2 0.2 {}
+B 5 -62.5 37.5 -57.5 42.5 {name=phi2 dir=in pinnumber=7}
+T {phi2} -55 35 0 0 0.2 0.2 {}
+B 5 -62.5 57.5 -57.5 62.5 {name=phi2b dir=in pinnumber=8}
+T {phi2b} -55 55 0 0 0.2 0.2 {}
+B 5 57.5 -82.5 62.5 -77.5 {name=vcmfb dir=out pinnumber=9}
+T {vcmfb} 55 -85 0 1 0.2 0.2 {}
+B 5 57.5 -62.5 62.5 -57.5 {name=vdd dir=inout pinnumber=10}
+T {vdd} 55 -65 0 1 0.2 0.2 {}
+B 5 57.5 -42.5 62.5 -37.5 {name=vss dir=inout pinnumber=11}
+T {vss} 55 -45 0 1 0.2 0.2 {}
+T {sd_cmfb} -55 95 0 0 0.2 0.2 {}

@@ -1,0 +1,127 @@
+{
+ "backend": "batch",
+ "engine": "ngspice",
+ "models": {
+  "pdk": "gf180mcuD",
+  "lib": "libs.tech/ngspice/sm141064.ngspice"
+ },
+ "corners": {
+  "process": [
+   "typical",
+   "ff",
+   "ss",
+   "fs",
+   "sf"
+  ],
+  "supply_v": {
+   "vdd": [
+    2.97,
+    3.3,
+    3.63
+   ]
+  },
+  "temperature_c": [
+   -40,
+   27,
+   125
+  ]
+ },
+ "options": {
+  "ngspice_init": [
+   "set num_threads=1",
+   "set measureprec=12",
+   "set numdgt=12"
+  ],
+  "timeout_s": 75
+ },
+ "netlist": "comparator.spice",
+ "analysis": {
+  "kind": "tran",
+  "args": "0.5n 41748.047n 0 0.5n"
+ },
+ "measurements": [
+  {
+   "name": "q_neg_after_pos",
+   "spice": ".meas tran q_neg_after_pos FIND v(qn) AT=598.281250n",
+   "unit": "ratio",
+   "limits": {
+    "max": 0.1
+   }
+  },
+  {
+   "name": "q_neg_repeat",
+   "spice": ".meas tran q_neg_repeat FIND v(qn) AT=842.421875n",
+   "unit": "ratio",
+   "limits": {
+    "max": 0.1
+   }
+  },
+  {
+   "name": "q_pos_after_neg",
+   "spice": ".meas tran q_pos_after_neg FIND v(qn) AT=1330.703125n",
+   "unit": "ratio",
+   "limits": {
+    "min": 0.9
+   }
+  },
+  {
+   "name": "q_pos_repeat",
+   "spice": ".meas tran q_pos_repeat FIND v(qn) AT=1574.843750n",
+   "unit": "ratio",
+   "limits": {
+    "min": 0.9
+   }
+  },
+  {
+   "name": "td_fall_0p5mv",
+   "spice": ".meas tran td_fall_0p5mv TRIG v(clk) VAL=1.0 RISE=1 TD=490.281250n TARG v(q) VAL=1.65 FALL=1 TD=490.281250n",
+   "unit": "s",
+   "limits": {
+    "min": 0,
+    "max": 2e-08
+   }
+  },
+  {
+   "name": "td_rise_0p5mv",
+   "spice": ".meas tran td_rise_0p5mv TRIG v(clk) VAL=1.0 RISE=1 TD=1222.703125n TARG v(q) VAL=1.65 RISE=1 TD=1222.703125n",
+   "unit": "s",
+   "limits": {
+    "min": 0,
+    "max": 2e-08
+   }
+  },
+  {
+   "name": "v_up",
+   "spice": ".meas tran v_up FIND v(dv) WHEN v(q)=v(half) RISE=1 TD=2197.265625n",
+   "unit": "V"
+  },
+  {
+   "name": "v_dn",
+   "spice": ".meas tran v_dn FIND v(dv) WHEN v(q)=v(half) FALL=1 TD=21972.656250n",
+   "unit": "V"
+  },
+  {
+   "name": "offset",
+   "spice": ".meas tran offset PARAM='(v_up+v_dn)/2'",
+   "unit": "V",
+   "limits": {
+    "min": -0.001,
+    "max": 0.001
+   }
+  },
+  {
+   "name": "hysteresis",
+   "spice": ".meas tran hysteresis PARAM='v_up-v_dn'",
+   "unit": "V",
+   "limits": {
+    "min": -0.001,
+    "max": 0.001
+   }
+  },
+  {
+   "name": "idd_avg",
+   "spice": ".meas tran idd_avg AVG i(vdd) FROM=0 TO=41748.046875n",
+   "unit": "A"
+  }
+ ]
+}

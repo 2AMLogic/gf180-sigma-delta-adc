@@ -1,0 +1,25 @@
+v {xschem version=3.4.7 file_version=1.2
+* mid phase driver
+}
+G {}
+K {type=subcircuit
+format="@spiceprefix@name @pinlist sd_inv_drv"
+template="name=x1
+spiceprefix=X"
+}
+V {}
+S {}
+E {}
+L 4 -60 -40 60 -40 {}
+L 4 -60 40 60 40 {}
+L 4 -60 -40 -60 40 {}
+L 4 60 -40 60 40 {}
+B 5 -62.5 -32.5 -57.5 -27.5 {name=a dir=in pinnumber=1}
+T {a} -55 -35 0 0 0.2 0.2 {}
+B 5 57.5 -32.5 62.5 -27.5 {name=y dir=out pinnumber=2}
+T {y} 55 -35 0 1 0.2 0.2 {}
+B 5 57.5 -12.5 62.5 -7.5 {name=vdd dir=inout pinnumber=3}
+T {vdd} 55 -15 0 1 0.2 0.2 {}
+B 5 57.5 7.5 62.5 12.5 {name=vss dir=inout pinnumber=4}
+T {vss} 55 5 0 1 0.2 0.2 {}
+T {sd_inv_drv} -55 45 0 0 0.2 0.2 {}

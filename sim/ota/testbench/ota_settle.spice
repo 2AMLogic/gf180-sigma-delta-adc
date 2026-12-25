@@ -1,0 +1,59 @@
+* First-integrator settling bench: sd_clkgen + sd_ota + sd_cmfb + transmission gates + MIM capacitors.
+* Per side: C_S,in = C_S,dac = 1 pF, C_I = 16 pF, next-stage sampling load 0.75 pF (DR-0001 planning).
+* Input -1.6 V differential with y = +1 on the DAC: the largest per-clock step, -(1.6+2.0)/16 = -0.225 V;
+* four steps reach -0.9 V differential, past the DR-0001 first-integrator envelope.
+* Reset switches short each C_I for the first 40 clocks (CMFB acquisition). After the falling edge of
+* clock 43 the input clock is held low, so that integrate phase lasts long enough to give the settled value.
+.include "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice"
+.include "../../../design/netlist/sd_clkgen.spice"
+.include "../../../design/netlist/sd_ota.spice"
+.include "../../../design/netlist/sd_cmfb.spice"
+Vdd vdd 0 3.3
+Vcm vcm 0 1.65
+Vrefp refp 0 2.65
+Vrefn refn 0 0.65
+Vinp vinp 0 0.85
+Vinn vinn 0 2.45
+Vclku clku 0 PULSE(0 1 20.0n 0.2n 0.2n 121.8703125n 244.140625n)
+Vrun run 0 PWL(0 1 10641.117188n 1 10641.217188n 0)
+Bclk clk 0 V=v(vdd)*v(clku)*v(run)
+Xck clk p1 p1b p1d p1db p2 p2b p2d p2db vdd 0 sd_clkgen
+Iba vdd iba 20u
+Xota sp sn vcmfb iba op on vdd 0 sd_ota
+Xcm op on vcm iba p1 p1b p2 p2b vcmfb vdd 0 sd_cmfb
+XCsip aip bip cap_mim_2f0_m4m5_noshield c_width=22.18e-6 c_length=22.18e-6 m=1
+X1ip vinp p1d p1db aip vdd 0 sd_tg
+X2ip bip p1 p1b vcm vdd 0 sd_tg
+X3ip aip p2d p2db vcm vdd 0 sd_tg
+X4ip bip p2 p2b sn vdd 0 sd_tg
+XCsdp adp bdp cap_mim_2f0_m4m5_noshield c_width=22.18e-6 c_length=22.18e-6 m=1
+X1dp refn p1d p1db adp vdd 0 sd_tg
+X2dp bdp p1 p1b vcm vdd 0 sd_tg
+X3dp adp p2d p2db vcm vdd 0 sd_tg
+X4dp bdp p2 p2b sn vdd 0 sd_tg
+XCip sn op cap_mim_2f0_m4m5_noshield c_width=22.18e-6 c_length=22.18e-6 m=16
+Srstp sn op rst 0 swrst
+XCLp nxp vcm cap_mim_2f0_m4m5_noshield c_width=19.2e-6 c_length=19.2e-6 m=1
+XL1p op p1d p1db nxp vdd 0 sd_tg
+XL2p nxp p2d p2db vcm vdd 0 sd_tg
+XCsin ain bin cap_mim_2f0_m4m5_noshield c_width=22.18e-6 c_length=22.18e-6 m=1
+X1in vinn p1d p1db ain vdd 0 sd_tg
+X2in bin p1 p1b vcm vdd 0 sd_tg
+X3in ain p2d p2db vcm vdd 0 sd_tg
+X4in bin p2 p2b sp vdd 0 sd_tg
+XCsdn adn bdn cap_mim_2f0_m4m5_noshield c_width=22.18e-6 c_length=22.18e-6 m=1
+X1dn refp p1d p1db adn vdd 0 sd_tg
+X2dn bdn p1 p1b vcm vdd 0 sd_tg
+X3dn adn p2d p2db vcm vdd 0 sd_tg
+X4dn bdn p2 p2b sp vdd 0 sd_tg
+XCin sp on cap_mim_2f0_m4m5_noshield c_width=22.18e-6 c_length=22.18e-6 m=16
+Srstn sp on rst 0 swrst
+XCLn nxn vcm cap_mim_2f0_m4m5_noshield c_width=19.2e-6 c_length=19.2e-6 m=1
+XL1n on p1d p1db nxn vdd 0 sd_tg
+XL2n nxn p2d p2db vcm vdd 0 sd_tg
+Vrst rst 0 PWL(0 1 9785.625000n 1 9786.625000n 0)
+.model swrst sw(vt=0.5 vh=0.1 ron=200 roff=1e14)
+Ed d 0 op on 1
+Bocm ocm 0 V=(v(op)+v(on))/2
+.save v(clk) v(vdd) v(p1) v(p2) v(d) v(ocm)
+.end

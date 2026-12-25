@@ -1,0 +1,17 @@
+* OTA slew bench: open loop, differential input steps from -0.4 V to +0.4 V, 1.7 pF + 0.25 pF per output,
+* ideal average CMFB. Slew is the differential output slope between -0.5 V and +0.5 V.
+.include "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice"
+.include "../../../design/netlist/sd_ota.spice"
+Vdd vdd 0 3.3
+Vcm vcm 0 1.65
+Iba vdd iba 20u
+Vid id 0 PWL(0 -0.4 500n -0.4 501n 0.4)
+Eip ip vcm id 0 0.5
+Ein in vcm id 0 -0.5
+Xa ip in fa iba opa ona vdd 0 sd_ota
+Bfa fa 0 V=v(iba)+(v(opa)+v(ona))/2-v(vcm)
+C1a opa 0 1.95p
+C2a ona 0 1.95p
+Ed d 0 opa ona 1
+.save v(d) v(id) v(opa) v(ona)
+.end

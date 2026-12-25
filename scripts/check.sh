@@ -4,6 +4,7 @@ set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
 
 BEHAVIORAL_DIR="${BEHAVIORAL_DIR:-sim/behavioral}"
+ANALYSIS_DIR="${ANALYSIS_DIR:-sim/analysis}"
 BEHAVIORAL_PINS=("numpy==2.5.5" "scipy==1.18.1" "mpmath==1.4.1")
 BEHAVIORAL_README="sim/behavioral/README.md"
 export UV_PYTHON="${UV_PYTHON:-3.12}"
@@ -38,7 +39,9 @@ readme_pins() {
   return 1
 }
 
-behavioral_tests() {
+# unit_tests <dir>: discover and run <dir>/test_*.py; every file must run a test
+unit_tests() {
+  local dir="$1"
   local with=() pin status files file module missing=() rc
   if ! command -v uv >/dev/null; then
     echo "uv is not installed; see https://docs.astral.sh/uv/getting-started/installation/"
@@ -47,7 +50,7 @@ behavioral_tests() {
   for pin in "${BEHAVIORAL_PINS[@]}"; do
     with+=(--with "$pin")
   done
-  uv run --no-project "${with[@]}" python -IB -m unittest discover -s "$BEHAVIORAL_DIR" -v 2>&1 | tee "$LOG"
+  uv run --no-project "${with[@]}" python -IB -m unittest discover -s "$dir" -v 2>&1 | tee "$LOG"
   status="${PIPESTATUS[0]}"
   rc=0
   if [ "$status" -ne 0 ]; then
@@ -55,10 +58,10 @@ behavioral_tests() {
     rc=1
   fi
   shopt -s nullglob
-  files=("$BEHAVIORAL_DIR"/test_*.py)
+  files=("$dir"/test_*.py)
   shopt -u nullglob
   if [ "${#files[@]}" -eq 0 ]; then
-    echo "no test_*.py files under $BEHAVIORAL_DIR"
+    echo "no test_*.py files under $dir"
     return 1
   fi
   for file in "${files[@]}"; do
@@ -69,12 +72,13 @@ behavioral_tests() {
     echo "no tests ran from: ${missing[*]}"
     return 1
   fi
-  echo "tests ran from ${#files[@]} test files under $BEHAVIORAL_DIR"
+  echo "tests ran from ${#files[@]} test files under $dir"
   return "$rc"
 }
 
 step "readme-pins" readme_pins
-step "behavioral-tests" behavioral_tests
+step "behavioral-tests" unit_tests "$BEHAVIORAL_DIR"
+step "analysis-tests" unit_tests "$ANALYSIS_DIR"
 
 if [ -n "$failed" ]; then
   echo "checks failed:$failed" >&2
