@@ -1,0 +1,48 @@
+"""Integrator swing of one modulator waveform against spec row 2.9.
+
+Each integrator's differential peak-to-peak envelope, taken symmetrically
+(``2 * max|xp - xn|``), is compared with VDD; each output node's symmetric
+envelope about VCM (``2 * max|v - VCM|``) with that node's available symmetric
+linear range.  Both limits are 70 % (DR-0001 D3).  The linear range is an
+input: it has to come from a loaded OTA characterization at the same PVT and
+MIM point, which this reduction does not do.
+
+Every sample from ``start_s`` on is graded, so ``start_s`` must be the reset
+release (post-reset edge 0), not a later, quieter instant.
+
+Standard library only.
+"""
+
+from __future__ import annotations
+
+LIMIT = 0.70
+VCM_V = 1.65
+NODES = ("x1p", "x1n", "x2p", "x2n")
+
+
+def evaluate(waveform, vdd, linear_range_v, start_s):
+    """Swing fractions of one waveform.
+
+    ``linear_range_v`` maps each node name to its available symmetric per-node
+    range in volts (twice the smaller linear excursion from VCM).  Raises
+    ``ValueError`` on a missing or non-positive range or an empty record.
+    """
+    names = [v["name"] for v in waveform["variables"]]
+    cols = list(zip(*waveform["points"]))
+    keep = [i for i, t in enumerate(cols[0]) if t >= start_s]
+    if not keep:
+        raise ValueError("no samples after the reset release")
+    node = {n: [cols[names.index(f"v({n})")][i] for i in keep] for n in NODES}
+    out = {}
+    for n in NODES:
+        available = linear_range_v.get(n)
+        if available is None or not available > 0:
+            raise ValueError(f"no linear range for node {n}")
+        out[f"{n}_min_v"] = min(node[n])
+        out[f"{n}_max_v"] = max(node[n])
+        out[f"{n}_range_frac"] = 2 * max(abs(v - VCM_V) for v in node[n]) / available
+    for k in ("x1", "x2"):
+        diff = max(abs(p - m) for p, m in zip(node[f"{k}p"], node[f"{k}n"]))
+        out[f"{k}_vdd_frac"] = 2 * diff / vdd
+    out["failed"] = sorted(n for n, v in out.items() if n.endswith("_frac") and v > LIMIT)
+    return out
