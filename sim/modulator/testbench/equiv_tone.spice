@@ -2,8 +2,8 @@
 * Both top levels run in one transient and share the input, references, bias and reset sources, so
 * they see the same stimulus and the same solver step; the only difference is the clock generator.
 * Stimulus: the row 2.9 drive, a 1 kHz differential sine of 1.6 V peak (-2 dBFS, row 2.7) that
-* starts at a rising zero crossing when the reset is released; 120 clocks cover the first 7.4 us
-* of it, u rising to 1.03 V.  Both are held in reset for 40 clocks (equiv_tone.request.json).
+* starts at a rising zero crossing when the reset is released; 120 clocks cover the first 29.30 us,
+* reaching 0.293 V differential. Both are held in reset for 40 clocks (equiv_tone.request.json).
 .include "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice"
 .include "../../../design/netlist/sd_mod.spice"
 .include "sd_mod_ideal_clk.spice"

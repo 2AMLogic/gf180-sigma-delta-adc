@@ -21,12 +21,18 @@ klt sim sim/<dir>/testbench/<bench>.request.json --wait-for-capacity 600 \
 python3 sim/record_subblocks.py <bench> <scratch>/report.json
 ```
 
-``<bench>` is `clkgen`, `comparator`, `ota_ac`, `ota_slew`, `ota_range`,
+`<bench>` is `clkgen`, `comparator`, `ota_ac`, `ota_slew`, `ota_range`,
 `ota_settle`, `ota_settle_mimff`, `ota_settle_mimss`, `equiv_dc`,
 `equiv_tone`, `equiv_dc_fine` or `swing_tone`. The two settling `_*` requests
 run the `ota_settle` deck with the `mimcap_ff` and `mimcap_ss` sections (spec
-row 1.4). `swing_tone` reads each point's linear range from the newest
-`ota_range` record under `sim/ota/records/`.
+row 1.4). Swing records identify the OTA range report by filename and SHA-256
+of its compressed bytes. The recorder defaults to the newest report under
+`sim/ota/records/`. A replay can select both archived inputs explicitly.
+
+```
+python3 sim/record_subblocks.py swing_tone sim/modulator/records/<shard>-swing_tone.report.json.gz \
+    --range-report sim/ota/records/<characterization>-ota_range.report.json.gz
+```
 
 Each settling request is one fleet job: `batch.job_timeout_s` states the
 whole-job bound, so the 45 units are not split into five jobs of nine.
@@ -70,46 +76,50 @@ the committed netlist. A single-corner probe at `typical/27C/3.30V` costs
 and a 1 ns step changes no node envelope in the fourth digit and no settled
 state by more than 1e-6 V.
 
-`equiv_dc.spice` (u = 0, where `x2` lands on 0 every fourth clock and every
-such decision is inside the comparator trip region) and `equiv_tone.spice`
-(the row 2.9 drive) run both decks from reset in one transient and
-`analysis/equiv_eval.py` compares them: the state difference over the clocks
-whose decisions agree, the `|x2|` at the first decision that differs, and the
-node envelopes. The `_fine` request repeats `equiv_dc` at a 1 ns step. Limits
-are 1 mV on the settled-state difference (0.14 % of the smallest per-node
-linear range on the grid), 5 mV on the `|x2|` of a differing decision (the
-`comparator` record puts hysteresis at 3.65 mV and offset at 1.03 mV at
-worst) and 5 % of the reference envelope on each node envelope: the
-charge-transfer excursion below follows the clock edges' shape, which the
-ideal phases do not copy.
+`equiv_dc.spice` uses zero input to exercise decisions near the comparator
+trip region. `equiv_tone.spice` starts the 1 kHz sine at a rising zero
+crossing on reset release. Each comparison covers 120 clocks (29.30 µs).
+The tone reaches just 0.293 V differential in that interval. All three
+anchors use `mimcap_typical`. The 1.6 V peak, later tone phases and other
+MIM sections remain outside this comparison.
 
-The records (120 clocks after reset) pass at `typical/27C/3.30V` and fail at
-the other two anchors, each for a reason of its own:
+`analysis/equiv_eval.py` pairs each phase-1 strobe with its phase-2 decision
+read. The bench requires 120 completed decisions per deck. The 1 mV limit
+applies to settled state differences through the first differing decision,
+when the states still share a feedback history. At that strobe, reference
+`|x2|` must be at most 5 mV (the comparator bench finds hysteresis up to
+3.65 mV and offset up to 1.03 mV). Over all samples after reset, the six
+symmetric envelopes must each agree within 5 % of the reference. Each node
+uses twice its largest excursion from VCM, and each integrator uses twice
+the largest absolute difference of its two simultaneous node voltages.
+A zero reference envelope admits only a zero candidate envelope.
 
-- `typical/27C/3.30V`: settled states within 0.06 mV; every tone decision
-  agrees; at u = 0 the decisions differ only from the strobe where `x2` =
-  0.3 uV; envelopes within 1.2 % (`x1`) and 3.2 % (`x2`).
-- `ss/125C/2.97V`: the transistor generator strobes 4.96 ns later than the
-  nominal edges, and its `phi1` rises in 0.40 ns (10-90 %; 0.15 ns at
-  nominal, 0.12 ns ideal) with 0.09 V of undershoot and 0.13 V of overshoot.
-  The reference decides against its own `x2` by more than 5 mV at 54 of 119
-  strobes (up to 36 mV; the first at `x2` = +31 mV, where `x2` dips 17 mV
-  while the latch regenerates) and the fast deck at none, at both the 5 ns
-  and the 1 ns step. The StrongARM latch precharges only its outputs, not
-  its internal nodes, so with a slow strobe the previous decision outlasts
-  a 36 mV input; the `comparator` bench, with an ideal 0.2 ns clock, sees
-  this only as 0.5 mV history dependence. The fast deck masks it. `x1` node
-  envelopes differ by 12 %.
-- `ff/-40C/3.63V`: the generator strobes 2.65 ns early. Settled states within
-  0.09 mV and every tone decision agrees, but the `x2` node envelopes differ
-  by 33 %: the common-mode transient of the switched CMFB at the phase edges
-  follows the edge shape, and the differential envelopes agree to 1 %.
+The DC and tone captures and the 1 ns DC repeat pass at the nominal anchor
+and fail at the slow and fast anchors.
 
-So the fast deck holds the settled loop (states, decisions away from the ss
-trip problem) but not the per-node transient envelopes at the extremes.
-`equiv_dc_fine` repeats `equiv_dc` at a 1 ns step and finds the same
-envelope differences, so they are the clock generator's doing, not the
-step's.
+- `typical/27C/3.30V` — All 120 tone decisions agree and the settled-state
+  differences stay below 0.06 mV. At zero input the first disagreement is
+  inside the trip region. Across the three captures, node envelopes differ
+  by at most 3.22 % and differential envelopes by at most 2.50 %.
+- `ss/125C/2.97V` — At the 5 ns step the first disagreement occurs at
+  `x2` = +31.22 mV on both drives, past the 5 mV limit. At zero input, the
+  reference decides against its own sampled `x2` by more than 5 mV on 55 of
+  120 strobes at both step sizes (up to 38.5 mV at 5 ns and 38.8 mV at
+  1 ns). The fast deck has zero such decisions. The transistor generator
+  strobes 4.96 ns later than the nominal phases. Its 10–90 % rise takes
+  0.40 ns (0.15 ns at nominal, 0.12 ns ideal), with 0.09 V undershoot and
+  0.13 V overshoot. At the first 5 ns-step disagreement, `x2` dips 17 mV
+  while the latch regenerates. The StrongARM precharges its outputs and
+  retains charge on its internal nodes. The slower strobe allows the previous
+  decision to persist. The standalone comparator bench sees 0.5 mV of history
+  dependence with its ideal 0.2 ns clock. The 1 ns
+  repeat also reproduces the roughly 13 % difference in the differential
+  `x1` envelope.
+- `ff/-40C/3.63V` — The generator strobes 2.65 ns early. All 120 tone
+  decisions agree and the settled states differ by at most 0.091 mV.
+  The `x2` node envelopes differ by up to 33 % across the captures, while
+  both differential envelopes agree within 1.1 %. The switched common-mode
+  transient follows the phase-edge shape.
 
 ## Row 2.9 swing record (`swing_tone`)
 
@@ -123,19 +133,25 @@ so it serves all three MIM sections; both integrators use the same `sd_ota`).
 The request is 135 units in 17 `simlong` jobs of 8 (`batch.job_timeout_s`
 7200): 16424 clocks cost about 46 min per unit at the nominal point.
 
-The first fleet job (`klt-sim-bc57337e02ca`, the `ff` MOS corner at the
-typical and `ff` MIM sections, 8 of 135 points) fails every point: `x1`'s
-differential envelope is 2.32 to 2.83 Vpp (`x1_vdd_frac` 0.70 to 0.86), each
-`x1` node moves 1.33 to 2.67 Vpp against a 1.70 Vpp linear range
-(`x1p_range_frac` 0.78 to 1.57) and `x2`'s nodes stay within their range
-except at `ff_mimff/125C/2.97V` (0.77). The mean VDD current is 650 to 661
-uA. The other 127 points are not yet run, and the per-node figures carry the
-envelope uncertainty above; the `x1` margins (12 % to 124 % over the limit)
-mostly exceed it.
+Both archived swing shards fail the 70 % limit on each `x1` node at every
+measured point.
 
-What the probe shows, before any record: the integrator output does not step
-to its new value. At the charge transfer the dumped charge moves the OTA
-input by about 0.35 V (the 2 pF of sampling capacitors against the input
+| Batch job | Distinct points | Symmetric `x1` node swing (Vpp) | Differential `x1` swing (Vpp) | OTA range per node (Vpp) |
+|---|---:|---:|---:|---:|
+| `klt-sim-bc57337e02ca` | 8 | 1.270–1.383 | 2.434–2.621 | 0.809–1.757 |
+| `klt-sim-0d02085e07cf` | 8 | 1.292–1.356 | 2.487–2.613 | 0.809–1.757 |
+
+The first shard covers eight fast-MOS points at typical and fast MIM, with
+mean supply current of 650–661 µA. The second adds eight points, including
+three at typical MOS, slow MIM and 3.63 V. Across the 16 points, `x1` node swings use 76.0–159.7 % of their per-corner
+range. The differential `x1` swing exceeds 70 % of VDD at 15 points.
+The `x2` node limit is exceeded at `ff/125C/2.97V` with typical and fast
+MIM. These are fast-deck measurements. The short three-anchor comparison
+does not establish a full-tone error bound for them. The other 119 of 135
+PVT/MIM combinations for this drive remain unmeasured.
+
+The transient probe shows why the settled states underestimate the swing. At
+the charge transfer the dumped charge moves the OTA input by about 0.35 V (the 2 pF of sampling capacitors against the input
 node's parasitic), and the output follows it through the 16 pF integrating
 capacitor before the loop recovers, about 40 ns later. The excursion is
 opposite to the step and about 7 times its size: 0.85 V differential at u = 0
@@ -212,7 +228,7 @@ probes, not records:
 
 The DAC step figures of the first three agree within 2e-4. The fleet's longest
 whole-job ceiling is 7200 s, so a 2^14-clock record needs the deck without the
-transistor clock generator, with its equivalence to `sd_mod` shown above.
+transistor clock generator. The short overlap with `sd_mod` is characterized above.
 
 ## What these records do not cover
 
@@ -220,14 +236,15 @@ transistor clock generator, with its equivalence to `sd_mod` shown above.
   chosen for the bench, not a ratified spec row.
 - MIM: `ota_ac` and `ota_slew` select `mimcap_typical` only. `ota_settle` has
   `ff` and `ss` variants; a corner counts as covered only where `records/`
-  holds its record. No loaded swing is simulated at any MIM corner.
+  holds its record. The two swing shards sample all three MIM sections at
+  16 PVT/MIM combinations.
 - No mismatch: comparator offset and hysteresis are systematic values only.
-- No noise, no layout parasitics and no integrator swing (row 2.9). The
+- Noise and layout parasitics are outside these runs. For row 2.9 the
   `ota_range` range is the OTA's at ideal common-mode feedback, not measured
   inside the switched-capacitor integrator.
 - Ideal references, common-mode voltage, supply and bias current.
 - The assembled modulator has the DAC step sign check at one nominal point,
-  the `equiv_dc` and `equiv_tone` records at three anchors, and 8 of 135
-  `swing_tone` points. `equiv_dc_fine` and the other 127 points are not run
-  (fleet capacity); the FFT record is beyond the job ceiling (above). Spec
-  rows 1.x and 2.x stay pending.
+  the `equiv_dc`, `equiv_tone` and `equiv_dc_fine` records at three anchors,
+  and 16 of 135 `swing_tone` points. The remaining 119 points, other drive
+  cases and FFT record are pending. The FFT run exceeds the job ceiling
+  (above). Spec rows 1.x and 2.x stay pending.

@@ -10,6 +10,7 @@ import gzip
 import hashlib
 import io
 import json
+import math
 import shutil
 import subprocess
 import sys
@@ -133,6 +134,72 @@ class RecorderReadsOnceTest(RecorderFixture):
         self.assertNotIn("no waveform figures", text)
         self.assertEqual(reduced, [json.loads(original)])
         self.assertIn(f"- {corner['corner_id']}: `{hashlib.sha256(original).hexdigest()}`", text)
+
+    def test_swing_replays_the_selected_range_and_digests_the_bytes_used(self):
+        self.mirror(REPO / "sim" / "modulator" / "testbench")
+        records = self.root / "sim" / "ota" / "records"
+        records.mkdir(parents=True)
+        name = "20261226-065003-bd63c20-ota_range.report.json.gz"
+        original = (REPO / "sim" / "ota" / "records" / name).read_bytes()
+        selected = records / name
+        selected.write_bytes(original)
+        (records / "later-ota_range.report.json.gz").write_bytes(b"unrelated newer report")
+        seen = self.replace_after_first_read(selected, b"replacement")
+        shard = REPO / "sim/modulator/records/20261226-134136-c85b1f8-swing_tone.report.json.gz"
+        with contextlib.redirect_stdout(io.StringIO()):
+            rc = record_subblocks.main("swing_tone", str(shard), selected)
+
+        text = self.record("swing_tone", "modulator")
+        self.assertEqual(seen, [selected])
+        self.assertEqual(rc, 1)  # this archived shard really misses the swing limit
+        self.assertIn(f"`{name}` sha256 `{hashlib.sha256(original).hexdigest()}`", text)
+        old = shard.with_name(shard.name.removesuffix(".report.json.gz") + ".md").read_text()
+        self.assertEqual(text.split("## Limits")[1], old.split("## Limits")[1])
+
+
+class EquivalenceVerdictTest(RecorderFixture):
+    def grade(self, **overrides):
+        self.mirror(REPO / "sim" / "modulator" / "testbench")
+        # Isolate the recorder's SI-unit verdict from the waveform reduction.
+        values = {name: 0 for name, *_ in record_subblocks.EQUIV}
+        values.update(clocks=120, x1_diff_max_v=0.001, x2_diff_max_v=0.001,
+                      first_mismatch_abs_x2_v=0.005, x1_envelope_diff_frac=0.05, x2_envelope_diff_frac=0.05)
+        values.update(overrides)
+        wave = self.root / "wave.json"
+        wave.write_text("{}")
+        corners = [{"corner_id": p, "process": p, "temperature_c": t, "supply_v": {"vdd": v},
+                    "measurements": [], "status": "pass", "artifacts": {"waveform": str(wave)}}
+                   for p, t, v in record_subblocks.ANCHORS]
+        report = self.root / "report.json"
+        report.write_text(json.dumps({"corners": corners}))
+        with mock.patch.dict(record_subblocks.WAVEFORM, {"equiv_dc": (lambda w, vdd: values, record_subblocks.EQUIV)}):
+            with contextlib.redirect_stdout(io.StringIO()):
+                rc = record_subblocks.main("equiv_dc", str(report))
+        return rc, self.record("equiv_dc", "modulator")
+
+    def test_exact_state_decision_and_envelope_limits_pass(self):
+        rc, text = self.grade()
+        self.assertEqual(rc, 0)
+        self.assertIn("| x1_diff_max_v | mV |  | 1 |", text)
+        self.assertIn("| x2_diff_max_v | mV |  | 1 |", text)
+        self.assertIn("| first_mismatch_abs_x2_v | mV |  | 5 |", text)
+
+    def test_values_just_above_the_limits_are_misses(self):
+        def above(v):
+            return math.nextafter(v, math.inf)
+
+        rc, text = self.grade(x1_diff_max_v=above(0.001), x2_diff_max_v=above(0.001),
+                              first_mismatch_abs_x2_v=above(0.005),
+                              x1_envelope_diff_frac=above(0.05), x2_envelope_diff_frac=above(0.05))
+        self.assertEqual(rc, 1)
+        self.assertIn("| x1_diff_max_v, x2_diff_max_v, first_mismatch_abs_x2_v, "
+                      "x1_envelope_diff_frac, x2_envelope_diff_frac |", text)
+
+    def test_equal_but_short_clock_counts_fail_at_the_bench_entry_point(self):
+        rc, text = self.grade(clocks=119)
+        self.assertEqual(rc, 1)
+        self.assertIn("| clocks |  | 120 | 120 |", text)
+        self.assertIn("| clocks |  |", text.split("## Every point")[1])
 
 
 class RecorderTextSemanticsTest(RecorderFixture):

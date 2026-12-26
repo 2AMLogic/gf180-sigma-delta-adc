@@ -14,21 +14,25 @@ that stretch; it is reported with the reference ``x2`` at that strobe, because
 spec row 3.6 assigns no decision inside the comparator trip region and the
 ``comparator`` record finds that region a few millivolts wide.  After it the
 two loops run different limit cycles, so later clocks say nothing about the
-deck.  The envelopes of the four nodes are also compared over every sample:
-they are what the row 2.9 record grades.
+deck.  Both the four node envelopes about VCM and the two differential
+envelopes are compared over every sample in the window, as in row 2.9.
 
 Standard library only.
 """
 
 from __future__ import annotations
 
+from bisect import bisect_left, bisect_right
+
 from deadtime import crossings, interpolate
+from swing_eval import INTEGRATORS, NODES, VCM_V
 
 RESET_S = 9785.625e-9  # the modulator benches release the integrator reset here
 GUARD_S = 1e-9
 PERIOD_S = 244.140625e-9
-TRIP_V = 5e-3  # a differing decision is the comparator's when |x2| at the strobe is below this
-NODES = ("x1p", "x1n", "x2p", "x2n")
+TRIP_V = 5e-3  # maximum reference |x2| allowed at the first differing decision
+BENCH_CLOCKS = 120  # all three equiv requests capture this many clocks after reset
+ENVELOPES = NODES + INTEGRATORS
 
 
 def _rises(time, values, level):
@@ -37,67 +41,82 @@ def _rises(time, values, level):
 
 def states(time, col, side, vdd):
     """``(strobe times, x1, x2, decisions)`` at successive strobes of one side."""
-    strokes = [t for t in _rises(time, col[f"{side}_p1"], 0.5 * vdd) if t > RESET_S]
+    rises = [t for t in _rises(time, col[f"{side}_p1"], 0.5 * vdd) if t > RESET_S]
     reads = [t for t in _rises(time, col[f"{side}_p2"], 0.5 * vdd) if t > RESET_S]
-    x1, x2, bits = [], [], []
-    for t in strokes:
-        read = next((r for r in reads if t < r < t + PERIOD_S), None)
-        if read is None:
-            break
+    strobes, x1, x2, bits = [], [], [], []
+    for i, t in enumerate(rises):
+        j = bisect_right(reads, t)
+        end = min(t + PERIOD_S, rises[i + 1]) if i + 1 < len(rises) else t + PERIOD_S
+        if j == len(reads) and i == len(rises) - 1:
+            break  # the capture ended before this strobe's decision was readable
+        if bisect_left(reads, end) - j != 1:
+            raise ValueError(f"{side}: expected one phase-2 read for the strobe at {t} s")
+        strobes.append(t)
         x1.append(interpolate(time, col[f"{side}_x1"], t))
         x2.append(interpolate(time, col[f"{side}_x2"], t))
-        bits.append(1 if interpolate(time, col[f"{side}_q"], read) > vdd / 2 else -1)
-    return strokes, x1, x2, bits
+        bits.append(1 if interpolate(time, col[f"{side}_q"], reads[j]) > vdd / 2 else -1)
+    return strobes, x1, x2, bits
+
+
+def _envelopes(col, side, start):
+    """Symmetric swings (Vpp) over every retained sample, including between strobes."""
+    nodes = {n: col[f"{side}_{n}"][start:] for n in NODES}
+    envelopes = {n: 2 * max(abs(v - VCM_V) for v in node) for n, node in nodes.items()}
+    for k in INTEGRATORS:
+        envelopes[k] = 2 * max(abs(p - n) for p, n in zip(nodes[k + "p"], nodes[k + "n"]))
+    return envelopes
 
 
 def figures(time, col, vdd, start_s=RESET_S):
-    """Differences of the two sides over the clocks after ``start_s``.
+    """Compare complete clock pairs with both strobes at or after ``start_s``.
 
-    ``col`` maps ``a_x1``, ``a_x2``, ``a_q``, ``a_p1``, ``a_p2``, the ``b_``
-    names and the four nodes ``a_x1p`` ... ``b_x2n`` to their columns.
-    Raises ``ValueError`` on fewer than two compared clocks, unequal sides
-    (one deck then stopped switching) or strobes more than 2 ns apart.
+    State errors cover the window's common decision prefix and the next
+    strobe (if the decisions split there). Bench records start at reset.
     """
     sa, xa1, xa2, ya = states(time, col, "a", vdd)
     sb, xb1, xb2, yb = states(time, col, "b", vdd)
-    n = len(sa)
-    if len(set(map(len, (sa, sb, xa1, xa2, ya, xb1, xb2, yb)))) != 1 or n < 2:
-        raise ValueError(f"the two sides strobe {len(sa)} and {len(sb)} clocks")
-    n = sum(1 for i in range(n) if sa[i] >= start_s)
-    if n < 2 or not (len(xa1) >= n and len(xb1) >= n and len(ya) >= n and len(yb) >= n):
-        raise ValueError(f"need two clocks on both sides after {start_s}, have {n}")
-    # over the grid the transistor generator moves its edges by a few ns
-    # (4.96 ns late at ss/125C/2.97V, 2.65 ns early at ff/-40C/3.63V), so the two
-    # sides are compared clock by clock; they must still be the same clocks
-    if any(abs(p - q) > PERIOD_S / 2 for p, q in zip(sa, sb)):
+    if len(sa) != len(sb):
+        raise ValueError(f"the two sides completed {len(sa)} and {len(sb)} decisions")
+    # The transistor generator moves up to 4.96 ns at the three anchors.
+    if any(abs(p - q) >= PERIOD_S / 2 for p, q in zip(sa, sb)):
         raise ValueError("the two clock generators are not on the same clock")
-    xa1, xa2, ya = xa1[:n], xa2[:n], ya[:n]
-    xb1, xb2, yb = xb1[:n], xb2[:n], yb[:n]
-    first = next((i for i in range(n - 1) if ya[i] != yb[i]), n - 1)
-    matched = range(first + 1)  # the strobe of the first mismatch still has the shared history
-    first_i = next((i for i, t in enumerate(time) if t >= RESET_S), len(time))
+    start_s = max(start_s, RESET_S)
+    start = max(bisect_left(sa, start_s), bisect_left(sb, start_s))
+    end = len(sa)
+    if start == end:
+        raise ValueError(f"no complete clock pairs after {start_s} s")
+    mismatches = [i for i in range(start, end) if ya[i] != yb[i]]
+    first = mismatches[0] if mismatches else end
+    # The decision changes the *next* state. Include the first differing strobe.
+    shared = range(start, min(first + 1, end))
     out = {
-        "clocks": n - 1,
-        "matched_clocks": first,
-        "x1_diff_max_v": max(abs(xa1[i] - xb1[i]) for i in matched),
-        "x2_diff_max_v": max(abs(xa2[i] - xb2[i]) for i in matched),
-        "decision_mismatches": sum(1 for i in range(n - 1) if ya[i] != yb[i]),
-        "first_mismatch_abs_x2_v": abs(xa2[first]) if first < n - 1 else 0.0,
+        "clocks": end - start,
+        "matched_clocks": first - start,
+        "x1_diff_max_v": max(abs(xa1[i] - xb1[i]) for i in shared),
+        "x2_diff_max_v": max(abs(xa2[i] - xb2[i]) for i in shared),
+        "decision_mismatches": len(mismatches),
+        "first_mismatch_abs_x2_v": abs(xa2[first]) if mismatches else 0.0,
     }
-    for node in NODES:
-        a = 2 * max((abs(v - 1.65) for v in col[f"a_{node}"][first_i:]), default=0.0)
-        b = 2 * max((abs(v - 1.65) for v in col[f"b_{node}"][first_i:]), default=0.0)
-        out[f"{node}_envelope_diff_v"] = abs(a - b)
-        # the excursion at the charge transfer follows the clock edges' shape, which
-        # the ideal phases do not reproduce; what the row 2.9 record can afford is a
-        # small share of it, not a fixed number of millivolts
-        out[f"{node}_envelope_diff_frac"] = abs(a - b) / a if a > 0 else 0.0
+    sample = bisect_left(time, start_s)
+    reference = _envelopes(col, "a", sample)
+    candidate = _envelopes(col, "b", sample)
+    for name, ref in reference.items():
+        diff = abs(ref - candidate[name])
+        out[f"{name}_envelope_diff_v"] = diff
+        if ref == 0:
+            # Equal stationary traces agree. Any excursion exceeds 5 % of zero.
+            out[f"{name}_envelope_diff_frac"] = 0.0 if diff == 0 else float("inf")
+        else:
+            out[f"{name}_envelope_diff_frac"] = diff / ref
     return out
 
 
 def evaluate(waveform, vdd):
-    """Figures of one klt sim waveform JSON."""
+    """Figures of one klt sim waveform covering the full equivalence bench interval."""
     names = [v["name"] for v in waveform["variables"]]
     cols = list(zip(*waveform["points"]))
+    time = cols[0]
+    if time[0] > RESET_S or time[-1] + 1e-15 < RESET_S + BENCH_CLOCKS * PERIOD_S:
+        raise ValueError("waveform does not cover the full 120-clock interval from reset")
     col = {n[2:-1]: cols[i] for i, n in enumerate(names) if n.startswith("v(")}
-    return figures(cols[0], col, vdd)
+    return figures(time, col, vdd)

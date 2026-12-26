@@ -34,8 +34,8 @@ drop-in for ``sd_mod``, and ignored: over the grid the transistor generator
 moves these edges by a few nanoseconds (deadtime 1.76 to 4.13 ns), so a record
 taken with this deck holds the clock timing at the nominal point.  The
 ``equiv`` benches (``testbench/equiv_*.spice``) run both decks from reset on
-one stimulus and bound what that costs in integrator state and comparator
-decisions.
+one stimulus and measure differences in integrator states, envelopes and
+comparator decisions during the first 120 clocks at three typical-MIM anchors.
 
 Usage (from the repository root; ``--check`` exits 1 when the committed deck
 is not what this script writes from the committed ``sd_mod.spice``):

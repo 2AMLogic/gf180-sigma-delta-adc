@@ -15,14 +15,17 @@ five under ``sim/modulator``.  The two ``_mim*`` requests run the
 ``ota_settle`` deck at the other two MIM corners.  ``dac_sign`` is a single
 nominal point and the ``equiv_*`` benches three anchor points, not a PVT
 grid; ``swing_tone`` is the 45 PVT points at each of the three MIM sections.
-``swing_tone`` reads each point's linear range from the newest ``ota_range``
-record.  Writes, without overwriting, ``sim/<dir>/records/<id>-<bench>.md``
+``swing_tone`` uses the newest ``ota_range.report.json.gz`` by default;
+pass ``--range-report PATH`` to replay a specific range characterization.
+Use ``--supersedes NOTE`` to name a prior record and explain a correction.
+Writes, without overwriting, ``sim/<dir>/records/<id>-<bench>.md``
 and ``<id>-<bench>.report.json.gz``.  A grid with a missing point, an errored
 point or a missed limit is recorded as such and the script exits 1.
 """
 
 from __future__ import annotations
 
+import argparse
 import datetime
 import gzip
 import hashlib
@@ -97,15 +100,14 @@ RANGE = [
 # the ideal-phase deck against sd_mod from reset (sim/analysis/equiv_eval.py):
 # the settled-state limit is 1 mV (0.14 % of the smallest per-node range on the
 # grid), a differing decision is graded by the |x2| it happens at, not counted,
-# and each node envelope may differ by 5 % of the reference's: the charge-transfer
-# excursion follows the clock edges' shape, which the ideal phases do not copy, and
-# a 5 % share cannot move a row 2.9 verdict unless the value sits within 5 % of 70 %
-EQUIV = [("clocks", "", 1, 1, None), ("matched_clocks", "", 1, None, None),
-         ("x1_diff_max_v", "mV", 1e3, None, 1.0), ("x2_diff_max_v", "mV", 1e3, None, 1.0),
+# and both per-node and differential envelopes may differ by 5 % of the reference.
+EQUIV = [("clocks", "", 1, equiv_eval.BENCH_CLOCKS, equiv_eval.BENCH_CLOCKS),
+         ("matched_clocks", "", 1, None, None),
+         ("x1_diff_max_v", "mV", 1e3, None, 1e-3), ("x2_diff_max_v", "mV", 1e3, None, 1e-3),
          ("decision_mismatches", "", 1, None, None),
-         ("first_mismatch_abs_x2_v", "mV", 1e3, None, 5.0)] + [
-    (f"{n}_envelope_diff_v", "mV", 1e3, None, None) for n in equiv_eval.NODES] + [
-    (f"{n}_envelope_diff_frac", "", 1, None, 0.05) for n in equiv_eval.NODES]
+         ("first_mismatch_abs_x2_v", "mV", 1e3, None, equiv_eval.TRIP_V)] + [
+    (f"{n}_envelope_diff_v", "mV", 1e3, None, None) for n in equiv_eval.ENVELOPES] + [
+    (f"{n}_envelope_diff_frac", "", 1, None, 0.05) for n in equiv_eval.ENVELOPES]
 # spec row 2.9: both fractions are 70 %; the range comes from the ota_range record
 SWING = [(f"{n}_{k}_v", "V", 1, None, None) for n in swing_eval.NODES for k in ("min", "max")] + [
     (f"{n}_range_frac", "", 1, None, swing_eval.LIMIT) for n in swing_eval.NODES] + [
@@ -141,22 +143,25 @@ def includes(deck: Path, data: bytes) -> list:
             re.findall(r'^\.include "([^$"][^"]*)"', text(data), re.M)]
 
 
-def linear_ranges() -> dict:
-    """``{(process, temperature, vdd): {node: range_v}}`` from the newest ota_range record.
+def linear_ranges(path: Path | None) -> tuple[dict, str, str]:
+    """Per-point node ranges, filename and digest from the same compressed OTA report.
 
     The range bench instantiates no MIM capacitor, so one range per PVT point
     serves every MIM section; both integrators use the same ``sd_ota``.
     """
-    records = sorted((ROOT / "sim" / "ota" / "records").glob("*-ota_range.report.json.gz"))
-    if not records:
-        raise SystemExit("no ota_range record: the swing fractions need the linear range")
-    report = json.loads(gzip.decompress(records[-1].read_bytes()))
+    if path is None:
+        records = (ROOT / "sim" / "ota" / "records").glob("*-ota_range.report.json.gz")
+        path = max(records, default=None)
+        if path is None:
+            raise SystemExit("no ota_range record: the swing fractions need the linear range")
+    data = path.read_bytes()
+    report = json.loads(gzip.decompress(data))
     out = {}
     for c in report["corners"]:
         values = {m["name"]: m.get("value") for m in c["measurements"]}
-        out[(c["process"], c["temperature_c"], c["supply_v"]["vdd"])] = {
-            n: range_eval.evaluate(values)["node_range_v"] for n in swing_eval.NODES}
-    return out
+        node_range = range_eval.evaluate(values)["node_range_v"]
+        out[(c["process"], c["temperature_c"], c["supply_v"]["vdd"])] = dict.fromkeys(swing_eval.NODES, node_range)
+    return out, path.name, sha(data)
 
 
 def swing_figures(values, vdd, linear_range_v):
@@ -204,14 +209,18 @@ def scrub(node):
     return node
 
 
-def main(block: str, report_path: str) -> int:
+def main(block: str, report_path: str, range_report: Path | None = None, supersedes: str | None = None) -> int:
     folder = {"dac_sign": "modulator", "equiv_dc": "modulator", "equiv_tone": "modulator",
               "equiv_dc_fine": "modulator", "swing_tone": "modulator"}.get(
                   block, "ota" if block.startswith("ota_") else block)
     grid = GRIDS.get(block, GRID)
     bench = ROOT / "sim" / folder / "testbench"
-    ranges = linear_ranges() if block in VALUES_SWING else {}
-    report = json.loads(Path(report_path).read_text())
+    if block in VALUES_SWING:
+        ranges, range_name, range_digest = linear_ranges(range_report)
+    elif range_report is not None:
+        raise SystemExit("--range-report applies only to a swing bench")
+    payload = Path(report_path)
+    report = json.loads(gzip.decompress(payload.read_bytes()) if payload.suffix == ".gz" else payload.read_text())
     if report.get("error"):
         raise SystemExit(f"report is an error envelope: {report['error']}")
     points, problems, waves = {}, [], {}
@@ -308,12 +317,17 @@ def main(block: str, report_path: str) -> int:
     kind = ("PVT" if grid is GRID else "PVT x MIM" if grid is SWING_GRID
             else "anchor-points" if grid is ANCHORS else "single-point")
     head = [f"# {block} {kind} record {rid}", ""]
+    if supersedes:
+        head.append(f"- **Supersedes** {supersedes}")
     if block in VALUES_SWING:
-        head += ["- **Deck**: `sd_mod_fast`, `sd_mod` with ideal phase sources. The `equiv_dc` and"
-                 " `equiv_tone` records bound what that costs: settled states within 0.12 mV and every"
-                 " tone decision agrees at typical and ff, but per-node envelopes differ by up to 12 %"
-                 " (`x1`, ss) and 33 % (`x2`, ff), and at ss the reference decides y = -1 with x2 = +31 mV"
-                 " where this deck decides +1. Per-node fractions carry that uncertainty."]
+        head += ["- **Deck**: `sd_mod_fast` uses ideal phases. The comparison with `sd_mod` covers"
+                 " 120 post-reset clocks (29.30 µs) at three typical-MIM anchors, at DC and on the"
+                 " rising tone up to 0.293 V differential. In those captures the nominal anchor passes,"
+                 " the slow anchor has a 13 % differential x1 envelope error,"
+                 " and the fast anchor's x2 node envelopes differ by up to 33 %."
+                 " Equivalence at the 1.6 V peak and at other MIM sections"
+                 " remains unverified.",
+                 f"- **OTA range input**: `{range_name}` sha256 `{range_digest}`"]
     lines = [*head,
              f"- **Verdict**: {status} ({len(points)}/{len(grid)} points, {missed} with a missed limit, "
              f"{len(problems)} run problems)",
@@ -380,4 +394,10 @@ def main(block: str, report_path: str) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(*sys.argv[1:]))
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("bench")
+    parser.add_argument("report", help="klt report JSON or archived .report.json.gz")
+    parser.add_argument("--range-report", type=Path, help="specific ota_range.report.json.gz for swing")
+    parser.add_argument("--supersedes", metavar="NOTE", help="prior record and reason for this correction")
+    args = parser.parse_args()
+    sys.exit(main(args.bench, args.report, args.range_report, args.supersedes))

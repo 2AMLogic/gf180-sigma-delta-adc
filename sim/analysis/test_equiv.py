@@ -1,3 +1,4 @@
+import math
 import unittest
 
 import equiv_eval
@@ -70,8 +71,8 @@ class EquivTest(unittest.TestCase):
     def test_identical_decks_agree_everywhere(self):
         t, c = waveform()
         f = equiv_eval.figures(t, c, VDD)
-        self.assertEqual(f["clocks"], len(X1) - 1)
-        self.assertEqual(f["matched_clocks"], len(X1) - 1)
+        self.assertEqual(f["clocks"], len(X1))
+        self.assertEqual(f["matched_clocks"], len(X1))
         self.assertEqual(f["decision_mismatches"], 0)
         self.assertEqual(f["first_mismatch_abs_x2_v"], 0.0)
         for k, v in f.items():
@@ -122,11 +123,68 @@ class EquivTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             equiv_eval.figures(*waveform(clocks_b=7), VDD)
 
-    def test_evaluate_reads_the_klt_waveform(self):
+    def test_final_completed_decision_and_state_are_compared(self):
+        yb = Y[:-1] + [-Y[-1]]
+        x1b = X1[:-1] + [X1[-1] + 0.01]
+        f = equiv_eval.figures(*waveform(yb=yb, x1b=x1b), VDD)
+        self.assertEqual((f["clocks"], f["matched_clocks"], f["decision_mismatches"]), (10, 9, 1))
+        self.assertAlmostEqual(f["first_mismatch_abs_x2_v"], abs(X2[-1]))
+        self.assertAlmostEqual(f["x1_diff_max_v"], 0.01)
+
+    def test_window_excludes_earlier_strobes_and_excursions(self):
+        x1b = [1.0] + X1[1:]
+        yb = Y[:-1] + [-Y[-1]]
+        f = equiv_eval.figures(*waveform(x1b=x1b, yb=yb), VDD, start_s=RST + 4 * T)
+        self.assertEqual((f["clocks"], f["matched_clocks"], f["decision_mismatches"]), (6, 5, 1))
+        self.assertEqual(f["x1_diff_max_v"], 0)
+        for name in equiv_eval.ENVELOPES:
+            self.assertEqual(f[f"{name}_envelope_diff_v"], 0, name)
+
+    def test_only_a_trailing_strobe_without_a_read_is_incomplete(self):
         t, c = waveform()
+        stop = next(i for i, instant in enumerate(t) if instant > RST + 9 * T + 60e-9)
+        f = equiv_eval.figures(t[:stop], {k: v[:stop] for k, v in c.items()}, VDD)
+        self.assertEqual(f["clocks"], 9)
+        for i, instant in enumerate(t):
+            if RST + 2 * T <= instant < RST + 3 * T:
+                c["a_p2"][i] = 0
+        with self.assertRaisesRegex(ValueError, "phase-2 read"):
+            equiv_eval.figures(t, c, VDD)
+
+    def test_differential_excursion_between_strobes_with_equal_node_envelopes(self):
+        t, c = waveform()
+        sample = next(i for i, instant in enumerate(t) if instant > RST + 100e-9)
+        for k in equiv_eval.INTEGRATORS:
+            # Same per-node amplitude, with a common-mode pulse only on the reference.
+            for side, n in (("a", 0.2), ("b", -0.2)):
+                c[f"{side}_{k}p"][sample] = 1.65 + 0.2
+                c[f"{side}_{k}n"][sample] = 1.65 + n
+                c[f"{side}_{k}"][sample] = 0.2 - n
+        f = equiv_eval.figures(t, c, VDD)
+        for n in equiv_eval.NODES:
+            self.assertEqual(f[f"{n}_envelope_diff_frac"], 0.0)
+        for k, ref in (("x1", 0.25), ("x2", 0.0625)):
+            self.assertEqual(f[f"{k}_diff_max_v"], 0)
+            self.assertAlmostEqual(f[f"{k}_envelope_diff_frac"], (0.8 - ref) / ref)
+
+    def test_stationary_reference_accepts_only_a_stationary_candidate(self):
+        flat = [0.0] * len(X1)
+        f = equiv_eval.figures(*waveform(x1a=flat, x1b=[0.125] * len(X1), x2a=flat, x2b=flat), VDD)
+        for name in ("x1p", "x1n", "x1"):
+            self.assertEqual(f[f"{name}_envelope_diff_frac"], math.inf)
+        for name in ("x2p", "x2n", "x2"):
+            self.assertEqual(f[f"{name}_envelope_diff_frac"], 0)
+
+    def test_bench_waveform_must_cover_the_entire_interval_from_reset(self):
+        x1, x2, y = X1 * 12, X2 * 12, Y * 12
+        t, c = waveform(x1, x2, y, x1, x2, y)
         wf = {"variables": [{"name": "time"}] + [{"name": f"v({n})"} for n in c],
-             "points": [[t[i]] + [c[n][i] for n in c] for i in range(len(t))]}
-        self.assertEqual(equiv_eval.evaluate(wf, VDD)["clocks"], len(X1) - 1)
+              "points": [[t[i]] + [c[n][i] for n in c] for i in range(len(t))]}
+        self.assertEqual(equiv_eval.evaluate(wf, VDD)["clocks"], 120)
+        # All 120 phase-2 reads exist but the end of the envelope window is missing.
+        wf["points"] = [row for row in wf["points"] if row[0] < RST + 120 * T - 10e-9]
+        with self.assertRaisesRegex(ValueError, "full 120-clock interval"):
+            equiv_eval.evaluate(wf, VDD)
 
 
 if __name__ == "__main__":
