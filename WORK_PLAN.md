@@ -7,7 +7,7 @@ The body below is a snapshot of GitHub label state as of the last merged docs-ma
 <!-- Maintained automatically by the Guide triage agent. Manual edits are fine but may be overwritten. -->
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-25T08:45:23Z (snapshot; compare against live labels)_
+_Generated: 2026-12-26T18:26:24Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -24,14 +24,14 @@ _None._
 
 `loom:important`; taken before unlabelled work.
 
-- **#2**: Pin and retarget sinc3 digital decimation filter RTL to gf180mcu_fd_sc_mcu9t5v0 with cocotb and klt P&R/DRC/LVS/ERC *(held)*
 - **#3**: Design gf180mcuD 3.3 V OTA, non-overlapping clock generator, comparator, and 2nd-order SC modulator across 45 PVT corners
+- **#4**: Synthesize, place-and-route, STA and signoff (DRC/LVS/ERC) for the pinned decimator on gf180mcuD
 
 ## Ready
 
 Human-approved issues (`loom:issue`) ready for implementation — excluding held (`loom:blocked`/`loom:operator`/`loom:frozen`), `loom:building`, and issues with an open linked PR (native admission `OPEN_PR`; listed under Issues with Open PRs).
 
-- **#3**: Design gf180mcuD 3.3 V OTA, non-overlapping clock generator, comparator, and 2nd-order SC modulator across 45 PVT corners
+_None._
 
 ## Issues with Open PRs (Not Dispatchable)
 
@@ -43,7 +43,7 @@ _None._
 
 Issues currently being built (`loom:building`).
 
-_None._
+- **#3**: Design gf180mcuD 3.3 V OTA, non-overlapping clock generator, comparator, and 2nd-order SC modulator across 45 PVT corners
 
 ## PRs Awaiting Review
 
@@ -65,7 +65,8 @@ Issues carrying `loom:curated`.
 
 ## Proposed (Architect / Hermit)
 
-_None._
+- **#17**: Operator decision: remove the unused sim/harness scaffold (4,285 lines) in favour of klt sim *(hermit)*
+- **#28**: Remove the unused per-edge MAC iterator from the decimator model *(hermit)* *(held)*
 
 ## Epics
 
@@ -78,12 +79,12 @@ _None._
 | Operator merge-risk holds | 0 |
 | Very important | 0 |
 | Important | 2 |
-| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 1 |
-| In Progress (`loom:building`) | 0 |
+| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
+| In Progress (`loom:building`) | 1 |
 | Held, no other bucket | 2 |
 | PRs awaiting review | 0 |
 | Approved PRs awaiting merge | 0 |
 | Curated | 1 |
-| Architect / Hermit proposals | 0 |
+| Architect / Hermit proposals | 2 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
