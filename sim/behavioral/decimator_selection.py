@@ -147,14 +147,18 @@ def kernel():
 
 
 def chain_response(freq, taps=TAPS):
-    kn = kernel()
+    freq = np.asarray(freq, dtype=float)
     ht = np.asarray(taps, dtype=float)[::-1] / FIR_SCALE
+    # The closed-form boxcar response preserves deep CIC nulls where summing
+    # the complex impulse response loses precision. Include the register delay.
+    w = math.tau * freq / model.FS_HZ
+    cic = cic_gain(freq) * np.exp(-1j * w * (5 + 4 * (CIC_R - 1) / 2))
     out = np.empty(len(freq), dtype=complex)
     step = 65536
     for a in range(0, len(freq), step):
-        w = math.tau * freq[a:a + step] / model.FS_HZ
-        out[a:a + step] = np.exp(-1j * w * 5) * (np.exp(-1j * np.outer(w, np.arange(len(kn)))) * kn).sum(axis=1) * \
-            (np.exp(-1j * np.outer(w, CIC_R * np.arange(len(ht)))) * ht).sum(axis=1)
+        batch = slice(a, a + step)
+        fir = (np.exp(-1j * np.outer(w[batch], CIC_R * np.arange(len(ht)))) * ht).sum(axis=1)
+        out[batch] = cic[batch] * fir
     return out
 
 
@@ -210,6 +214,10 @@ def folded_spectrum(bits_period, taps=TAPS, out_decim=DECIM, oob_only=False):
     total = 2 * float(power[pos].sum())
     if p % 2 == 0 and nyquist <= BW:
         total += float(power[p // 2])
+    if oob_only:
+        # With the wanted input removed, output DC holds only content folded
+        # from above 8 kHz (DR-0002 section 3). One bin, so counted once.
+        total += float(power[0])
     return total
 
 
