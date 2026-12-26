@@ -6,7 +6,7 @@ Testbenches and PVT corner results (ngspice).
 |---|---|
 | `behavioral/` | ideal-loop model and its records (`behavioral/README.md`): `python3 -I sim/behavioral/modulator_check.py`, standard library only, no SPICE |
 | `analysis/` | waveform and spectrum reductions with unit tests: non-overlap deadtime, integrator settling, closed-loop DAC step, integrator swing (row 2.9), bitstream to PCM through the DR-0003 chain, coherent SNDR/ENOB/SFDR (DR-0001 §4), analytic 125 C noise budget (DR-0001 §3) |
-| `clkgen/`, `comparator/`, `ota/` | transistor-level benches (`testbench/`) and append-only 45-point records (`records/`) |
+| `clkgen/`, `comparator/`, `ota/` | transistor-level benches (`testbench/`) and append-only 45-point records (`records/`), including the loaded OTA linear range that the row 2.9 swing check needs |
 | `modulator/` | closed-loop bench on the assembled modulator (`sd_mod`): DAC step sign, one nominal point |
 | `harness/` | generic sim-harness-core scaffold (`harness/README.md`); not used by the benches above, because multi-corner grids go through `klt sim` |
 
@@ -21,9 +21,12 @@ klt sim sim/<dir>/testbench/<bench>.request.json --wait-for-capacity 600 \
 python3 sim/record_subblocks.py <bench> <scratch>/report.json
 ```
 
-`<bench>` is `clkgen`, `comparator`, `ota_ac`, `ota_slew`, `ota_settle`,
-`ota_settle_mimff` or `ota_settle_mimss`. The last two run the `ota_settle`
-deck with the `mimcap_ff` and `mimcap_ss` sections (spec row 1.4).
+`<bench>` is `clkgen`, `comparator`, `ota_ac`, `ota_slew`, `ota_range`,
+`ota_settle`, `ota_settle_mimff` or `ota_settle_mimss`. The last two run the
+`ota_settle` deck with the `mimcap_ff` and `mimcap_ss` sections (spec row 1.4).
+
+Each settling request is one fleet job: `batch.job_timeout_s` states the
+whole-job bound, so the 45 units are not split into five jobs of nine.
 
 ## Running the DAC step sign bench
 
@@ -38,12 +41,27 @@ python3 sim/record_subblocks.py dac_sign <scratch>/report.json
 It holds the input at zero and checks, at every clock after reset, that both
 integrators step by `-y` times their DAC coefficient (spec row 3.6).
 
+## OTA loaded linear range (`ota_range`)
+
+Row 2.9 compares each integrator node's envelope with the symmetric linear
+range of its OTA about VCM. `ota_range.spice` measures that range: at each of
+97 DC differential output levels from -2.4 V to +2.4 V it holds the OTA there
+with ideal sources through inductors and measures the open-loop differential
+gain at 10 Hz. `analysis/range_eval.py` takes the last level, on each side of
+zero, where the gain is within 6 dB of its value at zero output, interpolating
+the crossing, and reports the smaller one as the per-node range in Vpp; the
+record also carries the 3 dB edges. Which gain drop ends the linear range is a
+choice of the bench, not a ratified definition. Load and common-mode feedback
+are those of `ota_ac` (1.95 pF per output, ideal average); the switched CMFB
+acts on the common mode only, and no MIM capacitor is instantiated, so one
+grid covers the three MIM corners.
+
 ## Reductions that have no bench yet
 
 `analysis/swing_eval.py` (row 2.9) and `analysis/pcm_eval.py` (modulator FFT,
 with `analysis/noise_budget.py` beside it) are unit tested on synthetic data
-only. No modulator deck drives them, and no OTA linear-range characterization
-supplies `swing_eval` with its range, so there is no swing or FFT evidence.
+only. No modulator deck drives them, and no `ota_range` record exists yet to
+give `swing_eval` its range, so there is no swing or FFT evidence.
 The `sndr_with_noise_budget_db` figure is a simulated quantization+distortion
 residual plus analytic estimates and allocations, not a simulated total.
 The budget added sums five rows of the DR-0001 §3 table: first-integrator
@@ -54,6 +72,52 @@ residual carries it. The last row is taken whole, so settling, charge
 injection and rounding/aliasing already in a residual can be counted twice,
 which lowers the estimate.
 
+## What the 45-point records show
+
+- `ota_range`: 79.3 to 83.8 dB at zero output. The per-node range within 6 dB
+  of that gain is 1.31 to 1.76 Vpp at 3.30 V and above, and 0.72 to 1.21 Vpp at
+  2.97 V, so it is below the 1.40 Vpp that DR-0001 assumed at 20 of the 45
+  points (all fifteen at 2.97 V and the five hot 3.30 V points); with the 3 dB
+  edge, at 37. At `tt/27C/3.30V` it is 1.56 Vpp.
+- `ota_settle`, `ota_settle_mimff` and `ota_settle_mimss`: settled and hold
+  errors within 0.001 % and step ratios within 0.06 % of ideal at every
+  point, but the output common mode after the integrate phase is above VCM by
+  up to 86, 92 and 81 mV at `tt/125C/3.63V` (typical, `ff` and `ss` MIM), past
+  the 50 mV target at 5, 6 and 4 points.
+- `ota_slew`: 58.4 to 59.6 V/us at every point.
+- `clkgen`: deadtime 1.76 to 4.13 ns at every point, 0.26 ns above the 1.5 ns
+  minimum at `ff/-40C/3.63V`; bottom-plate lag 1.65 to 4.01 ns.
+- `comparator`: 14 points miss a target, all at -40 C or in the ff corner.
+  The trip point moves against the previous decision: the measured hysteresis
+  is -1.45 to -3.65 mV at ten of them (target ±1 mV), a 0.5 mV input does not
+  reverse the output within two strobes at five points and reverses it one
+  strobe late at one, and at six points the second of two equal 0.5 mV
+  decisions reverts to the state before. At `ff/125C/3.30V`,
+  `fs/-40C/2.97V` and `sf/-40C/2.97V` the ramp offset is therefore not
+  measured. A local re-run at `ff/27C/3.30V` reproduced the fleet's values to
+  every printed digit.
+
+The settling records report `nonconvergence` and `dc_homotopy_recovery`
+warnings at every point: the operating point of the switched CMFB needs
+homotopy. They are warnings; the transient results are graded.
+
+## Run time of a modulator record
+
+The `sd_mod` deck is too slow for the row 2.9 swing record as it stands. One
+corner (`tt/27C/3.30V`, zero input, 104 clocks) of each variant on the shared
+worker; these are probes, not records:
+
+| Deck | Max step | CPU per clock | 2^14 clocks |
+|---|---|---:|---:|
+| `sd_mod` | 0.5 ns | 1.33 s | 6.0 h |
+| `sd_mod` | 5 ns | 0.78 s | 3.6 h |
+| `sd_mod` with ideal phase sources in place of `sd_clkgen` (scratch deck, not committed) | 5 ns | 0.22 s | 1.0 h |
+
+The DAC step figures of all three agree within 2e-4. The fleet's longest
+whole-job ceiling is 7200 s, so a 2^14-clock record needs a deck without the
+transistor clock generator, with its equivalence to `sd_mod` shown, and a
+512-word FFT record (2^16 clocks) is beyond all three.
+
 ## What these records do not cover
 
 - Every limit in these benches is a design target taken from issue #3 or
@@ -62,8 +126,9 @@ which lowers the estimate.
   `ff` and `ss` variants; a corner counts as covered only where `records/`
   holds its record. No loaded swing is simulated at any MIM corner.
 - No mismatch: comparator offset and hysteresis are systematic values only.
-- No noise, no layout parasitics, no loaded linear-range characterization and
-  no integrator swing (row 2.9).
+- No noise, no layout parasitics and no integrator swing (row 2.9). The
+  `ota_range` range is the OTA's at ideal common-mode feedback, not measured
+  inside the switched-capacitor integrator.
 - Ideal references, common-mode voltage, supply and bias current.
 - The assembled modulator has only the DAC step sign check, at one nominal
   point with zero input: no integrator swing and no FFT records.

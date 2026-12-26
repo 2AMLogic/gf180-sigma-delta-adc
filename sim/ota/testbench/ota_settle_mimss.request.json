@@ -81,6 +81,7 @@
   }
  ],
  "batch": {
-  "max_units_per_job": 9
+  "capacity_wait_s": 600,
+  "job_timeout_s": 3400
  }
 }
