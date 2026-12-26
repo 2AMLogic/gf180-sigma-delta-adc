@@ -170,7 +170,8 @@ the step: a probe of the same trials at `typical/-40C/2.97V` on the dispatch
 host (not a record) reads DUT `a` as 1 from -2.0 to -0.5 mV and as 0 from
 +0.5 to +2.0 mV at 0.1 ns, as the record does, and as 0 from -3.0 to -0.5 mV
 and 1 from 0 to +2.5 mV at 0.05 ns, where DUT `b` reads the same at both.
-The request's largest step is now 0.05 ns; a record at that step is pending.
+A record of this bench at 0.05 ns, which the generator's strobe does not
+need, is the next step for DUT `a`.
 
 **Local probe, not a record** (`ff/125C/3.30V`, one of the three points whose
 `comparator` record has no offset or hysteresis; single corner on the dispatch
