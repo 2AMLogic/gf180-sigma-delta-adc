@@ -1,0 +1,100 @@
+** sim/modulator/ideal_clk.py: from design/netlist/sd_mod.spice sha256 a0d0b87eb43c458f5beae54b575e5676f38dca5a6fb67035dad67c5e811da6b8
+** (sd_mod top level as sd_mod_fast, with the transistor clock generator replaced).
+** Include design/netlist/sd_mod.spice first: the other cells come from there.
+** Do not edit; regenerate with  python3 sim/modulator/ideal_clk.py
+
+.subckt sd_mod_fast clk vinp vinn refp refn vcm ibias1 ibias2 rst rstb q qb x1p x1n x2p x2n phi1 phi2 vdd vss
+
+*.ipin clk
+*.ipin vinp
+*.ipin vinn
+*.ipin refp
+*.ipin refn
+*.ipin vcm
+*.ipin ibias1
+*.ipin ibias2
+*.ipin rst
+*.ipin rstb
+*.opin q
+*.opin qb
+*.opin x1p
+*.opin x1n
+*.opin x2p
+*.opin x2n
+*.opin phi1
+*.opin phi2
+*.iopin vdd
+*.iopin vss
+XXCK clk phi1 phi1b phi1d phi1db phi2 phi2b phi2d phi2db vdd vss sd_clkgen_ideal
+XXCMP x2p x2n phi1 q qb vdd vss sd_comparator
+XXDAC q qb refp refn dacp dacn vdd vss sd_dac
+XXOTA1 s1p s1n cm1 ibias1 x1p x1n vdd vss sd_ota
+XXCMFB1 x1p x1n vcm ibias1 phi1 phi1b phi2 phi2b cm1 vdd vss sd_cmfb
+XCS1P aS1P bS1P cap_mim_2f0_m4m5_noshield c_width=22.18e-6 c_length=22.18e-6 m=1
+XX1S1P vinp phi1d phi1db aS1P vdd vss sd_tg
+XX2S1P bS1P phi1 phi1b vcm vdd vss sd_tg
+XX3S1P aS1P phi2d phi2db vcm vdd vss sd_tg
+XX4S1P bS1P phi2 phi2b s1n vdd vss sd_tg
+XCD1P aD1P bD1P cap_mim_2f0_m4m5_noshield c_width=22.18e-6 c_length=22.18e-6 m=1
+XX1D1P dacp phi1d phi1db aD1P vdd vss sd_tg
+XX2D1P bD1P phi1 phi1b vcm vdd vss sd_tg
+XX3D1P aD1P phi2d phi2db vcm vdd vss sd_tg
+XX4D1P bD1P phi2 phi2b s1n vdd vss sd_tg
+XCI1P s1n x1p cap_mim_2f0_m4m5_noshield c_width=22.18e-6 c_length=22.18e-6 m=16
+XXR1P s1n rst rstb x1p vdd vss sd_tg
+XCS1N aS1N bS1N cap_mim_2f0_m4m5_noshield c_width=22.18e-6 c_length=22.18e-6 m=1
+XX1S1N vinn phi1d phi1db aS1N vdd vss sd_tg
+XX2S1N bS1N phi1 phi1b vcm vdd vss sd_tg
+XX3S1N aS1N phi2d phi2db vcm vdd vss sd_tg
+XX4S1N bS1N phi2 phi2b s1p vdd vss sd_tg
+XCD1N aD1N bD1N cap_mim_2f0_m4m5_noshield c_width=22.18e-6 c_length=22.18e-6 m=1
+XX1D1N dacn phi1d phi1db aD1N vdd vss sd_tg
+XX2D1N bD1N phi1 phi1b vcm vdd vss sd_tg
+XX3D1N aD1N phi2d phi2db vcm vdd vss sd_tg
+XX4D1N bD1N phi2 phi2b s1p vdd vss sd_tg
+XCI1N s1p x1n cap_mim_2f0_m4m5_noshield c_width=22.18e-6 c_length=22.18e-6 m=16
+XXR1N s1p rst rstb x1n vdd vss sd_tg
+XXOTA2 s2p s2n cm2 ibias2 x2p x2n vdd vss sd_ota
+XXCMFB2 x2p x2n vcm ibias2 phi1 phi1b phi2 phi2b cm2 vdd vss sd_cmfb
+XCS2P aS2P bS2P cap_mim_2f0_m4m5_noshield c_width=7.69e-6 c_length=7.69e-6 m=6
+XX1S2P x1p phi1d phi1db aS2P vdd vss sd_tg
+XX2S2P bS2P phi1 phi1b vcm vdd vss sd_tg
+XX3S2P aS2P phi2d phi2db vcm vdd vss sd_tg
+XX4S2P bS2P phi2 phi2b s2n vdd vss sd_tg
+XCD2P aD2P bD2P cap_mim_2f0_m4m5_noshield c_width=7.69e-6 c_length=7.69e-6 m=1
+XX1D2P dacp phi1d phi1db aD2P vdd vss sd_tg
+XX2D2P bD2P phi1 phi1b vcm vdd vss sd_tg
+XX3D2P aD2P phi2d phi2db vcm vdd vss sd_tg
+XX4D2P bD2P phi2 phi2b s2n vdd vss sd_tg
+XCI2P s2n x2p cap_mim_2f0_m4m5_noshield c_width=7.69e-6 c_length=7.69e-6 m=64
+XXR2P s2n rst rstb x2p vdd vss sd_tg
+XCS2N aS2N bS2N cap_mim_2f0_m4m5_noshield c_width=7.69e-6 c_length=7.69e-6 m=6
+XX1S2N x1n phi1d phi1db aS2N vdd vss sd_tg
+XX2S2N bS2N phi1 phi1b vcm vdd vss sd_tg
+XX3S2N aS2N phi2d phi2db vcm vdd vss sd_tg
+XX4S2N bS2N phi2 phi2b s2p vdd vss sd_tg
+XCD2N aD2N bD2N cap_mim_2f0_m4m5_noshield c_width=7.69e-6 c_length=7.69e-6 m=1
+XX1D2N dacn phi1d phi1db aD2N vdd vss sd_tg
+XX2D2N bD2N phi1 phi1b vcm vdd vss sd_tg
+XX3D2N aD2N phi2d phi2db vcm vdd vss sd_tg
+XX4D2N bD2N phi2 phi2b s2p vdd vss sd_tg
+XCI2N s2p x2n cap_mim_2f0_m4m5_noshield c_width=7.69e-6 c_length=7.69e-6 m=64
+XXR2N s2p rst rstb x2n vdd vss sd_tg
+.ends
+
+* Ideal clock generator: 50 % edges of the clkgen record at typical/27C/3.30V;
+* free-running from the bench clock delay, clk ignored (sim/modulator/ideal_clk.py).
+.subckt sd_clkgen_ideal clk phi1 phi1b phi1d phi1db phi2 phi2b phi2d phi2db vdd vss
+Vp1u p1u 0 PULSE(0 1 28.19n 0.15n 0.15n 116.76n 244.1406250n)
+Bphi1 phi1 0 V=v(vdd)*v(p1u)
+Bphi1b phi1b 0 V=v(vdd)*(1-v(p1u))
+Vp1du p1du 0 PULSE(0 1 30.53n 0.15n 0.15n 116.89n 244.1406250n)
+Bphi1d phi1d 0 V=v(vdd)*v(p1du)
+Bphi1db phi1db 0 V=v(vdd)*(1-v(p1du))
+Vp2u p2u 0 PULSE(0 1 150.18n 0.15n 0.15n 116.91n 244.1406250n)
+Bphi2 phi2 0 V=v(vdd)*v(p2u)
+Bphi2b phi2b 0 V=v(vdd)*(1-v(p2u))
+Vp2du p2du 0 PULSE(0 1 152.53n 0.15n 0.15n 117.03n 244.1406250n)
+Bphi2d phi2d 0 V=v(vdd)*v(p2du)
+Bphi2db phi2db 0 V=v(vdd)*(1-v(p2du))
+.ends

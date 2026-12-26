@@ -8,12 +8,16 @@ Usage (from the repository root, numpy not needed):
     python3 sim/record_subblocks.py <bench> <scratch>/report.json
 
 ``<bench>`` is ``clkgen``, ``comparator``, ``ota_ac``, ``ota_slew``,
-``ota_range``, ``ota_settle``, ``ota_settle_mimff``, ``ota_settle_mimss`` or
-``dac_sign``; the ``ota_*`` benches live under ``sim/ota``.  The two ``_mim*``
-requests run the ``ota_settle`` deck at the other two MIM corners.
-``dac_sign`` (``sim/modulator``) is a single nominal point, not a PVT grid.  Writes,
-without overwriting, ``sim/<dir>/records/<id>-<bench>.md`` and
-``<id>-<bench>.report.json.gz``.  A grid with a missing point, an errored
+``ota_range``, ``ota_settle``, ``ota_settle_mimff``, ``ota_settle_mimss``,
+``dac_sign``, ``equiv_dc``, ``equiv_tone``, ``equiv_dc_fine`` or
+``swing_tone``; the ``ota_*`` benches live under ``sim/ota`` and the last
+five under ``sim/modulator``.  The two ``_mim*`` requests run the
+``ota_settle`` deck at the other two MIM corners.  ``dac_sign`` is a single
+nominal point and the ``equiv_*`` benches three anchor points, not a PVT
+grid; ``swing_tone`` is the 45 PVT points at each of the three MIM sections.
+``swing_tone`` reads each point's linear range from the newest ``ota_range``
+record.  Writes, without overwriting, ``sim/<dir>/records/<id>-<bench>.md``
+and ``<id>-<bench>.report.json.gz``.  A grid with a missing point, an errored
 point or a missed limit is recorded as such and the script exits 1.
 """
 
@@ -32,11 +36,19 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "sim" / "analysis"))
 import clkgen_eval  # noqa: E402
 import dac_sign_eval  # noqa: E402
+import equiv_eval  # noqa: E402
 import range_eval  # noqa: E402
 import settling_eval  # noqa: E402
+import swing_eval  # noqa: E402
 
 GRID = [(p, t, v) for p in ("typical", "ff", "ss", "fs", "sf")
         for t in (-40, 27, 125) for v in (2.97, 3.3, 3.63)]
+ANCHORS = [("typical", 27, 3.3), ("ss", 125, 2.97), ("ff", -40, 3.63)]
+MIM = (("mimcap_typical", ""), ("mimcap_ff", "_mimff"), ("mimcap_ss", "_mimss"))
+SWING_GRID = [(p + suffix, t, v) for p in ("typical", "ff", "ss", "fs", "sf")
+              for _, suffix in MIM for t in (-40, 27, 125) for v in (2.97, 3.3, 3.63)]
+GRIDS = {"dac_sign": [("typical", 27, 3.3)], "equiv_dc": ANCHORS, "equiv_tone": ANCHORS,
+         "equiv_dc_fine": ANCHORS, "swing_tone": SWING_GRID}
 
 # (name, unit, scale, lower limit, upper limit) in SI units.  Deadtime is the
 # issue #3 requirement; the others are design targets of this bench, not
@@ -81,21 +93,67 @@ RANGE = [
     ("edge6_n_v", "V", 1, None, None),
     ("node_range_v", "V", 1, None, None),
 ]
+# the ideal-phase deck against sd_mod from reset (sim/analysis/equiv_eval.py):
+# the state limits are 1 mV, 0.14 % of the smallest per-node range on the grid,
+# and a differing decision is graded by the |x2| it happens at, not counted
+EQUIV = [("clocks", "", 1, 1, None), ("matched_clocks", "", 1, None, None),
+         ("x1_diff_max_v", "mV", 1e3, None, 1.0), ("x2_diff_max_v", "mV", 1e3, None, 1.0),
+         ("decision_mismatches", "", 1, None, None),
+         ("first_mismatch_abs_x2_v", "mV", 1e3, None, 5.0)] + [
+    (f"{n}_envelope_diff_v", "mV", 1e3, None, 1.0) for n in equiv_eval.NODES]
+# spec row 2.9: both fractions are 70 %; the range comes from the ota_range record
+SWING = [(f"{n}_{k}_v", "V", 1, None, None) for n in swing_eval.NODES for k in ("min", "max")] + [
+    (f"{n}_range_frac", "", 1, None, swing_eval.LIMIT) for n in swing_eval.NODES] + [
+    (f"{k}_min_v", "V", 1, None, None) for k in swing_eval.INTEGRATORS] + [
+    (f"{k}_max_v", "V", 1, None, None) for k in swing_eval.INTEGRATORS] + [
+    (f"{k}_vdd_frac", "", 1, None, swing_eval.LIMIT) for k in swing_eval.INTEGRATORS] + [
+    ("idd_avg", "mA", 1e3, None, None)]
 # benches whose figures come from the waveform: (reduction, figures)
 WAVEFORM = {"clkgen": (clkgen_eval.evaluate, CLKGEN),
             "ota_settle": (settling_eval.evaluate, SETTLE),
             "ota_settle_mimff": (settling_eval.evaluate, SETTLE),
             "ota_settle_mimss": (settling_eval.evaluate, SETTLE),
-            "dac_sign": (dac_sign_eval.evaluate, DAC_SIGN)}
+            "dac_sign": (dac_sign_eval.evaluate, DAC_SIGN),
+            "equiv_dc": (equiv_eval.evaluate, EQUIV),
+            "equiv_tone": (equiv_eval.evaluate, EQUIV),
+            "equiv_dc_fine": (equiv_eval.evaluate, EQUIV)}
 # benches reduced from their own per-corner measurement values
 VALUES = {"ota_range": (range_eval.evaluate, RANGE)}
-REDUCTIONS = {**WAVEFORM, **VALUES}
+VALUES_SWING = {"swing_tone": SWING}  # need vdd and the linear range as well
+REDUCTIONS = {**WAVEFORM, **VALUES, **VALUES_SWING}
 
 
 def includes(deck: Path) -> list:
-    """The committed netlists a bench deck pulls in."""
+    """The committed netlists a bench deck pulls in (not the PDK's ``$PDK_ROOT``)."""
     return [(deck.parent / m).resolve() for m in
-            re.findall(r'^\.include "(\.\./[^"]+)"', deck.read_text(), re.M)]
+            re.findall(r'^\.include "([^$"][^"]*)"', deck.read_text(), re.M)]
+
+
+def linear_ranges() -> dict:
+    """``{(process, temperature, vdd): {node: range_v}}`` from the newest ota_range record.
+
+    The range bench instantiates no MIM capacitor, so one range per PVT point
+    serves every MIM section; both integrators use the same ``sd_ota``.
+    """
+    records = sorted((ROOT / "sim" / "ota" / "records").glob("*-ota_range.report.json.gz"))
+    if not records:
+        raise SystemExit("no ota_range record: the swing fractions need the linear range")
+    report = json.loads(gzip.decompress(records[-1].read_bytes()))
+    out = {}
+    for c in report["corners"]:
+        values = {m["name"]: m.get("value") for m in c["measurements"]}
+        out[(c["process"], c["temperature_c"], c["supply_v"]["vdd"])] = {
+            n: range_eval.evaluate(values)["node_range_v"] for n in swing_eval.NODES}
+    return out
+
+
+def swing_figures(values, vdd, linear_range_v):
+    """``swing_eval.from_extrema`` over one corner's ``.meas`` extrema."""
+    extrema = {s: (values.get(f"{s}_min"), values.get(f"{s}_max"))
+               for s in swing_eval.NODES + swing_eval.INTEGRATORS}
+    out = swing_eval.from_extrema(extrema, vdd, linear_range_v)
+    out["idd_avg"] = values.get("idd_avg")
+    return out
 
 
 def mim_sections(request: dict) -> list:
@@ -130,11 +188,12 @@ def scrub(node):
 
 
 def main(block: str, report_path: str) -> int:
-    folder = "ota" if block.startswith("ota_") else block
-    grid = GRID
-    if block == "dac_sign":
-        folder, grid = "modulator", [("typical", 27, 3.3)]
+    folder = {"dac_sign": "modulator", "equiv_dc": "modulator", "equiv_tone": "modulator",
+              "equiv_dc_fine": "modulator", "swing_tone": "modulator"}.get(
+                  block, "ota" if block.startswith("ota_") else block)
+    grid = GRIDS.get(block, GRID)
     bench = ROOT / "sim" / folder / "testbench"
+    ranges = linear_ranges() if block in VALUES_SWING else {}
     report = json.loads(Path(report_path).read_text())
     if report.get("error"):
         raise SystemExit(f"report is an error envelope: {report['error']}")
@@ -159,6 +218,12 @@ def main(block: str, report_path: str) -> int:
             try:
                 values.update(VALUES[block][0](values))
             except ValueError as exc:
+                problems.append(f"{c['corner_id']}: no {block} figures ({exc})")
+        elif block in VALUES_SWING:
+            # a swing point's process name carries its MIM section (typical_mimff)
+            try:
+                values.update(swing_figures(values, key[2], ranges[(key[0].split("_")[0], key[1], key[2])]))
+            except (ValueError, KeyError) as exc:
                 problems.append(f"{c['corner_id']}: no {block} figures ({exc})")
         if block in REDUCTIONS:
             for name, _, _, lo, hi in REDUCTIONS[block][1]:
@@ -215,9 +280,14 @@ def main(block: str, report_path: str) -> int:
     netlists += [deck, bench / f"{block}.request.json"]
     mim = any("cap_mim" in p.read_text() for p in netlists[:-1])
     selected = ", ".join(f"`{s}`" for s in mim_sections(request)) if mim else ""
-    sections = (f"{selected} only, at every point of this record"
-                if mim else "none (no capacitor model instantiated; bench loads are ideal)")
-    lines = [f"# {block} {'PVT' if grid is GRID else 'single-point'} record {rid}", "",
+    if grid is SWING_GRID:
+        sections = f"{selected}, one section per point (the process name's suffix)"
+    else:
+        sections = (f"{selected} only, at every point of this record"
+                    if mim else "none (no capacitor model instantiated; bench loads are ideal)")
+    kind = ("PVT" if grid is GRID else "PVT x MIM" if grid is SWING_GRID
+            else "anchor-points" if grid is ANCHORS else "single-point")
+    lines = [f"# {block} {kind} record {rid}", "",
              f"- **Verdict**: {status} ({len(points)}/{len(grid)} points, {missed} with a missed limit, "
              f"{len(problems)} run problems)",
              "- **Evidence class**: transistor-level ngspice, pre-layout schematic netlist",
@@ -230,12 +300,17 @@ def main(block: str, report_path: str) -> int:
              f"- **Batch job**: `{env.get('remote', {}).get('job_id')}`" if env.get("remote")
              else "- **Batch job**: none (run locally)",
              "- **Model sections**: MOS "
-             + ("`typical` (tt) / `ff` / `ss` / `fs` / `sf`" if grid is GRID else "`typical` (tt)")
-             + " from `libs.tech/ngspice/sm141064.ngspice` with `design.ngspice`; MIM: "
-             + (sections if grid is GRID or not mim else selected),
-             "- **Grid**: process x (-40, 27, 125) C x (2.97, 3.30, 3.63) V" if grid is GRID
-             else "- **Grid**: one nominal point (typical/27C/3.30V); this is not PVT evidence",
-             ""]
+              + ("`typical` (tt) / `ff` / `ss` / `fs` / `sf`" if grid is GRID or grid is SWING_GRID
+                 else "`typical` (tt) / `ss` / `ff`" if grid is ANCHORS else "`typical` (tt)")
+              + " from `libs.tech/ngspice/sm141064.ngspice` with `design.ngspice`; MIM: "
+              + (sections if grid is GRID or not mim else selected),
+              "- **Grid**: process x (-40, 27, 125) C x (2.97, 3.30, 3.63) V" if grid is GRID
+              else "- **Grid**: process x (-40, 27, 125) C x (2.97, 3.30, 3.63) V x MIM (typical, ff, ss)"
+              if grid is SWING_GRID
+              else "- **Grid**: three anchor points (typical/27C/3.30V, ss/125C/2.97V, ff/-40C/3.63V); not the 45-point grid"
+              if grid is ANCHORS
+              else "- **Grid**: one nominal point (typical/27C/3.30V); this is not PVT evidence",
+              ""]
     lines += [f"- `{p.relative_to(ROOT)}` sha256 `{sha(p)}`" for p in netlists]
     lines += ["", "## Limits", "", "| Figure | Unit | Min | Max |", "|---|---|---:|---:|"]
     lines += [f"| {n} | {u} | {'' if lo is None else f'{lo:g}'} | {'' if hi is None else f'{hi:g}'} |"

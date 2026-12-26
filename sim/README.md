@@ -7,7 +7,7 @@ Testbenches and PVT corner results (ngspice).
 | `behavioral/` | ideal-loop model and its records (`behavioral/README.md`): `python3 -I sim/behavioral/modulator_check.py`, standard library only, no SPICE |
 | `analysis/` | waveform and spectrum reductions with unit tests: non-overlap deadtime, integrator settling, closed-loop DAC step, integrator swing (row 2.9), bitstream to PCM through the DR-0003 chain, coherent SNDR/ENOB/SFDR (DR-0001 §4), analytic 125 C noise budget (DR-0001 §3) |
 | `clkgen/`, `comparator/`, `ota/` | transistor-level benches (`testbench/`) and append-only 45-point records (`records/`), including the loaded OTA linear range that the row 2.9 swing check needs |
-| `modulator/` | closed-loop bench on the assembled modulator (`sd_mod`): DAC step sign, one nominal point |
+| `modulator/` | closed-loop benches on the assembled modulator: DAC step sign (`sd_mod`, one nominal point), `sd_mod` against `sd_mod_fast` from reset (`equiv_*`, three anchor points) and the row 2.9 swing record (`swing_tone`, 135 PVT x MIM points) |
 | `harness/` | generic sim-harness-core scaffold (`harness/README.md`); not used by the benches above, because multi-corner grids go through `klt sim` |
 
 ## Running a sub-block bench
@@ -21,9 +21,12 @@ klt sim sim/<dir>/testbench/<bench>.request.json --wait-for-capacity 600 \
 python3 sim/record_subblocks.py <bench> <scratch>/report.json
 ```
 
-`<bench>` is `clkgen`, `comparator`, `ota_ac`, `ota_slew`, `ota_range`,
-`ota_settle`, `ota_settle_mimff` or `ota_settle_mimss`. The last two run the
-`ota_settle` deck with the `mimcap_ff` and `mimcap_ss` sections (spec row 1.4).
+``<bench>` is `clkgen`, `comparator`, `ota_ac`, `ota_slew`, `ota_range`,
+`ota_settle`, `ota_settle_mimff`, `ota_settle_mimss`, `equiv_dc`,
+`equiv_tone`, `equiv_dc_fine` or `swing_tone`. The two settling `_*` requests
+run the `ota_settle` deck with the `mimcap_ff` and `mimcap_ss` sections (spec
+row 1.4). `swing_tone` reads each point's linear range from the newest
+`ota_range` record under `sim/ota/records/`.
 
 Each settling request is one fleet job: `batch.job_timeout_s` states the
 whole-job bound, so the 45 units are not split into five jobs of nine.
@@ -56,12 +59,62 @@ are those of `ota_ac` (1.95 pF per output, ideal average); the switched CMFB
 acts on the common mode only, and no MIM capacitor is instantiated, so one
 grid covers the three MIM corners.
 
+## The fast modulator deck and its equivalence (`equiv_*`, `swing_tone`)
+
+`testbench/sd_mod_ideal_clk.spice` is `sd_mod` with the transistor clock
+generator replaced by ideal phase sources at the `clkgen` record's nominal
+edges (`python3 sim/modulator/ideal_clk.py` writes it from
+`design/netlist/sd_mod.spice`; `--check` is a unit test). Everything else is
+the committed netlist. A single-corner probe at `typical/27C/3.30V` costs
+0.166 s of CPU per clock against 0.78 s for `sd_mod` at the same 5 ns step,
+and a 1 ns step changes no node envelope in the fourth digit and no settled
+state by more than 1e-6 V.
+
+`equiv_dc.spice` (u = 0, where `x2` lands on 0 every fourth clock and every
+such decision is inside the comparator trip region) and `equiv_tone.spice`
+(the row 2.9 drive) run both decks from reset in one transient and
+`analysis/equiv_eval.py` compares them: the state difference over the clocks
+whose decisions agree, the `|x2|` at the first decision that differs, and the
+node envelopes. The `_fine` request repeats `equiv_dc` at a 1 ns step. Limits
+are 1 mV on every state and envelope difference (0.14 % of the smallest
+per-node linear range on the grid) and 5 mV on the `|x2|` of a differing
+decision (the `comparator` record puts hysteresis at 3.65 mV and offset at
+1.03 mV at worst).
+
+## Row 2.9 swing record (`swing_tone`)
+
+`swing_tone.spice` drives the fast deck with a 1 kHz, 1.6 V peak differential
+sine (the row 2.7 endpoint, -2 dBFS) that starts at a rising zero crossing
+when the reset is released, for 2^14 clocks. ngspice takes each node's
+maximum and minimum over every sample from the release on (`.meas`), so no
+waveform leaves the fleet; `swing_eval.from_extrema` grades them with the
+`ota_range` range of the same PVT point (the range bench has no MIM capacitor,
+so it serves all three MIM sections; both integrators use the same `sd_ota`).
+The request is 135 units in 17 `simlong` jobs of 8 (`batch.job_timeout_s`
+7200): 16424 clocks cost about 46 min per unit at the nominal point.
+
+What the probe shows, before any record: the integrator output does not step
+to its new value. At the charge transfer the dumped charge moves the OTA
+input by about 0.35 V (the 2 pF of sampling capacitors against the input
+node's parasitic), and the output follows it through the 16 pF integrating
+capacitor before the loop recovers, about 40 ns later. The excursion is
+opposite to the step and about 7 times its size: 0.85 V differential at u = 0
+for a 0.125 V step. The swing record grades every sample, so these
+excursions, not the settled states, set its fractions.
+
+## The FFT record
+
+`analysis/spectrum.py` needs the tone bin more than 4 bins from DC and from
+8 kHz, so at 1 kHz and 32 kS/s the shortest record it grades is 512 words
+(tone bin 16). With the 16 discarded words that is 67624 clocks, 3.1 h at
+0.166 s per clock at the nominal point, over the fleet's longest job ceiling
+(7200 s). No transistor-level FFT record is submitted; it needs a deck twice
+as fast or a transient that can span jobs.
+
 ## Reductions that have no bench yet
 
-`analysis/swing_eval.py` (row 2.9) and `analysis/pcm_eval.py` (modulator FFT,
-with `analysis/noise_budget.py` beside it) are unit tested on synthetic data
-only. No modulator deck drives them, and no `ota_range` record exists yet to
-give `swing_eval` its range, so there is no swing or FFT evidence.
+`analysis/pcm_eval.py` (modulator FFT, with `analysis/noise_budget.py` beside
+it) is unit tested on synthetic data only; see above.
 The `sndr_with_noise_budget_db` figure is a simulated quantization+distortion
 residual plus analytic estimates and allocations, not a simulated total.
 The budget added sums five rows of the DR-0001 §3 table: first-integrator
@@ -74,6 +127,9 @@ which lowers the estimate.
 
 ## What the 45-point records show
 
+- `ota_ac`: DC gain 79.2 to 83.7 dB, unity-gain frequency 45.8 to 71.3 MHz
+  and phase margin 84.4 to 85.1 deg at every point; the common-mode loop has
+  42.1 to 46.7 dB, 12.8 to 21.7 MHz and 89.3 deg. PASS.
 - `ota_range`: 79.3 to 83.8 dB at zero output. The per-node range within 6 dB
   of that gain is 1.31 to 1.76 Vpp at 3.30 V and above, and 0.72 to 1.21 Vpp at
   2.97 V, so it is below the 1.40 Vpp that DR-0001 assumed at 20 of the 45
@@ -103,20 +159,20 @@ homotopy. They are warnings; the transient results are graded.
 
 ## Run time of a modulator record
 
-The `sd_mod` deck is too slow for the row 2.9 swing record as it stands. One
-corner (`tt/27C/3.30V`, zero input, 104 clocks) of each variant on the shared
-worker; these are probes, not records:
+One corner (`tt/27C/3.30V`) of each variant on the shared worker; these are
+probes, not records:
 
 | Deck | Max step | CPU per clock | 2^14 clocks |
 |---|---|---:|---:|
 | `sd_mod` | 0.5 ns | 1.33 s | 6.0 h |
 | `sd_mod` | 5 ns | 0.78 s | 3.6 h |
-| `sd_mod` with ideal phase sources in place of `sd_clkgen` (scratch deck, not committed) | 5 ns | 0.22 s | 1.0 h |
+| `sd_mod` with ideal phase sources in place of `sd_clkgen` (zero input) | 5 ns | 0.22 s | 1.0 h |
+| `sd_mod_fast` (`swing_tone.spice`, the row 2.9 drive) | 5 ns | 0.17 s | 0.8 h |
+| `sd_mod_fast`, same drive | 1 ns | 0.29 s | 1.3 h |
 
-The DAC step figures of all three agree within 2e-4. The fleet's longest
-whole-job ceiling is 7200 s, so a 2^14-clock record needs a deck without the
-transistor clock generator, with its equivalence to `sd_mod` shown, and a
-512-word FFT record (2^16 clocks) is beyond all three.
+The DAC step figures of the first three agree within 2e-4. The fleet's longest
+whole-job ceiling is 7200 s, so a 2^14-clock record needs the deck without the
+transistor clock generator, with its equivalence to `sd_mod` shown above.
 
 ## What these records do not cover
 
@@ -130,6 +186,7 @@ transistor clock generator, with its equivalence to `sd_mod` shown, and a
   `ota_range` range is the OTA's at ideal common-mode feedback, not measured
   inside the switched-capacitor integrator.
 - Ideal references, common-mode voltage, supply and bias current.
-- The assembled modulator has only the DAC step sign check, at one nominal
-  point with zero input: no integrator swing and no FFT records.
-  Spec rows 1.x and 2.x stay pending.
+- The assembled modulator has the DAC step sign check at one nominal point.
+  `equiv_*` and `swing_tone` are submitted, not recorded, until their fleet
+  jobs launch and `record_subblocks.py` reduces them; the FFT record is
+  beyond the job ceiling (above). Spec rows 1.x and 2.x stay pending.
