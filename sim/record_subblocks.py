@@ -7,11 +7,11 @@ Usage (from the repository root, numpy not needed):
         --portable-paths -o <scratch> --report-out <scratch>/report.json
     python3 sim/record_subblocks.py <bench> <scratch>/report.json
 
-``<bench>`` is ``clkgen``, ``comparator``, ``ota_ac``, ``ota_slew``,
-``ota_range``, ``ota_settle``, ``ota_settle_mimff``, ``ota_settle_mimss``,
-``dac_sign``, ``equiv_dc``, ``equiv_tone``, ``equiv_dc_fine`` or
-``swing_tone``; the ``ota_*`` benches live under ``sim/ota`` and the last
-five under ``sim/modulator``.  The two ``_mim*`` requests run the
+``<bench>`` is ``clkgen``, ``comparator``, ``comparator_trip``, ``ota_ac``,
+``ota_slew``, ``ota_range``, ``ota_settle``, ``ota_settle_mimff``,
+``ota_settle_mimss``, ``dac_sign``, ``equiv_dc``, ``equiv_tone``,
+``equiv_dc_fine`` or ``swing_tone``; the ``ota_*`` benches live under ``sim/ota``
+and the last five under ``sim/modulator``.  The two ``_mim*`` requests run the
 ``ota_settle`` deck at the other two MIM corners.  ``dac_sign`` is a single
 nominal point and the ``equiv_*`` benches three anchor points, not a PVT
 grid; ``swing_tone`` is the 45 PVT points at each of the three MIM sections.
@@ -40,6 +40,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "sim" / "analysis"))
 import clkgen_eval  # noqa: E402
+import comparator_eval  # noqa: E402
 import dac_sign_eval  # noqa: E402
 import equiv_eval  # noqa: E402
 import range_eval  # noqa: E402
@@ -48,6 +49,11 @@ import swing_eval  # noqa: E402
 
 GRID = [(p, t, v) for p in ("typical", "ff", "ss", "fs", "sf")
         for t in (-40, 27, 125) for v in (2.97, 3.3, 3.63)]
+# The two original comparator_trip records share one archived report. Its
+# paired grading request is recorded in 20261226-174813-d0a894f-comparator_trip.md.
+# These canonical JSON digests pin that pair because it predates deck capture.
+LEGACY_TRIP_REPORT = "607531ac967ee73624a8c67e84db73388b424e919158c6336852de0cd13b37d8"
+LEGACY_TRIP_ACQUISITION = "ea0f829655bd3b254b16fc24e8bf70af6fd001062ab47cbd5f9b49211d37a1fe"
 ANCHORS = [("typical", 27, 3.3), ("ss", 125, 2.97), ("ff", -40, 3.63)]
 MIM = (("mimcap_typical", ""), ("mimcap_ff", "_mimff"), ("mimcap_ss", "_mimss"))
 SWING_GRID = [(p + suffix, t, v) for p in ("typical", "ff", "ss", "fs", "sf")
@@ -107,10 +113,43 @@ EQUIV = [("clocks", "", 1, equiv_eval.BENCH_CLOCKS, equiv_eval.BENCH_CLOCKS),
          ("matched_clocks", "", 1, None, None),
          ("x1_diff_max_v", "mV", 1e3, None, 1e-3), ("x2_diff_max_v", "mV", 1e3, None, 1e-3),
          ("decision_mismatches", "", 1, None, None),
+         ("ref_unresolved", "", 1, None, 0), ("fast_unresolved", "", 1, None, 0),
          ("ref_decision_errors", "", 1, None, 0), ("fast_decision_errors", "", 1, None, 0),
-         ("first_mismatch_abs_x2_v", "mV", 1e3, None, equiv_eval.TRIP_V)] + [
+         ("first_mismatch_abs_x2_v", "mV", 1e3, None, equiv_eval.TRIP_V),
+         # the reference loop's decision error by the decision before it, and its strobe timing
+         ("ref_error_max_abs_x2_v", "mV", 1e3, None, None), ("ref_error_repeats", "", 1, None, None),
+         ("ref_error_reversals", "", 1, None, None), ("ref_error_unclassified", "", 1, None, None),
+         ("ref_reversal_min_abs_x2_v", "mV", 1e3, None, None),
+         ("strobe_lag_min_s", "ns", 1e9, None, None), ("strobe_lag_max_s", "ns", 1e9, None, None)] + [
     (f"{n}_envelope_diff_v", "mV", 1e3, None, None) for n in equiv_eval.ENVELOPES] + [
     (f"{n}_envelope_diff_frac", "", 1, None, 0.05) for n in equiv_eval.ENVELOPES]
+# comparator trip region (sim/analysis/comparator_eval.py): the offset and
+# hysteresis targets are those of the ``comparator`` bench, applied to the
+# intervals its brackets bound; a decision may disagree with the sign of its
+# input by at most that offset.  Neither is a ratified spec row.
+# None when outside the tested levels, ambiguous or invalid; ``open_sides``,
+# ``transitions``, ``prior_failures`` and ``unresolved`` carry the limits
+TRIP_OPTIONAL = frozenset(
+    [f"{d}_{k}_{side}_v" for d in comparator_eval.DUTS for k in ("up", "dn")
+     for side in ("hold", "reverse", "last_change")]
+    + [f"{d}_{k}_{b}_v" for d in comparator_eval.DUTS for k in ("offset", "hysteresis") for b in ("lo", "hi")])
+# figures that are None when a capture holds nothing to take them from
+OPTIONAL = TRIP_OPTIONAL | {"ref_reversal_min_abs_x2_v"}
+TRIP = [(f"{d}_{k}_{side}_v", "mV", 1e3, None, None) for d in comparator_eval.DUTS
+        for k in ("up", "dn") for side in ("hold", "reverse", "last_change")] + [
+    (f"{d}_{k}_transitions", "", 1, None, 1) for d in comparator_eval.DUTS for k in ("up", "dn")] + [
+    (f"{d}_{k}_unresolved", "", 1, None, 0) for d in comparator_eval.DUTS for k in ("up", "dn")] + [
+    (f"{d}_{k}_prior_failures", "", 1, 0, 0) for d in comparator_eval.DUTS for k in ("up", "dn")] + [
+    (f"{d}_{k}_trip_error_max_v", "mV", 1e3, None, 1e-3) for d in comparator_eval.DUTS for k in ("up", "dn")] + [
+    (f"{d}_{k}_repeat_error_max_v", "mV", 1e3, None, 1e-3) for d in comparator_eval.DUTS for k in ("up", "dn")] + [
+    (f"{d}_{k}_repeat_reverts", "", 1, None, None) for d in comparator_eval.DUTS for k in ("up", "dn")] + [
+    (f"{d}_offset_lo_v", "mV", 1e3, -1e-3, None) for d in comparator_eval.DUTS] + [
+    (f"{d}_offset_hi_v", "mV", 1e3, None, 1e-3) for d in comparator_eval.DUTS] + [
+    (f"{d}_hysteresis_lo_v", "mV", 1e3, -1e-3, None) for d in comparator_eval.DUTS] + [
+    (f"{d}_hysteresis_hi_v", "mV", 1e3, None, 1e-3) for d in comparator_eval.DUTS] + [
+    (f"{d}_open_sides", "", 1, None, 0) for d in comparator_eval.DUTS] + [
+    ("strobe_a_rise_s", "ns", 1e9, None, None), ("strobe_b_lag_s", "ns", 1e9, None, None),
+    ("strobe_b_rise_s", "ns", 1e9, None, None), ("strobe_b_high_s", "ns", 1e9, None, None)]
 # spec row 2.9: both fractions are 70 %; the range comes from the ota_range record
 SWING = [(f"{n}_{k}_v", "V", 1, None, None) for n in swing_eval.NODES for k in ("min", "max")] + [
     (f"{n}_range_frac", "", 1, None, swing_eval.LIMIT) for n in swing_eval.NODES] + [
@@ -128,7 +167,7 @@ WAVEFORM = {"clkgen": (clkgen_eval.evaluate, CLKGEN),
             "equiv_tone": (equiv_eval.evaluate, EQUIV),
             "equiv_dc_fine": (equiv_eval.evaluate, EQUIV)}
 # benches reduced from their own per-corner measurement values
-VALUES = {"ota_range": (range_eval.evaluate, RANGE)}
+VALUES = {"ota_range": (range_eval.evaluate, RANGE), "comparator_trip": (comparator_eval.evaluate, TRIP)}
 VALUES_SWING = {"swing_tone": (None, SWING)}  # reduced in main: it needs vdd and the linear range too
 REDUCTIONS = {**WAVEFORM, **VALUES, **VALUES_SWING}
 
@@ -186,12 +225,13 @@ def measurement_specs(request):
     return specs
 
 
-def corner_measurements(corner, specs):
+def corner_measurements(corner, specs, *, regrade_limits=False):
     """Read required measurements in their declared units and apply the grading limits."""
     rows = corner.get("measurements", [])
     measured = {m["name"]: m for m in rows}
     if len(rows) != len(measured):
         raise ValueError("duplicate measurement")
+    accepted_statuses = ("pass", "fail") if regrade_limits else ("pass",)
     values, fails = {}, []
     for name, spec in specs.items():
         m = measured.get(name)
@@ -202,7 +242,7 @@ def corner_measurements(corner, specs):
             raise ValueError(f"invalid {name} value")
         values[name] = value
         limits = spec.get("limits", {})
-        if (m.get("status") != "pass" or value is None
+        if (m.get("status") not in accepted_statuses or value is None
                 or ("min" in limits and value < limits["min"]) or ("max" in limits and value > limits["max"])):
             fails.append(name)
     return values, fails
@@ -266,6 +306,43 @@ def sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def verify_trip_acquisition(report, payload, request):
+    """Bind numeric trip observations to the cards in their generated corner decks."""
+    acquisition = {
+        "analysis": request["analysis"],
+        "measurements": [{key: m[key] for key in ("name", "unit", "spice")} for m in request["measurements"]],
+    }
+    if "comparator_trip_acquisition" in report:
+        if report["comparator_trip_acquisition"] != acquisition:
+            raise SystemExit("archived comparator_trip acquisition differs from the grading request")
+        return "verified against generated corner decks when archived"
+    if sha(json.dumps(report, sort_keys=True).encode()) == LEGACY_TRIP_REPORT:
+        if sha(json.dumps(acquisition, sort_keys=True).encode()) != LEGACY_TRIP_ACQUISITION:
+            raise SystemExit("legacy comparator_trip acquisition differs from the grading request")
+        return "matched to the original request by the pinned legacy report and acquisition digests"
+
+    expected_cards = [m["spice"] for m in acquisition["measurements"]]
+    analysis = acquisition["analysis"]
+    expected_tran = f"{analysis['kind']} {analysis['args']}"
+    for corner in report["corners"]:
+        if all(m.get("value") is None for m in corner.get("measurements", [])):
+            continue
+        path = (corner.get("artifacts") or {}).get("deck")
+        if not path:
+            raise SystemExit(f"{corner['corner_id']}: comparator_trip acquisition requires the generated corner deck")
+        try:
+            lines = [line.strip() for line in (payload.parent / path).read_text().splitlines()]
+        except OSError as exc:
+            raise SystemExit(f"{corner['corner_id']}: could not read the generated corner deck ({exc})") from exc
+        cards = [line for line in lines if re.match(r"^\.(?:meas|measure)\s", line, re.I)]
+        transients = [line for line in lines if re.match(r"^tran\s", line, re.I)]
+        if cards != expected_cards or transients != [expected_tran]:
+            raise SystemExit(f"{corner['corner_id']}: comparator_trip acquisition in the generated corner deck "
+                             "differs from the grading request")
+    report["comparator_trip_acquisition"] = acquisition
+    return "verified against generated corner decks"
+
+
 def scrub(node):
     """Drop per-corner artifact pointers and reduce host paths to file names."""
     if isinstance(node, dict):
@@ -279,7 +356,8 @@ def scrub(node):
 
 def main(block: str, report_path: str, range_report: Path | None = None, supersedes: str | None = None) -> int:
     folder = {"dac_sign": "modulator", "equiv_dc": "modulator", "equiv_tone": "modulator",
-              "equiv_dc_fine": "modulator", "swing_tone": "modulator"}.get(
+              "equiv_dc_fine": "modulator", "swing_tone": "modulator",
+              "comparator_trip": "comparator"}.get(
                   block, "ota" if block.startswith("ota_") else block)
     grid = GRIDS.get(block, GRID)
     bench = ROOT / "sim" / folder / "testbench"
@@ -294,13 +372,16 @@ def main(block: str, report_path: str, range_report: Path | None = None, superse
     request_path = bench / f"{block}.request.json"
     request, request_data, netlists = bench_inputs(request_path, report)
     specs = measurement_specs(request)
+    trip = block == "comparator_trip"
+    if trip:
+        acquisition_source = verify_trip_acquisition(report, payload, request)
     points, problems, waves, incomplete = {}, [], {}, {}
     for c in report["corners"]:
         key = (c["process"], c["temperature_c"], c["supply_v"]["vdd"])
         if key in points or key in incomplete:
             problems.append(f"duplicate point {c['corner_id']}")
         try:
-            values, fails = corner_measurements(c, specs)
+            values, fails = corner_measurements(c, specs, regrade_limits=trip)
             if block in VALUES_SWING and "capture_end_s" in fails:
                 required = specs["capture_end_s"]["limits"]["min"]
                 raise ValueError(f"capture_end_s={values['capture_end_s']} (requires {required} s)")
@@ -321,6 +402,10 @@ def main(block: str, report_path: str, range_report: Path | None = None, superse
         elif block in VALUES:
             try:
                 values.update(VALUES[block][0](values))
+            except comparator_eval.MissingObservation as exc:
+                incomplete[key] = str(exc)
+                problems.append(f"{c['corner_id']}: incomplete: {exc}")
+                continue
             except ValueError as exc:
                 problems.append(f"{c['corner_id']}: no {block} figures ({exc})")
         elif block in VALUES_SWING:
@@ -332,12 +417,16 @@ def main(block: str, report_path: str, range_report: Path | None = None, superse
         if block in REDUCTIONS:
             for name, _, _, lo, hi in REDUCTIONS[block][1]:
                 v = values.get(name)
+                if v is None and name in OPTIONAL:
+                    continue  # unavailable; see OPTIONAL
                 if v is None or (lo is not None and v < lo) or (hi is not None and v > hi):
                     fails.append(name)
         fails = list(dict.fromkeys(fails))
-        if c.get("status") != "pass" and not fails:
+        status = c.get("status")
+        old_trip_limit = trip and status == "fail" and any(m.get("status") == "fail" for m in c["measurements"])
+        if status != "pass" and not fails and not old_trip_limit:
             problems.append(f"{c['corner_id']}: status {c.get('status')}")
-        if any(v is None for v in values.values()):
+        if any(v is None for n, v in values.items() if n not in OPTIONAL):
             problems.append(f"{c['corner_id']}: unmeasured value")
         points[key] = (values, fails, [d["code"] for d in c.get("diagnostics", [])])
     problems += [f"missing point {k}" for k in grid if k not in points and k not in incomplete]
@@ -398,6 +487,23 @@ def main(block: str, report_path: str, range_report: Path | None = None, superse
                  " Equivalence at the 1.6 V peak and at other MIM sections"
                  " remains unverified.",
                  f"- **OTA range input**: `{range_name}` sha256 `{range_digest}`"]
+    if trip:
+        head += ["- **Deck**: two `sd_comparator` instances share one input. DUT `a` takes the ideal"
+                 " 0.5 ns strobe of `comparator.spice`; DUT `b` takes `phi1` of `sd_clkgen` on the"
+                 " modulator benches' clock, loaded with 200 fF per output (the clkgen bench's load,"
+                 " not the modulator's switch gates). Each trial is two overdrive cycles at -0.3 V"
+                 " (`up`, prior decision 0) or +0.3 V (`dn`, prior decision 1), then two at one"
+                 " test level; `q` is read after the second overdrive cycle, the first test cycle"
+                 " (`trip`) and the second (`repeat`, a same-input prior). Levels step by 0.5 mV"
+                 " over -10 to +10 mV. `_hold_v` and `_reverse_v` bracket the first change of"
+                 " decision in trial order and `_transitions` counts every change; more than one"
+                 " makes the threshold ambiguous. `n/a` marks a side outside the tested levels"
+                 " (counted in `_open_sides`), and an offset or hysteresis bound that is ambiguous"
+                 " or needs such a side. A read between 0.1 and 0.9 VDD is unresolved. The input"
+                 " is an ideal source at VCM: the kickback of"
+                 " a regenerating latch onto the integrator is not in this bench, and the real-clock"
+                 " loop's decision errors (`equiv_dc`) are not bounded by it.",
+                 f"- **Acquisition** was {acquisition_source}."]
     coverage = f"{len(points)}/{len(grid)} points"
     if incomplete:
         coverage += f" graded, {len(incomplete)} incomplete"

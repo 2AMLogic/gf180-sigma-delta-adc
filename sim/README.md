@@ -6,7 +6,7 @@ Testbenches and PVT corner results (ngspice).
 |---|---|
 | `behavioral/` | ideal-loop model and its records (`behavioral/README.md`): `python3 -I sim/behavioral/modulator_check.py`, standard library only, no SPICE |
 | `analysis/` | waveform and spectrum reductions with unit tests: non-overlap deadtime, integrator settling, closed-loop DAC step, integrator swing (row 2.9), bitstream to PCM through the DR-0003 chain, coherent SNDR/ENOB/SFDR (DR-0001 §4), analytic 125 C noise budget (DR-0001 §3) |
-| `clkgen/`, `comparator/`, `ota/` | transistor-level benches (`testbench/`) and append-only 45-point records (`records/`), including the loaded OTA linear range that the row 2.9 swing check needs |
+| `clkgen/`, `comparator/`, `ota/` | transistor-level benches (`testbench/`) and append-only 45-point records (`records/`), including the loaded OTA linear range that the row 2.9 swing check needs and the comparator trip-region brackets (`comparator_trip`) |
 | `modulator/` | closed-loop benches on the assembled modulator: DAC step sign (`sd_mod`, one nominal point), `sd_mod` against `sd_mod_fast` from reset (`equiv_*`, three anchor points) and the row 2.9 swing record (`swing_tone`, 135 PVT x MIM points) |
 | `harness/` | generic sim-harness-core scaffold (`harness/README.md`); not used by the benches above, because multi-corner grids go through `klt sim` |
 
@@ -21,8 +21,8 @@ klt sim sim/<dir>/testbench/<bench>.request.json --wait-for-capacity 600 \
 python3 sim/record_subblocks.py <bench> <scratch>/report.json
 ```
 
-`<bench>` is `clkgen`, `comparator`, `ota_ac`, `ota_slew`, `ota_range`,
-`ota_settle`, `ota_settle_mimff`, `ota_settle_mimss`, `equiv_dc`,
+`<bench>` is `clkgen`, `comparator`, `comparator_trip`, `ota_ac`, `ota_slew`,
+`ota_range`, `ota_settle`, `ota_settle_mimff`, `ota_settle_mimss`, `equiv_dc`,
 `equiv_tone`, `equiv_dc_fine` or `swing_tone`. The two settling `_*` requests
 run the `ota_settle` deck with the `mimcap_ff` and `mimcap_ss` sections (spec
 row 1.4). Swing records identify the OTA range report by filename and SHA-256
@@ -31,6 +31,13 @@ of its compressed bytes. The recorder defaults to the newest report under
 The recorder matches the reported deck and repository include hashes to the
 checkout and requires the bench's named measurements and units at each point.
 The request digest in a new record identifies the file used for grading.
+For `comparator_trip`, keep the generated `corner.cir` artifacts with the
+report until it is recorded. The recorder checks each measured corner's
+transient command and measurement cards, including the sampled vectors and
+times, and saves those definitions in the archive. Replays require matching
+acquisition definitions and can apply new grading limits. The first fleet
+shard predates that check and replays with its paired acquisition, pinned
+by the digests of the archived report and the acquisition definitions.
 
 ```
 python3 sim/record_subblocks.py swing_tone sim/modulator/records/<shard>-swing_tone.report.json.gz \
@@ -52,6 +59,114 @@ python3 sim/record_subblocks.py dac_sign <scratch>/report.json
 
 It holds the input at zero and checks, at every clock after reset, that both
 integrators step by `-y` times their DAC coefficient (spec row 3.6).
+
+## Comparator trip region (`comparator_trip`)
+
+`comparator.spice` ramps its input over ±2 mV and reads the first crossing of
+each direction, so it has no offset or hysteresis for a point whose crossing
+lies outside that ramp: `ff/125C/3.30V`, `fs/-40C/2.97V` and `sf/-40C/2.97V`
+in the `comparator` record. A single-corner probe at the first of them shows
+why a ramp cannot find it. The decision at one level depends on the level of
+the cycles before it, through the charge the StrongARM's tail node keeps: after
+two +0.3 V cycles the comparator reads 0 at -0.5 mV, after one cycle at
+-0.5 mV it reads 1 there.
+
+`comparator_trip.spice` measures that dependence directly
+(`python3 sim/comparator/trip_bench.py` writes the deck and its request;
+`--check` is a unit test). Every trial is four strobe cycles: two overdrive
+cycles at -0.3 V (`up` trials, prior decision 0) or +0.3 V (`dn` trials, prior
+decision 1), then two at one test level. `q` is read after the second overdrive
+cycle, the first test cycle and the second, so each level gives the prior, the
+decision from that prior and the decision from a same-input prior. `up` trials
+step the level from -10 mV to +10 mV and `dn` trials back, in 0.5 mV steps.
+Two comparators share the input: DUT `a` takes the ideal strobe of
+`comparator.spice` (0.5 ns edges); DUT `b` takes `phi1` of the transistor
+clock generator on the modulator benches' clock, loaded with 200 fF per output
+as the `clkgen` bench loads it. The request measures that strobe's delay, rise
+and high time. The input is an ideal source at VCM, so the kickback of a
+regenerating latch onto the integrator is not in this bench.
+
+`analysis/comparator_eval.py` brackets each direction's trip point by the last
+level that kept the prior decision and the first that changed it, and counts
+every change along the sweep (`transitions`; `last_change_v` is the level of
+the last one). A direction that changes more than once has no single threshold:
+it is ambiguous, misses the limit of one transition, and leaves the offset and
+hysteresis `n/a`. A side outside the tested levels is `n/a` and counted in
+`open_sides`; a bound that needs it is `n/a` too, because the end of the range
+does not bound the trip point. A read between 0.1 and 0.9 VDD is unresolved and
+counted. An unresolved `trip` read or an unset prior leaves that direction
+without a bracket. A missing decision or strobe measurement leaves the point
+incomplete, including when its report row has a null value.
+`trip_error_max_v` and `repeat_error_max_v` are the largest levels at which a
+resolved decision disagrees with the sign of its input, so a decision that
+stays wrong to the end of the range is 10 mV, not a missing value. The offset,
+hysteresis and error limits are those of the `comparator` bench: offset and
+hysteresis within ±1 mV, no decision wrong by more than 1 mV, every prior set.
+They are targets of the bench, not ratified rows.
+
+One 328-cycle point costs about 160 s of CPU; the request is 45 units in
+nine jobs of five (`batch.capacity_wait_s` 600). A sharded run's per-shard
+report carries no repository netlist identity, so a shard is recorded after
+`klt sim <request> --attach <job id>`, which re-homes it.
+
+**First fleet shard** (5 of 45 points,
+[record](comparator/records/20261226-174813-d0a894f-comparator_trip.md), job
+`klt-sim-0d4f6559adc9`; the other 40 points were still refused for fleet
+capacity when this was written; the record reduces the archived report again
+and supersedes the first reduction):
+
+| Point | Ideal 0.5 ns strobe (`a`): `up` trip, `dn` trip (mV) | `a` errors (mV) | Clock generator strobe (`b`): `up` trip, `dn` trip (mV) | `b` errors | `b` strobe: lag, 10–90 % rise (ns) |
+|---|---|---|---:|---|---|
+| typical/125C/3.30V | 0 to +0.5, 0 to +0.5 | 0 | -0.5 to 0, 0 to +0.5 | 0 | 10.11, 0.24 |
+| typical/-40C/3.63V | -0.5 to 0, 0 to +0.5 | 0 | 0 to +0.5, 0 to +0.5 | 0 | 6.32, 0.19 |
+| typical/27C/3.63V | -0.5 to 0, 0 to +0.5 | 0 | -0.5 to 0, -0.5 to 0 | 0 | 7.58, 0.23 |
+| typical/125C/3.63V | -0.5 to 0, -0.5 to 0 | 0 | -0.5 to 0, -0.5 to 0 | 0 | 9.27, 0.33 |
+| ff/-40C/2.97V | ambiguous: 7 changes from -4.5 to +7.0, 5 changes from +3.5 to -3.5 | 6.5, 3.5 | -0.5 to 0, 0 to +0.5 | 0 | 6.51, 0.16 |
+
+At `ff/-40C/2.97V` with the bench's ideal strobe neither direction has a single
+threshold: the decision changes seven times going up (at -4.5, -1, 0, +1.5,
++4, +4.5 and +7 mV) and five times going down, so no offset or hysteresis is
+reported for it. It is wrong by up to 6.5 mV, with eleven to fourteen levels at
+which the repeat decision reverts. The clock generator's own strobe, whose
+10–90 % rise is 0.16 ns against the bench's 0.40 ns, changes once in each
+direction, within ±0.5 mV, with hysteresis between -1 and 0 mV.
+Over the five points the generator strobes
+6.3 to 10.1 ns after the input clock with a 0.16 to 0.33 ns rise and is high
+for 115.5 to 118 ns. The fast 0.5 ns edge of `comparator.spice` is the slower
+strobe at every point measured so far.
+
+**Local probe, not a record** (`ff/125C/3.30V`, one of the three points whose
+`comparator` record has no offset or hysteresis; single corner on the dispatch
+host, 2026-12-26). The figures are first changes of decision; the probe did not
+count later ones, so it does not show that either threshold is unique. With the
+ideal 0.5 ns strobe the first `up` change lies between -3.0 and -2.5 mV and the
+first `dn` change between -0.5 and 0 mV (offset -1.75 to -1.25 mV, hysteresis
+-3 to -2 mV), and the repeat decision reverts at ten levels from -2.5 to
+-0.5 mV. With the clock generator's strobe (8.82 ns after the input clock,
+0.22 ns 10–90 % rise) both first changes lie between -0.5 and 0 mV (offset
+-0.5 to 0 mV, hysteresis -0.5 to +0.5 mV), and the repeat decision reverts only
+at 0 mV. The other two points, `fs/-40C/2.97V` and `sf/-40C/2.97V`, are in
+shards the fleet had not run.
+
+**Accounting in the swing and PCM captures.** `swing_tone` and the PCM plan run
+`sd_mod_fast`, whose ideal phases strobe the comparator with a 0.15 ns edge at
+the nominal timing. The archived 120-clock `equiv` windows at the three
+anchors report zero fast-deck sign errors outside ±5 mV from a half-supply
+classification. Those figures predate the rail-level check. Decision accuracy
+over the 16,384-clock swing run and the planned PCM capture remains unmeasured.
+In the same windows at `ss/125C/2.97V` the transistor clock generator's loop
+reports 55 sign errors against its `x2` in 120 DC clocks, by up to 38.47 mV.
+Of those, 26 keep the previous decision and 29 change against the input. The
+smallest correctly signed reversal in that reduction is at `|x2|` = 27.54 mV
+([fleet DC record](modulator/records/20261226-165249-f2feebc-equiv_dc.md)).
+At that anchor the differential `x1` envelopes of the two decks differ by
+13.04 % on DC and 10.84 % on the short tone. Both figures include every effect
+of the clock generator, not the decision errors alone, and neither bounds the
+error of a full-length capture. The first `comparator_trip` shard does not
+include `ss/125C/2.97V`, so what the strobe's shape contributes at that corner
+is open. At the first 5 ns-step disagreement, `x2` dips 17 mV while the latch
+regenerates. A swing or PCM result from the fast deck at a slow/hot/low-VDD
+point describes the ideal-phase loop at that point.
 
 ## OTA loaded linear range (`ota_range`)
 
@@ -87,25 +202,50 @@ anchors use `mimcap_typical`. The 1.6 V peak, later tone phases and other
 MIM sections remain outside this comparison.
 
 `analysis/equiv_eval.py` pairs each phase-1 strobe with its phase-2 decision
-read. The bench requires 120 completed decisions per deck. The 1 mV limit
-applies to settled state differences through the first differing decision,
-when the states still share a feedback history. At that strobe, reference
-`|x2|` must be at most 5 mV (the comparator bench finds hysteresis up to
-3.65 mV and offset up to 1.03 mV). On every clock outside that region each
-deck's decision must agree with the sign of its own sampled `x2`. The
-record counts these errors separately for the reference and fast deck,
-including clocks after their feedback histories diverge.
+read. The bench requires 120 reads per deck, each at or below 0.1 VDD or at
+or above 0.9 VDD. The recorder counts unresolved reads as a missed limit for
+the affected deck. The 1 mV limit applies to settled state differences
+through the first differing or unresolved decision. At the first mismatch
+between resolved decisions, reference `|x2|` must be at most 5 mV (the
+comparator bench finds hysteresis up to 3.65 mV and offset up to 1.03 mV).
+Outside that region each deck's resolved decisions must agree with the sign
+of its own sampled `x2`. The record counts these errors separately for both
+decks, including clocks after their feedback histories diverge.
 Over all samples after reset, the six symmetric envelopes must each agree
 within 5 % of the reference. Each node
 uses twice its largest excursion from VCM, and each integrator uses twice
 the largest absolute difference of its two simultaneous node voltages.
 A zero reference envelope admits only a zero candidate envelope.
 
-The DC and tone captures and the 1 ns DC repeat pass at the nominal anchor
-and fail at the slow and fast anchors. All nine waveform digests match the
-original fleet captures. [DC record](modulator/records/20261226-151441-a9a799a-equiv_dc.md),
+The reference's own decision errors are also sorted by the decision before
+each one: `ref_error_repeats` counts errors that kept the previous decision
+and `ref_error_reversals` those that changed against the input;
+`ref_error_max_abs_x2_v` is the largest `x2` misdecided and
+`ref_reversal_min_abs_x2_v` the smallest `|x2|` at which the loop does reverse
+correctly (`n/a` with no observed correct reversal in the window). A reversal
+requires two consecutive resolved decisions. An error with a missing or
+unresolved predecessor is counted in `ref_error_unclassified`.
+`strobe_lag_min_s` and `strobe_lag_max_s` time the generator's strobe against
+the ideal phases at every clock of the window; positive is later. The records before the figures were added
+count the errors without sorting them.
+
+Under their half-supply read rule, the archived DC and tone reductions and
+the 1 ns DC repeat pass at the nominal anchor and fail at the slow and fast
+anchors. All nine waveform digests match the original fleet captures.
+[DC record](modulator/records/20261226-151441-a9a799a-equiv_dc.md),
 [tone record](modulator/records/20261226-151442-a9a799a-equiv_tone.md),
 [1 ns DC record](modulator/records/20261226-151440-a9a799a-equiv_dc_fine.md).
+The [DC record on the batch fleet](modulator/records/20261226-165249-f2feebc-equiv_dc.md)
+reproduces every figure of the local one and adds the sorted errors and the
+strobe timing: at `ss/125C/2.97V` the 55 errors are 26 repeats of the previous
+decision and 29 changes against `x2`, the largest misdecided `|x2|` is
+38.47 mV, the smallest observed correct reversal is at `|x2|` = 27.54 mV, and the
+generator's strobe is 4.75 to 4.98 ns later than the ideal phases over the
+120 clocks (`ff/-40C/3.63V`: 2.60 to 2.68 ns earlier). The
+[tone record on the fleet](modulator/records/20261226-172504-f2feebc-equiv_tone.md)
+does the same: at `ss/125C/2.97V` its 33 errors are 12 repeats and 21 changes,
+the largest misdecided `|x2|` is 44.84 mV and the smallest observed correct
+reversal is at 6.40 mV.
 
 - `typical/27C/3.30V` — All 120 tone decisions agree and the settled-state
   differences stay below 0.06 mV. At zero input the first disagreement is
@@ -116,16 +256,16 @@ original fleet captures. [DC record](modulator/records/20261226-151441-a9a799a-e
   reference decides against its own sampled `x2` by more than 5 mV on 55 of
   120 strobes at both step sizes (up to 38.5 mV at 5 ns and 38.8 mV at
   1 ns). On the tone the reference makes 33 such decisions in 120 clocks.
-  The fast deck has zero across all three slow-anchor captures. The transistor generator
-  strobes 4.96 ns later than the nominal phases. Its 10–90 % rise takes
+  The half-supply reductions report zero fast-deck sign errors in those
+  windows. The transistor generator strobes 4.96 ns later than the nominal
+  phases. Its 10–90 % rise takes
   0.40 ns (0.15 ns at nominal, 0.12 ns ideal), with 0.09 V undershoot and
   0.13 V overshoot. At the first 5 ns-step disagreement, `x2` dips 17 mV
   while the latch regenerates. The StrongARM precharges its outputs and
-  retains charge on its internal nodes. The slower strobe allows the previous
-  decision to persist. The standalone comparator bench sees 0.5 mV of history
-  dependence with its ideal 0.2 ns clock. The 1 ns
-  repeat also reproduces the roughly 13 % difference in the differential
-  `x1` envelope.
+  retains charge on its internal nodes. The first `comparator_trip` shard
+  omits this corner, so the contribution of the strobe shape remains open.
+  The 1 ns repeat reproduces the roughly 13 % DC difference in the
+  differential `x1` envelope.
 - `ff/-40C/3.63V` — The generator strobes 2.65 ns early. All 120 tone
   decisions agree and the settled states differ by at most 0.091 mV.
   The `x2` node envelopes differ by up to 33 % across the captures, while
