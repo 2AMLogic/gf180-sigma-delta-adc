@@ -1,0 +1,25 @@
+{
+  "schema": "klt.sta.request/1",
+  "_comment": "issue #4 step 3. Needs flow/build/par/decimator.def (routed DEF, def_path) from flow/request-par.json. Re-run: klt sta flow/request-sta.json --pdk gf180mcuD --format json > <report>. The same routed geometry is timed once per liberty corner with the clock tree propagated; the clock period is the ratified row 2.1 value and is not relaxed. Input and output delays are 0 ns, the tightest interface assumption, so the 17 output ports are timed endpoints rather than unconstrained. The library ships no 2.97 V ff or 3.63 V ss liberty, so the 3.63 V limit of spec row 1.1 is not covered.",
+  "def": "build/par/decimator.def",
+  "hdl_toplevel": "decimator",
+  "pdk": {
+    "cell_library": "gf180mcu_fd_sc_mcu9t5v0",
+    "corners": [
+      "tt_025C_3v30",
+      "ss_n40C_3v00",
+      "ss_125C_3v00",
+      "ff_n40C_3v60",
+      "ff_125C_3v60"
+    ]
+  },
+  "constraints": {
+    "clock_port": "clk",
+    "clock_period_ns": 244.140625,
+    "propagated_clock": true,
+    "input_delay_ns": 0,
+    "output_delay_ns": 0,
+    "report_path_stages": true
+  },
+  "geometry_source": "routed"
+}

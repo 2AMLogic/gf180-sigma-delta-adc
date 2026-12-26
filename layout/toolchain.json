@@ -49,12 +49,31 @@
     "                         (klayout-tools' own pyproject.toml pins a",
     "                         floor of its own; recorded here so a drift",
     "                         in *this* repo's pin is visible next to",
-    "                         klt's)."
+    "                         klt's).",
+    "",
+    "2026-12-26, issue #4 (digital signoff of the pinned decimator). The pin moves",
+    "from the bootstrap placeholder 942cc2b to e26fc891, the klayout-tools",
+    "revision installed on the worker that produced the reports under flow/reports/",
+    "(klt 0.10.13.dev232+ge26fc8916324, KLayout module 0.30.14, open_pdks",
+    "f6eeac7d gf180mcuD). Every command the flow/ requests call was checked",
+    "against `klt --help` at that revision and added to klt_required_commands:",
+    "synthesize, place-and-route, sta, drc, lvs, erc (drc was already listed).",
+    "`extract` is not listed: the LVS request extracts the layout inline.",
+    "klayout-tools' own pyproject floor at e26fc891 is still klayout>=0.30, so",
+    "klayout_package_min is unchanged. Two behaviours met at this revision are",
+    "recorded in flow/README.md rather than here: the tap-cell gap warning that",
+    "needs library.dont_use (klayout-tools #10883) and the DRC-dirty ORFS",
+    "split_cuts tuning (#4301, #9239)."
   ],
-  "klt_install": "git+https://github.com/2AMLogic/klayout-tools@942cc2b43dd75289c63ba651ad06ab2d9f22eae0",
+  "klt_install": "git+https://github.com/2AMLogic/klayout-tools@e26fc89163247714aaa279aa04b37939e3c2ebf2",
   "klt_required_commands": [
-    "drc"
+    "synthesize",
+    "place-and-route",
+    "sta",
+    "drc",
+    "lvs",
+    "erc"
   ],
-  "klt_last_verified_commit": "942cc2b43dd75289c63ba651ad06ab2d9f22eae0",
+  "klt_last_verified_commit": "e26fc89163247714aaa279aa04b37939e3c2ebf2",
   "klayout_package_min": "klayout>=0.30"
 }

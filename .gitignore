@@ -16,6 +16,9 @@ sim/*/_build/
 sim/*/_selftest/
 # synthesis / P&R scratch
 flow/build/
+# klt scratch written next to a request (klt sta scripts and logs); the
+# committed evidence is under flow/reports/
+.klt/
 # local klt install, created by the setup script
 .venv/
 # >>> loom-managed (do not edit) >>>
