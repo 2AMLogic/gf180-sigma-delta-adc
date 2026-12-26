@@ -37,7 +37,9 @@ transient command and measurement cards, including the sampled vectors and
 times, and saves those definitions in the archive. Replays require matching
 acquisition definitions and can apply new grading limits. The first fleet
 shard predates that check and replays with its paired acquisition, pinned
-by the digests of the archived report and the acquisition definitions.
+by the digests of the archived report and the acquisition definitions. A report
+bound to another transient is refused: the two 45-point `comparator_trip`
+records replay only with the request as it stood at 0.5 ns and at 0.1 ns.
 
 ```
 python3 sim/record_subblocks.py swing_tone sim/modulator/records/<shard>-swing_tone.report.json.gz \
@@ -194,9 +196,10 @@ swing run and the planned PCM capture remains unmeasured. The 55 errors that
 the 5 ns and 1 ns `equiv_dc` records report for the transistor clock
 generator's loop at `ss/125C/2.97V` come from the step, not from the strobe's
 shape or the comparator: with an ideal source the comparator trips within
-±0.5 mV at that point with both strobes (the 0.5 ns trip record), and at a
-0.25 ns step the loop decides against its `x2` at none of its first 20 clocks
-(local probe; see "The fast modulator deck and its equivalence"). A swing or
+±0.5 mV at that point with both strobes (the trip records), and at a 0.25 ns
+step the loop decides against its `x2` in none of its 120 clocks (the
+`equiv_dc_fine` record; see "The fast modulator deck and its equivalence").
+A swing or
 PCM result from the fast deck at a slow/hot/low-VDD point therefore describes
 the ideal-phase loop there; what the transistor clock generator adds is the
 timing of its edges.
