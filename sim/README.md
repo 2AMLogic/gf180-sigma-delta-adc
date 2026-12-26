@@ -79,11 +79,14 @@ which lowers the estimate.
   2.97 V, so it is below the 1.40 Vpp that DR-0001 assumed at 20 of the 45
   points (all fifteen at 2.97 V and the five hot 3.30 V points); with the 3 dB
   edge, at 37. At `tt/27C/3.30V` it is 1.56 Vpp.
-- `ota_settle_mimff` and `ota_settle_mimss`: settled and hold errors within
-  0.001 % and step ratios within 0.06 % of ideal at every point, but the
-  output common mode after the integrate phase is above VCM by up to 92 mV and
-  81 mV (`tt/125C/3.63V`), past the 50 mV target at 6 and 4 points.
+- `ota_settle`, `ota_settle_mimff` and `ota_settle_mimss`: settled and hold
+  errors within 0.001 % and step ratios within 0.06 % of ideal at every
+  point, but the output common mode after the integrate phase is above VCM by
+  up to 86, 92 and 81 mV at `tt/125C/3.63V` (typical, `ff` and `ss` MIM), past
+  the 50 mV target at 5, 6 and 4 points.
 - `ota_slew`: 58.4 to 59.6 V/us at every point.
+- `clkgen`: deadtime 1.76 to 4.13 ns at every point, 0.26 ns above the 1.5 ns
+  minimum at `ff/-40C/3.63V`; bottom-plate lag 1.65 to 4.01 ns.
 - `comparator`: 14 points miss a target, all at -40 C or in the ff corner.
   The trip point moves against the previous decision: the measured hysteresis
   is -1.45 to -3.65 mV at ten of them (target ±1 mV), a 0.5 mV input does not
