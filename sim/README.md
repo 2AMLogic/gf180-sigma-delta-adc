@@ -267,6 +267,21 @@ is 1.641 to 1.661 V on the reference and 1.645 to 1.647 V on the fast deck at
 `ss/125C/2.97V`, and 1.670 to 1.678 V against 1.640 to 1.644 V at nominal.
 Its tail node sits at 0.98 to 1.02 V 4 ns before each strobe at every anchor.
 
+**The tone at 0.25 ns**
+([fleet record](modulator/records/20261226-213203-073278d-equiv_tone.md), job
+`klt-sim-33383c82ae77`; supersedes the 5 ns `equiv_tone` records). All 120
+tone decisions agree at the nominal and fast anchors, with settled states
+within 0.091 mV. At `ss/125C/2.97V` neither deck decides against its own
+`x2` (33 errors at 5 ns), the first disagreement is at 0.03 mV, inside the
+trip region (31.22 mV at 5 ns), and the settled states differ by at most
+0.60 mV; 32 decisions differ over the window as the loops run opposite
+patterns near zero. The differential envelopes agree within 0.35 %, 2.39 %
+and 0.24 % (`x1`), where the slow anchor's figure was 10.84 % at 5 ns. The
+node envelopes of `x2` miss the 5 % limit at every anchor and those of `x1`
+at the slow and fast ones: 6.0 and 6.5 %, 7.2 and 6.0 %, 30.3 and 33.0 %
+(`x2`); 5.2 % (`x1p`, slow) and 6.1 and 11.2 % (fast). The verdict is FAIL on
+those.
+
 In the 5 ns and 1 ns captures, superseded for zero input by that record, the
 reductions pass at the nominal anchor and fail at the slow and fast anchors
 under their half-supply read rule. All nine waveform digests match the
