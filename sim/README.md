@@ -150,6 +150,28 @@ has no offset, `ff/125C/3.30V` and `sf/-40C/2.97V`, `b` trips between -0.5 and
 5.6 to 13.3 ns later than the bench's ideal one, with a 0.16 to 0.38 ns 10–90 %
 rise, and is high for 113.4 to 118.5 ns.
 
+**45 points at 0.1 ns**
+([record](comparator/records/20261226-213154-073278d-comparator_trip.md), jobs
+`klt-sim-ec63e614ff19`, `klt-sim-3d3c4789fee3` and `klt-sim-c8b27d6cb680`;
+325 to 724 s per unit). It supersedes the 0.5 ns record. With the clock
+generator's strobe, the one the modulator uses, every point changes once in
+each direction: trip points within -0.5 to +0.5 mV, offsets within ±0.5 mV,
+hysteresis within ±1 mV and no decision wrong at any level, at the three
+points that missed at 0.5 ns and at the three whose `comparator` record has
+no offset. The generator's strobe rises 5.6 to 13.2 ns later than the bench's
+ideal one, with a 0.14 to 0.26 ns 10–90 % rise, and is high for 113.5 to
+118.5 ns. With the bench's 0.5 ns ideal strobe, DUT `a`, six of the fourteen
+ambiguous points are clean and eight remain ambiguous, with three or four
+changes in a direction: seven at -40 C (`typical` at 2.97 V, `ff` at 2.97,
+3.30 and 3.63 V, `fs` at 2.97 and 3.30 V, `sf` at 3.30 V) and `ff/27C/3.30V`;
+at `ff/-40C/2.97V` and `fs/-40C/2.97V` it decides against its input by 8.5 to
+10 mV. Eight points miss a limit, all through DUT `a`. Its ambiguity is still
+the step: a probe of the same trials at `typical/-40C/2.97V` on the dispatch
+host (not a record) reads DUT `a` as 1 from -2.0 to -0.5 mV and as 0 from
++0.5 to +2.0 mV at 0.1 ns, as the record does, and as 0 from -3.0 to -0.5 mV
+and 1 from 0 to +2.5 mV at 0.05 ns, where DUT `b` reads the same at both.
+The request's largest step is now 0.05 ns; a record at that step is pending.
+
 **Local probe, not a record** (`ff/125C/3.30V`, one of the three points whose
 `comparator` record has no offset or hysteresis; single corner on the dispatch
 host, 2026-12-26, at a 0.5 ns step). The figures are first changes of
