@@ -106,10 +106,10 @@ def fir_zero_phase(f, taps=TAPS):
             + 2 * (taps[:center] * np.cos(np.outer(w, center - k))).sum(axis=1)) / FIR_SCALE
 
 
-def chain_db(f):
+def chain_db(f, taps=TAPS):
     f = np.asarray(f, dtype=float)
     fa = np.abs((f + CIC_RATE / 2) % CIC_RATE - CIC_RATE / 2)
-    return 20 * np.log10(np.maximum(cic_gain(f) * np.abs(fir_zero_phase(fa)), 1e-300))
+    return 20 * np.log10(np.maximum(cic_gain(f) * np.abs(fir_zero_phase(fa, taps)), 1e-300))
 
 
 def folding_set(f):
