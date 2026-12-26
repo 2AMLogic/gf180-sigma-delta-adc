@@ -90,6 +90,7 @@ class EquivTest(unittest.TestCase):
         self.assertAlmostEqual(f["x1_diff_max_v"], 0.5e-3)
         self.assertAlmostEqual(f["x2_diff_max_v"], 0.0)
         self.assertAlmostEqual(f["x1p_envelope_diff_v"], 0.5e-3)
+        self.assertAlmostEqual(f["x1p_envelope_diff_frac"], 0.5e-3 / (2 * 0.125 / 2))
 
     def test_a_trip_region_mismatch_ends_the_comparison_and_is_reported_by_its_x2(self):
         # clock 4 sits at +1 mV: the reference decides -1 there and the fast deck +1,

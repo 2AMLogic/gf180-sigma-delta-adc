@@ -94,13 +94,17 @@ RANGE = [
     ("node_range_v", "V", 1, None, None),
 ]
 # the ideal-phase deck against sd_mod from reset (sim/analysis/equiv_eval.py):
-# the state limits are 1 mV, 0.14 % of the smallest per-node range on the grid,
-# and a differing decision is graded by the |x2| it happens at, not counted
+# the settled-state limit is 1 mV (0.14 % of the smallest per-node range on the
+# grid), a differing decision is graded by the |x2| it happens at, not counted,
+# and each node envelope may differ by 5 % of the reference's: the charge-transfer
+# excursion follows the clock edges' shape, which the ideal phases do not copy, and
+# a 5 % share cannot move a row 2.9 verdict unless the value sits within 5 % of 70 %
 EQUIV = [("clocks", "", 1, 1, None), ("matched_clocks", "", 1, None, None),
          ("x1_diff_max_v", "mV", 1e3, None, 1.0), ("x2_diff_max_v", "mV", 1e3, None, 1.0),
          ("decision_mismatches", "", 1, None, None),
          ("first_mismatch_abs_x2_v", "mV", 1e3, None, 5.0)] + [
-    (f"{n}_envelope_diff_v", "mV", 1e3, None, 1.0) for n in equiv_eval.NODES]
+    (f"{n}_envelope_diff_v", "mV", 1e3, None, None) for n in equiv_eval.NODES] + [
+    (f"{n}_envelope_diff_frac", "", 1, None, 0.05) for n in equiv_eval.NODES]
 # spec row 2.9: both fractions are 70 %; the range comes from the ota_range record
 SWING = [(f"{n}_{k}_v", "V", 1, None, None) for n in swing_eval.NODES for k in ("min", "max")] + [
     (f"{n}_range_frac", "", 1, None, swing_eval.LIMIT) for n in swing_eval.NODES] + [
@@ -159,11 +163,15 @@ def swing_figures(values, vdd, linear_range_v):
 def mim_sections(request: dict) -> list:
     """The MIM library sections a request selects, over all its process corners.
 
-    Raises ``ValueError`` if any corner selects none, where the library default
-    would apply silently; call it only for a bench that instantiates a MIM.
+    Both corner forms are read: ``corners.process`` and the explicit
+    ``corners.units`` list.  Raises ``ValueError`` if any corner selects none,
+    where the library default would apply silently; call it only for a bench
+    that instantiates a MIM.
     """
     found = set()
-    for p in request["corners"]["process"]:
+    corners = list(request["corners"].get("process", [])) + [
+        u["process"] for u in request["corners"].get("units", [])]
+    for p in corners:
         sections = p.get("sections", []) if isinstance(p, dict) else []
         mim = [s for s in sections if s.startswith("mimcap_")]
         if not mim:

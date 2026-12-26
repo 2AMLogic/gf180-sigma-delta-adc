@@ -82,9 +82,13 @@ def figures(time, col, vdd, start_s=RESET_S):
         "first_mismatch_abs_x2_v": abs(xa2[first]) if first < n - 1 else 0.0,
     }
     for node in NODES:
-        a = [abs(v - 1.65) for v in col[f"a_{node}"][first_i:]]
-        b = [abs(v - 1.65) for v in col[f"b_{node}"][first_i:]]
-        out[f"{node}_envelope_diff_v"] = abs(2 * max(a, default=0.0) - 2 * max(b, default=0.0))
+        a = 2 * max((abs(v - 1.65) for v in col[f"a_{node}"][first_i:]), default=0.0)
+        b = 2 * max((abs(v - 1.65) for v in col[f"b_{node}"][first_i:]), default=0.0)
+        out[f"{node}_envelope_diff_v"] = abs(a - b)
+        # the excursion at the charge transfer follows the clock edges' shape, which
+        # the ideal phases do not reproduce; what the row 2.9 record can afford is a
+        # small share of it, not a fixed number of millivolts
+        out[f"{node}_envelope_diff_frac"] = abs(a - b) / a if a > 0 else 0.0
     return out
 
 
