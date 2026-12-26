@@ -8,10 +8,10 @@
 
 Offline, every `retargeted` import must exist at its local path with the locked
 SHA-256, the lock must be well formed (schema, full commit, 40-hex blob ids,
-a decision record per import) and REUSE.md must name the commit and every
-retargeted path. With --upstream, each blob id is recomputed from the file at
-the pinned commit, and each patch is applied to that base and compared with the
-locked digest, so a changed pin, a changed base or a local edit that the lock
+a decision record per import), and REUSE.md and the lock must agree on the
+source commit, paths and blob IDs. With --upstream, each blob id is recomputed
+from the file at the pinned commit, and each patch is applied to that base and
+compared with the locked digest, so a changed pin, a changed base or a local edit that the lock
 does not declare is reported against its path. Exit 1 on any failure.
 Standard library only.
 """
@@ -30,6 +30,7 @@ REUSE_MD = REPO / "REUSE.md"
 USES = ("retargeted", "reference", "read-only")
 HEX40 = re.compile(r"^[0-9a-f]{40}$")
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
+REUSE_ROW = re.compile(r"^\| \[`([^`]+)`\]\(([^)]+)\)[^|]*\| `([0-9a-f]{40})` \|", re.M)
 
 
 def sha256(data):
@@ -93,6 +94,21 @@ def upstream_bytes(source, path, errors):
         return None
 
 
+def documented_blobs(reuse, repo, commit, errors):
+    """Read the source's path-to-blob mapping from the REUSE.md table."""
+    prefix = f"{repo}/blob/"
+    blobs = {}
+    for path, url, blob in REUSE_ROW.findall(reuse):
+        if not url.startswith(prefix):
+            continue
+        if url != f"{prefix}{commit}/{path}":
+            errors.append(f"REUSE.md: {path} does not link to the locked source at {commit}")
+        if path in blobs:
+            errors.append(f"REUSE.md: duplicate source path {path}")
+        blobs[path] = blob
+    return blobs
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--upstream", metavar="DIR_OR_URL", help="clone or URL of the source repository")
@@ -116,14 +132,17 @@ def main():
     except OSError as exc:
         errors.append(f"REUSE.md: {exc}")
         reuse = ""
-    if commit and commit not in reuse:
-        errors.append(f"REUSE.md: does not name the locked commit {commit}")
+    documented = documented_blobs(reuse, repo, commit, errors)
     source = None
     if a.upstream:
         source = argparse.Namespace(kind="url" if "://" in a.upstream else "dir", where=a.upstream, clone=None, commit=commit)
     checked = 0
+    locked_paths = set()
     for imp in imports:
         path = imp.get("path", "?")
+        if path in locked_paths:
+            errors.append(f"{path}: duplicate source path in {LOCK.name}")
+        locked_paths.add(path)
         for key in ("path", "blob", "use", "decision"):
             if not imp.get(key):
                 errors.append(f"{path}: import is missing {key}")
@@ -131,6 +150,10 @@ def main():
             errors.append(f"{path}: use {imp.get('use')!r} is not one of {USES}")
         if not HEX40.match(imp.get("blob", "")):
             errors.append(f"{path}: blob id is not a full 40-hex git blob id")
+        if path not in documented:
+            errors.append(f"{path}: REUSE.md has no full blob ID for this path from {repo}")
+        elif imp.get("blob") != documented[path]:
+            errors.append(f"{path}: {LOCK.name} declares blob {imp.get('blob')}, REUSE.md declares {documented[path]}")
         if imp.get("use") in ("retargeted", "reference"):
             if not (REPO / imp.get("local", "")).exists():
                 errors.append(f"{path}: local file {imp.get('local')!r} does not exist")
@@ -138,8 +161,6 @@ def main():
                 errors.append(f"{path}: decision record {imp.get('decision')!r} does not exist")
         if imp.get("use") == "retargeted":
             local = imp.get("local")
-            if path not in reuse:
-                errors.append(f"REUSE.md: does not name the retargeted path {path}")
             try:
                 data = (REPO / local).read_bytes()
             except OSError as exc:
@@ -172,6 +193,8 @@ def main():
                                       f"the lock declares {imp.get('sha256')} (the patch no longer describes the retarget)")
                     if (REPO / imp.get("local", "")).exists() and (REPO / imp["local"]).read_bytes() != patched:
                         errors.append(f"{imp['local']}: differs from {path} plus the declared patch (undeclared local change)")
+    for path in sorted(documented.keys() - locked_paths):
+        errors.append(f"{path}: REUSE.md declares a source blob missing from {LOCK.name}")
     if source is not None and source.clone:
         subprocess.run(["rm", "-rf", source.clone], check=False)
     for e in errors:

@@ -26,7 +26,6 @@ import json
 import pathlib
 import math
 import sys
-from fractions import Fraction
 
 import numpy as np
 
@@ -38,27 +37,32 @@ import decimator_selection as ds  # noqa: E402
 import modulator_check as model  # noqa: E402
 import model as fm  # noqa: E402
 
-R, FRAME, N = ds.CIC_R, ds.FRAME, len(ds.TAPS)
 LIMIT = ds.FOLD_LIMIT
 
 
+def periodic_filter(x, taps):
+    """Apply a causal FIR over one period, including its history from the previous period(s)."""
+    indices = np.arange(1 - len(taps), len(x)) % len(x)
+    return np.convolve(x[indices], taps, mode="valid")
+
+
 def direct_decimate(x, taps):
-    """Real-valued copy of the implemented schedule on a P-periodic input, P words out (full scale = 1)."""
+    """Apply the implemented phases to a periodic input, with full scale = 1."""
     p = len(x)
-    box = np.ones(1)
-    for _ in range(4):
-        box = np.convolve(box, np.ones(R))
-    idx = (R * np.arange(p)[:, None] + 27 - np.arange(len(box))[None, :]) % p   # CIC sample s: clocks 32s-97 .. 32s+27
-    xs = (x[idx] * box).sum(axis=1) / 2 ** 20
-    j = np.arange(p)
-    cols = (4 * j[:, None] - 1 - np.arange(N)[None, :]) % p                     # word j = sum_k taps[k] x[4j-1-k]
-    return (xs[cols] * np.asarray(taps)).sum(axis=1) / 2 ** 18
+    # Use one output period so the FFT has only the reachable frequency bins.
+    cic_indices = np.arange(p // math.gcd(p, ds.CIC_R))
+    pcm_indices = np.arange(p // math.gcd(p, ds.FRAME))
+    # CIC sample s ends at input clock 32s+27. Word j uses FIR sample 4j-1.
+    cic = periodic_filter(x, ds.kernel())[(ds.CIC_R * cic_indices + 27) % p]
+    fir = periodic_filter(cic, np.asarray(taps) / ds.FIR_SCALE)
+    return fir[(ds.FIR_D * pcm_indices - 1) % len(cic)]
 
 
-def band_power(y, p):
+def band_power(y):
     """Two-sided power in 0 < f <= 8 kHz of a P-word record at the output rate, in V^2 (full scale = V_REF)."""
-    spec = np.fft.fft(y)
-    f = np.arange(p) * ds.F_OUT / p
+    p = len(y)
+    spec = np.fft.rfft(y)
+    f = np.arange(len(spec)) * ds.F_OUT / p
     sel = (f > 0) & (f <= ds.BW)
     return float((2 * np.abs(spec[sel]) ** 2).sum() / p ** 2 * model.V_REF_V ** 2)
 
@@ -66,12 +70,15 @@ def band_power(y, p):
 def grade(bits, taps):
     p = len(bits)
     spec_fold = ds.folded_spectrum(bits, taps=taps, oob_only=True)
-    y = np.fft.rfft(bits.astype(float))
+    # Preserve tiny folded components in the time-domain comparison, including
+    # when a DC component many orders of magnitude larger is present.
+    x = bits.astype(np.longdouble)
+    y = np.fft.rfft(x)
     freq = np.arange(len(y)) * model.FS_HZ / p
     y_oob = np.where(freq <= ds.BW, 0.0, y)
     oob = np.fft.irfft(y_oob, n=p)
-    direct_fold = band_power(direct_decimate(oob, taps), p)
-    direct_total = band_power(direct_decimate(bits.astype(float), taps), p)
+    direct_fold = band_power(direct_decimate(oob, taps))
+    direct_total = band_power(direct_decimate(x, taps))
     # the spectral grade is decimator_selection.output_lines with the RTL tap integers:
     # unwindowed lines above 8 kHz times the complex chain response, folded at the strobes
     return {"period": p, "spectral_v2": spec_fold, "direct_v2": direct_fold,
@@ -79,20 +86,10 @@ def grade(bits, taps):
 
 
 def cases(quick):
-    nom, stress = ds.exact_coef(model.COEF), ds.stress_coef(ds.R_STRESS)
-    out = [(f"{s * l} V_REF, r=3/10", s * l, stress, 2 * b + 16) for l, b in ds.COUNTEREXAMPLES for s in (1, -1)]
-    out.append((f"{ds.EDGE_ORBIT[0]} V_REF, r=3/10", ds.EDGE_ORBIT[0], stress, 2 * ds.EDGE_ORBIT[1] + 16))
-    out += [(f"{l} V_REF, nominal", l, nom, 4064) for l in (Fraction(12, 125), Fraction(37, 169), Fraction(90, 127), Fraction(-90, 127))]
-    out.append((f"{Fraction(-90, 113)} V_REF, nominal (worst of the 2,129)", Fraction(-90, 113), nom, 2000))
-    if not quick:
-        for q in (125, 127, 169):
-            for k in range(-4 * q // 5, 4 * q // 5 + 1):
-                l = Fraction(k, q)
-                if abs(l) <= model.DC_MAX:
-                    out.append((f"{l} V_REF, nominal", l, nom, 16 * q))
-        for k in range(-64, 65):
-            out.append((f"{Fraction(k, 80)} V_REF, nominal", Fraction(k, 80), nom, 8192))
-    return out
+    full = ds.dc_cases(quick=False)
+    if quick:
+        return [case for case in full if case[-1] or case[0] == "-90/113 V_REF, nominal"]
+    return full
 
 
 def main():
@@ -103,8 +100,8 @@ def main():
     taps = fm.load_coefs()
     assert taps == list(ds.TAPS), "RTL taps differ from the committed DR-0003 integers"
     rows, pending, ok = [], [], True
-    for name, level, coef, bound in cases(a.quick):
-        bits, _, period = ds.periodic_orbit(level, coef, bound)
+    for name, level, coef, bound, _ in cases(a.quick):
+        bits, _, _ = ds.periodic_orbit(level, coef, bound)
         if bits is None:
             pending.append(name)
             continue

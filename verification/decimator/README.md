@@ -82,6 +82,10 @@ UV_PYTHON=3.13 uv run --no-project $PIN python -B verification/decimator/run_tes
     --capture 131072 --capture-out <dir>
 ```
 
+The capture export contains the retained RTL codes as signed 16-bit samples.
+Divide `pcm_<words>.npy` by 32768 to reproduce the estimator input. The JSON
+next to it reports the startup discard count and the spectral metrics.
+
 The RTL steps run on Python 3.13: cocotb 2.1.0's cp312 Icarus VPI module needs
 a `libvpi_shim.so` the wheel does not ship, the cp313 wheel does not. Icarus
 Verilog 13.0 is required (`iverilog` on `PATH`). The bench clocks at
@@ -99,7 +103,8 @@ Verilog 13.0 is required (`iverilog` on `PATH`). The bench clocks at
 | `response.py` | rows 3.3, 3.4 and the accumulator width on the implemented integers |
 | `folded.py` | row 3.5: spectral grade and direct decimation of the out-of-band waveform, implemented phases |
 | `gen_coef.py` | writes or checks `rtl/decimator_coef.v` from the DR-0003 integers |
-| `run_tests.py` | builds with Icarus and runs everything above |
+| `run_tests.py` | builds each DUT with Icarus and checks that every expected cocotb test passed |
+| `test_verification_tools.py` | regressions for the lock, runner, band edge and periodic folded-noise comparison |
 | `records/` | append-only results ("simulated RTL, no timing") |
 
 ## Pending

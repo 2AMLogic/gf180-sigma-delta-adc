@@ -106,7 +106,8 @@ step "analysis-tests" unit_tests "$ANALYSIS_DIR"
 step "decimator-coef-regen" rtl_cmd coef verification/decimator/gen_coef.py --check
 step "decimator-response" rtl_cmd response "$DECIMATOR_DIR/response.py"
 step "decimator-folded" rtl_cmd folded "$DECIMATOR_DIR/folded.py" --quick
-step "decimator-rtl-cocotb" rtl_cmd rtl "$DECIMATOR_DIR/run_tests.py"
+step "decimator-verification-tools" rtl_cmd verification-tools "$DECIMATOR_DIR/test_verification_tools.py"
+step "decimator-rtl-cocotb" rtl_cmd rtl "$DECIMATOR_DIR/run_tests.py" --capture-out "${DECIMATOR_CAPTURE_OUT:-$DECIMATOR_DIR/sim_build_capture}"
 
 if [ -n "$failed" ]; then
   echo "checks failed:$failed" >&2

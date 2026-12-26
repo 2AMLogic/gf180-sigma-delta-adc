@@ -67,15 +67,17 @@ def folds_into_band(f):
     return (f > m.BW) & (r <= m.BW)
 
 
-def refine(fn, lo, hi):
-    """Minimise fn (attenuation in dB) over [lo, hi] by nested grids."""
-    best = None
+def refine(fn, at_hz, radius, lo, hi):
+    """Refine a coarse-grid minimum while keeping the best sampled point."""
+    best = float(fn(np.array([at_hz]))[0]), float(at_hz)
     for step in REFINE_STEPS:
-        grid = np.arange(lo, hi + step / 2, step)
+        extent = math.ceil(radius / step)
+        grid = np.clip(best[1] + step * np.arange(-extent, extent + 1), lo, hi)
         v = fn(grid)
         i = int(v.argmin())
-        best = (float(v[i]), float(grid[i]))
-        lo, hi = grid[i] - step, grid[i] + step
+        if v[i] < best[0]:
+            best = float(v[i]), float(grid[i])
+        radius = step
     return best
 
 
@@ -84,21 +86,22 @@ def evaluate(taps):
     pb = np.arange(0, m.BW + 1, 2.0)
     g = chain_db(pb, taps)
     imax, imin = int(g.argmax()), int(g.argmin())
-    hi = refine(lambda f: -chain_db(f, taps), pb[imax] - 2, pb[imax] + 2)
-    lo = refine(lambda f: chain_db(f, taps), pb[imin] - 2, pb[imin] + 2)
+    hi = refine(lambda f: -chain_db(f, taps), pb[imax], 2, 0, m.BW)
+    lo = refine(lambda f: chain_db(f, taps), pb[imin], 2, 0, m.BW)
     gmax, gmin = -hi[0], lo[0]          # refine() minimises: -g for the maximum, g for the minimum
     ripple = gmax - gmin
-    grid = np.arange(0, top + 1, GRID_HZ)
-    edges = [m.FOUT - m.BW, top] + [k * m.FOUT + s * m.BW for k in range(1, int(top // m.FOUT) + 1) for s in (-1, 1)]
-    grid = np.unique(np.concatenate([grid, np.array([e for e in edges if m.FOUT - m.BW <= e <= top])]))
+    first = m.FOUT - m.BW
+    grid = np.arange(first, top, GRID_HZ)
+    edges = [first, top] + [k * m.FOUT + s * m.BW for k in range(1, int(top // m.FOUT) + 1) for s in (-1, 1)]
+    grid = np.unique(np.concatenate([grid, np.array([e for e in edges if first <= e <= top])]))
     att = -chain_db(grid, taps)
-    fold = folds_into_band(grid) & (grid >= m.FOUT - m.BW)
-    other = (~fold) & (grid >= m.FOUT - m.BW)
+    fold = folds_into_band(grid)
+    other = ~fold
     fi, oi = int(att[fold].argmin()), int(att[other].argmin())
     f = grid[fold][fi]
-    stop = refine(lambda x: np.where(folds_into_band(x), -chain_db(x, taps), 1e9), f - 100, f + 100)
+    stop = refine(lambda x: np.where(folds_into_band(x), -chain_db(x, taps), np.inf), f, 100, first, top)
     o = grid[other][oi]
-    floor = refine(lambda x: np.where(folds_into_band(x), 1e9, -chain_db(x, taps)), o - 100, o + 100)
+    floor = refine(lambda x: np.where(folds_into_band(x), np.inf, -chain_db(x, taps)), o, 100, first, top)
     bands = []
     for k in range(1, int(top // m.FOUT) + 1):
         sel = fold & (grid >= k * m.FOUT - m.BW) & (grid <= k * m.FOUT + m.BW)

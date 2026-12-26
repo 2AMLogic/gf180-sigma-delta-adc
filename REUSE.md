@@ -33,7 +33,7 @@ the files marked retargeted below and enforces those pins.
 | [`verification/decimator/design_fir.py`](https://github.com/2AMLogic/sky130-sigma-delta-adc/blob/6185d49a3e84e7877945826710365d2f6a8f8e50/verification/decimator/design_fir.py) | `b924d6a8b6a2ca30163484a3a48d34241f5fd30b` | **reference** for the coefficient conventions only: symmetric integer taps, scale `2⁻¹⁸`, exact sum `2¹⁸`. The selected coefficients come from the least-squares design in `decimator_selection.py`, not from this minimax script | #1, #2 |
 | [`rtl/DESIGN_NOTE.md`](https://github.com/2AMLogic/sky130-sigma-delta-adc/blob/6185d49a3e84e7877945826710365d2f6a8f8e50/rtl/DESIGN_NOTE.md) | `bda4d1946d1b33dff231566aecb1485f26eb6822` | **read only**: the timing, reset and overflow policy this port's rows 3.2, 3.7 and 3.8 restate; not copied | #1, #2 |
 | [`sim/bmodel/model.py`](https://github.com/2AMLogic/sky130-sigma-delta-adc/blob/6185d49a3e84e7877945826710365d2f6a8f8e50/sim/bmodel/model.py) | `7ed040467c0ff758f2d205913cabb07e9ba1936d` | **read only**: the behavioral loop whose units (`±1` feedback is full scale), coefficient convention (`0.5 / 0.5`) and non-ideality parameters this port's [`sim/behavioral/modulator_check.py`](sim/behavioral/modulator_check.py) follows; the check itself is standard-library Python and copies no code | #1, #3 |
-| [`spec/modulator-adc.md`](https://github.com/2AMLogic/sky130-sigma-delta-adc/blob/6185d49a3e84e7877945826710365d2f6a8f8e50/spec/modulator-adc.md) and its records `DR-006`, `DR-007` under `spec/decisions/` | `46923d5d…bc2b9` (`modulator-adc.md`) | **read only**: the evidence conventions (record length, window, bin exclusions, "quantization-only is not SNDR") and the stopband reading that [DR-0002](spec/decision-records/0002-decimator-architecture.md) adapts | #1 |
+| [`spec/modulator-adc.md`](https://github.com/2AMLogic/sky130-sigma-delta-adc/blob/6185d49a3e84e7877945826710365d2f6a8f8e50/spec/modulator-adc.md) and its records `DR-006`, `DR-007` under `spec/decisions/` | `46923d5d87415d8e5f0c8a81beffa33a556bc2b9` | **read only**: the evidence conventions (record length, window, bin exclusions, "quantization-only is not SNDR") and the stopband reading that [DR-0002](spec/decision-records/0002-decimator-architecture.md) adapts | #1 |
 
 Not taken from that repository, deliberately:
 
@@ -73,9 +73,9 @@ authorizes it and, for the two retargeted RTL files, the local path, the
 SHA-256 of the in-tree file and the exact patch from the pinned base.
 
 - `python3 -I scripts/reuse-check.py` (offline, what CI runs): the lock is well
-  formed, every retargeted file exists with its locked SHA-256, and this file
-  names the commit and each retargeted path. A changed byte or a removed file
-  is reported against its path.
+  formed, every retargeted file exists with its locked SHA-256, and its source
+  commit, paths and blob IDs agree with the table in §1. A changed byte,
+  removed file or inconsistent pin is reported against its path.
 - `python3 -I scripts/reuse-check.py --upstream <clone or URL>`: recomputes
   every blob id from the file at the pinned commit (a changed pin or declared
   base is reported against its path) and applies each declared patch to that

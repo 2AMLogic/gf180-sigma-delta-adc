@@ -63,10 +63,12 @@ async def spectral_capture_minus3dbfs_1khz(dut):
     rtl = list(zip(rtl_edges[:len(ref)], (signed16(w) for w in rtl_words[:len(ref)])))
     diffs = compare_strobes(rtl, ref)
     assert diffs == [], f"RTL strobes differ from the bit-exact model: {diffs[:3]}"
-    out = [w for _, w in ref]
+    out = [w for _, w in rtl]
     # the vectorized model also forms a word from the final, incomplete frame; only strobed words count
     assert out == ds.decimate(bits).tolist()[:len(ref)], "capture differs from the behavioral vectorized model"
-    metrics = spectrum.analyze(np.array(out[m.DISCARD_WORDS:], dtype=float) / 32768, fs_hz=m.FOUT, f_tone_hz=cs.TONE_HZ)
+    pcm = np.asarray(out[m.DISCARD_WORDS:], dtype=np.int16)
+    assert pcm.shape == (words,)
+    metrics = spectrum.analyze(pcm / 32768, fs_hz=m.FOUT, f_tone_hz=cs.TONE_HZ)
     summary = {"words": words, "discarded": m.DISCARD_WORDS, "clocks": clocks, "strobe_edges": [e for e, _ in rtl[:1]] + [e for e, _ in rtl[-1:]],
                "amplitude": cs.AMP, "amplitude_dbfs": -3.0, "tone_hz": cs.TONE_HZ,
                "sndr_db": metrics["sndr_db"], "enob_bits": (metrics["sndr_db"] - 1.76) / 6.02,
@@ -83,5 +85,8 @@ async def spectral_capture_minus3dbfs_1khz(dut):
     if out_dir:
         path = pathlib.Path(out_dir)
         path.mkdir(parents=True, exist_ok=True)
-        np.save(path / f"pcm_{words}.npy", np.array(out, dtype=np.int16))
+        pcm_path = path / f"pcm_{words}.npy"
+        np.save(pcm_path, pcm)
+        saved = np.load(pcm_path)
+        assert saved.dtype == np.int16 and np.array_equal(saved, pcm), "export differs from the graded PCM"
         (path / f"pcm_{words}.json").write_text(json.dumps(summary, indent=1) + "\n")

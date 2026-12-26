@@ -17,6 +17,7 @@ import json
 import os
 import pathlib
 import platform
+import re
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
@@ -30,6 +31,18 @@ import capture_stim as cs  # noqa: E402
 RTL = [REPO / "rtl" / "decimator.v", REPO / "rtl" / "decimator_coef.v"]
 BUILD_ARGS = ["-g2012", "-Wall"]
 CAPTURE_SOURCES = RTL + [HERE / "tb_capture.v"]
+DECIMATOR_TESTS = (
+    "mixed_stream_matches_model_every_clock",
+    "dc_step_saturates_without_wrap",
+    "periodic_patterns_give_the_dc_codes",
+    "strobe_schedule_reset_and_first_retained_word",
+    "second_reset_during_active_operation",
+    "encoder_rounding_ties_and_saturation",
+    "stream_comparison_detects_errors",
+    "tone_gain_matches_analytic_response",
+)
+CONTROL_TESTS = ("wrapped_accumulator_is_caught",)
+CAPTURE_TESTS = ("spectral_capture_minus3dbfs_1khz",)
 
 
 def tool_versions():
@@ -51,23 +64,37 @@ def read_results(xml_path):
     """{passed, failed, skipped} test names from a cocotb results.xml."""
     names = {"passed": [], "failed": [], "skipped": []}
     for case in ET.parse(xml_path).getroot().iter("testcase"):
-        verdict = "passed"
-        for child in case:
-            if child.tag in ("failure", "error"):
-                verdict = "failed"
-            elif child.tag == "skipped":
-                verdict = "skipped"
+        tags = {child.tag for child in case}
+        if tags & {"failure", "error"}:
+            verdict = "failed"
+        elif "skipped" in tags:
+            verdict = "skipped"
+        else:
+            verdict = "passed"
         names[verdict].append(f"{case.get('classname')}.{case.get('name')}")
     return names
 
 
-def run(module, build_dir, sources=RTL, toplevel="decimator", **kwargs):
+def verify_results(module, expected_tests, names):
+    expected = {f"{module}.{name}" for name in expected_tests}
+    passed = set(names["passed"])
+    missing = expected - passed
+    unexpected = passed - expected
+    print(f"{module} passed: {len(names['passed'])}/{len(expected)}")
+    if missing or unexpected or names["failed"] or names["skipped"] or len(names["passed"]) != len(expected):
+        print(f"{module}: missing passing results {sorted(missing)}, unexpected passes {sorted(unexpected)}, "
+              f"failed: {names['failed']}, skipped: {names['skipped']}")
+        return False
+    return True
+
+
+def run(module, expected_tests, build_dir, sources=RTL, toplevel="decimator", **kwargs):
     from cocotb_tools.runner import get_runner
     runner = get_runner("icarus")
     runner.build(sources=sources, hdl_toplevel=toplevel, build_dir=build_dir, always=True,
                  build_args=BUILD_ARGS, parameters=kwargs.pop("parameters", {}))
-    xml = runner.test(hdl_toplevel=toplevel, test_module=module, build_dir=build_dir, test_dir=HERE, **kwargs)
-    return read_results(xml)
+    xml = runner.test(hdl_toplevel=toplevel, test_module=module, build_dir=build_dir, **kwargs)
+    return verify_results(module, expected_tests, read_results(xml))
 
 
 def main():
@@ -80,34 +107,32 @@ def main():
     args = ap.parse_args()
     if args.capture < 512 or args.capture & (args.capture - 1):
         ap.error("--capture must be a power of two >= 512")
-    env = {"DECIMATOR_CAPTURE_WORDS": str(args.capture)}
-    if args.capture_out:
-        env["DECIMATOR_CAPTURE_OUT"] = args.capture_out
+    tests = DECIMATOR_TESTS
+    selection = {}
+    if args.test is not None:
+        tests = tuple(name.strip() for name in args.test.split(","))
+        unknown = sorted(set(tests) - set(DECIMATOR_TESTS))
+        if unknown:
+            ap.error(f"unknown test_decimator test(s): {unknown}")
+        selection["test_filter"] = r"^test_decimator\.(" + "|".join(map(re.escape, tests)) + ")$"
     versions = tool_versions()
     print("tools:", json.dumps(versions, sort_keys=True))
-    status = 0
-    if args.test:
-        names = run("test_decimator", HERE / "sim_build", testcase=args.test.split(","), extra_env=env)
-    else:
-        names = run("test_decimator", HERE / "sim_build", extra_env=env)
-        control = run("test_narrow_accumulator", HERE / "sim_build_narrow", parameters={"ACC_W": 32})
-        caught = bool(control["passed"]) and not control["failed"] and not control["skipped"]
-        print(f"control ACC_W=32: {'the wrapped accumulator was caught by the comparison' if caught else 'NOT CAUGHT'} "
-              f"({control})")
-        status |= 0 if caught else 1
+    passed = run("test_decimator", tests, HERE / "sim_build", **selection)
+    if args.test is None:
+        caught = run("test_narrow_accumulator", CONTROL_TESTS, HERE / "sim_build_narrow",
+                     parameters={"ACC_W": 32})
+        print(f"control ACC_W=32: {'the wrapped accumulator was caught by the comparison' if caught else 'NOT CAUGHT'}")
+        passed &= caught
         files = cs.paths(args.capture)
         cs.write_hex(cs.bitstream(cs.capture_clocks(args.capture)), files["bits"])
-        cap = run("test_capture", HERE / "sim_build_capture", sources=CAPTURE_SOURCES, toplevel="decimator_capture",
-                  extra_env=env, plusargs=[f"+bits={files['bits']}", f"+count={cs.capture_clocks(args.capture)}",
-                                           f"+words_out={files['words']}", f"+edges_out={files['edges']}"])
-        for k in names:
-            names[k] += cap[k]
-    for k in ("passed", "failed", "skipped"):
-        print(f"{k}: {len(names[k])}" + (f" {names[k]}" if k != "passed" or len(names[k]) < 12 else ""))
-        if k != "passed":
-            status |= 1 if names[k] else 0
-    print("regression:", "PASS" if status == 0 else "FAIL")
-    return status
+        # The cocotb runner gives the parent environment precedence over extra_env.
+        os.environ["DECIMATOR_CAPTURE_WORDS"] = str(args.capture)
+        os.environ["DECIMATOR_CAPTURE_OUT"] = str(pathlib.Path(args.capture_out).resolve()) if args.capture_out else ""
+        passed &= run("test_capture", CAPTURE_TESTS, cs.BUILD, sources=CAPTURE_SOURCES, toplevel="decimator_capture",
+                      plusargs=[f"+bits={files['bits']}", f"+count={cs.capture_clocks(args.capture)}",
+                                f"+words_out={files['words']}", f"+edges_out={files['edges']}"])
+    print("regression:", "PASS" if passed else "FAIL")
+    return 0 if passed else 1
 
 
 if __name__ == "__main__":
