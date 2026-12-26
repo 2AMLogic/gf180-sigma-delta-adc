@@ -60,8 +60,8 @@ grid covers the three MIM corners.
 
 `analysis/swing_eval.py` (row 2.9) and `analysis/pcm_eval.py` (modulator FFT,
 with `analysis/noise_budget.py` beside it) are unit tested on synthetic data
-only. No modulator deck drives them, and no OTA linear-range characterization
-supplies `swing_eval` with its range, so there is no swing or FFT evidence.
+only. No modulator deck drives them, and no `ota_range` record exists yet to
+give `swing_eval` its range, so there is no swing or FFT evidence.
 The `sndr_with_noise_budget_db` figure is a simulated quantization+distortion
 residual plus analytic estimates and allocations, not a simulated total.
 The budget added sums five rows of the DR-0001 §3 table: first-integrator
@@ -71,6 +71,49 @@ rounding and aliasing allocation. The quantization row is not added; the
 residual carries it. The last row is taken whole, so settling, charge
 injection and rounding/aliasing already in a residual can be counted twice,
 which lowers the estimate.
+
+## What the 45-point records show
+
+- `ota_range`: 79.3 to 83.8 dB at zero output. The per-node range within 6 dB
+  of that gain is 1.31 to 1.76 Vpp at 3.30 V and above, and 0.72 to 1.21 Vpp at
+  2.97 V, so it is below the 1.40 Vpp that DR-0001 assumed at 20 of the 45
+  points (all fifteen at 2.97 V and the five hot 3.30 V points); with the 3 dB
+  edge, at 37. At `tt/27C/3.30V` it is 1.56 Vpp.
+- `ota_settle_mimff` and `ota_settle_mimss`: settled and hold errors within
+  0.001 % and step ratios within 0.06 % of ideal at every point, but the
+  output common mode after the integrate phase is above VCM by up to 92 mV and
+  81 mV (`tt/125C/3.63V`), past the 50 mV target at 6 and 4 points.
+- `ota_slew`: 58.4 to 59.6 V/us at every point.
+- `comparator`: 14 points miss a target, all at -40 C or in the ff corner.
+  The trip point moves against the previous decision: the measured hysteresis
+  is -1.45 to -3.65 mV at ten of them (target ±1 mV), a 0.5 mV input does not
+  reverse the output within two strobes at five points and reverses it one
+  strobe late at one, and at six points the second of two equal 0.5 mV
+  decisions reverts to the state before. At `ff/125C/3.30V`,
+  `fs/-40C/2.97V` and `sf/-40C/2.97V` the ramp offset is therefore not
+  measured. A local re-run at `ff/27C/3.30V` reproduced the fleet's values to
+  every printed digit.
+
+The settling records report `nonconvergence` and `dc_homotopy_recovery`
+warnings at every point: the operating point of the switched CMFB needs
+homotopy. They are warnings; the transient results are graded.
+
+## Run time of a modulator record
+
+The `sd_mod` deck is too slow for the row 2.9 swing record as it stands. One
+corner (`tt/27C/3.30V`, zero input, 104 clocks) of each variant on the shared
+worker; these are probes, not records:
+
+| Deck | Max step | CPU per clock | 2^14 clocks |
+|---|---|---:|---:|
+| `sd_mod` | 0.5 ns | 1.33 s | 6.0 h |
+| `sd_mod` | 5 ns | 0.78 s | 3.6 h |
+| `sd_mod` with ideal phase sources in place of `sd_clkgen` (scratch deck, not committed) | 5 ns | 0.22 s | 1.0 h |
+
+The DAC step figures of all three agree within 2e-4. The fleet's longest
+whole-job ceiling is 7200 s, so a 2^14-clock record needs a deck without the
+transistor clock generator, with its equivalence to `sd_mod` shown, and a
+512-word FFT record (2^16 clocks) is beyond all three.
 
 ## What these records do not cover
 

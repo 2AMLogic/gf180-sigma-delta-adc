@@ -204,6 +204,11 @@ def main(block: str, report_path: str) -> int:
 
     env = report.get("environment", {})
     prov = report.get("provenance", {})
+    # what the worker ran, against the submitting host: equal PDK stamps and
+    # an equal engine banner do not prove equal model closures or solver builds
+    worker = (env.get("remote") or {}).get("worker_environment") or {}
+    pdk_cmp = (worker.get("pdk_stamp_comparison") or {}).get("status")
+    build = worker.get("engine_build_comparison") or {}
     request = json.loads((bench / f"{block}.request.json").read_text())
     deck = bench / request["netlist"]
     netlists = includes(deck)
@@ -216,9 +221,12 @@ def main(block: str, report_path: str) -> int:
              f"- **Verdict**: {status} ({len(points)}/{len(grid)} points, {missed} with a missed limit, "
              f"{len(problems)} run problems)",
              "- **Evidence class**: transistor-level ngspice, pre-layout schematic netlist",
-             f"- **PDK**: gf180mcuD, `{json.dumps(prov.get('pdk', {}).get('version'))}`",
-             f"- **Simulator**: ngspice {env.get('engine_version')} on the {env.get('engine_host')} "
-             f"host; klt `{prov.get('klt_version') or prov.get('tool', {}).get('version')}`",
+             f"- **PDK**: gf180mcuD, `{json.dumps(prov.get('pdk', {}).get('version'))}`"
+             + (f" (worker stamp vs client: {pdk_cmp})" if pdk_cmp else ""),
+             f"- **Simulator**: ngspice {env.get('engine_version')} on the {env.get('engine_host')} host"
+             + (f" (worker build vs client: banner {build.get('status')}, binary {build.get('digest')})"
+                if build else "")
+             + f"; klt `{prov.get('klt_version') or prov.get('tool', {}).get('version')}`",
              f"- **Batch job**: `{env.get('remote', {}).get('job_id')}`" if env.get("remote")
              else "- **Batch job**: none (run locally)",
              "- **Model sections**: MOS "
