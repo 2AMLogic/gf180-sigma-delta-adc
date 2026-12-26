@@ -43,8 +43,11 @@ Not taken from that repository, deliberately:
   elliptic coefficients in `sim/behavioral/recursive_decimator.py`.
 - `design/`, `layout/`, `sim/` testbenches — sky130 devices at 1.8 V; the
   analog side is redrawn on gf180mcuD 3.3 V devices in #3.
-- `sim/harness/` — not read; this repository's harness is the scaffolded
-  generic core ([`sim/harness/README.md`](sim/harness/README.md)).
+- `sim/harness/` — not read. This repository keeps no simulation-harness
+  package: its benches run as `klt sim` requests
+  ([`sim/README.md`](sim/README.md)), and
+  [DR-0001](spec/decision-records/0001-modulator-coefficients-and-ktc-budget.md)
+  §4 states how a request and report pin and record their inputs (#17).
 
 ## 2. Same-PDK siblings (read only)
 

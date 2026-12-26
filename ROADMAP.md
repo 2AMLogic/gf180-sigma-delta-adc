@@ -27,10 +27,9 @@ record are the append-only records under `sim/`, `verification/`, `flow/` and
   [`design/`](design/README.md), [`rtl/`](rtl/README.md),
   [`verification/`](verification/README.md) and
   [`measurements/`](measurements/README.md) hold only their README on `main`.
-- **What is on `main`:** the generic simulation harness
-  ([`sim/harness/`](sim/harness/README.md)), the structural power-delivery
-  gates for the digital flow ([`flow/README.md`](flow/README.md)), a starter
-  place-and-route request with a placeholder top-level name
+- **What is on `main`:** the structural power-delivery gates for the digital
+  flow ([`flow/README.md`](flow/README.md)), a starter place-and-route
+  request with a placeholder top-level name
   ([`flow/request-par.json`](flow/request-par.json)) and a bootstrap klt pin
   that requires only `drc` ([`layout/toolchain.json`](layout/toolchain.json)).
 - **Decimator CI is pending (#2).** [CodeQL's Python analysis](https://github.com/2AMLogic/gf180-sigma-delta-adc/actions/runs/50761536954/job/156641888651)
