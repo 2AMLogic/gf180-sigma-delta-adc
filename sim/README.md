@@ -146,8 +146,8 @@ is ambiguous at three: `fs/-40C/2.97V` (7 and 3 changes, wrong by 5 and 4 mV),
 `fs/27C/2.97V` (3 and 2; wrong by 9.5 and 10 mV) and `sf/125C/3.30V` (14 and 7;
 wrong by 10 and 3.5 mV). At two of the three points whose `comparator` record
 has no offset, `ff/125C/3.30V` and `sf/-40C/2.97V`, `b` trips between -0.5 and
-+0.5 mV in both directions. Over the 45 points the generator strobes 5.6 to
-13.3 ns after the bench's ideal strobe source with a 0.16 to 0.38 ns 10–90 %
++0.5 mV in both directions. Over the 45 points the generator's strobe rises
+5.6 to 13.3 ns later than the bench's ideal one, with a 0.16 to 0.38 ns 10–90 %
 rise, and is high for 113.4 to 118.5 ns.
 
 **Local probe, not a record** (`ff/125C/3.30V`, one of the three points whose
@@ -161,6 +161,7 @@ reverts at ten levels from -2.5 to -0.5 mV. With the clock generator's strobe
 (8.82 ns after the input clock, 0.22 ns 10–90 % rise) both first changes lie
 between -0.5 and 0 mV (offset -0.5 to 0 mV, hysteresis -0.5 to +0.5 mV), and
 the repeat decision reverts only at 0 mV.
+
 **Accounting in the swing and PCM captures.** `swing_tone` and the PCM plan run
 `sd_mod_fast`, whose ideal phases strobe the comparator through independent
 sources, so the solver steps through the strobe's edges; the 120-clock `equiv`
