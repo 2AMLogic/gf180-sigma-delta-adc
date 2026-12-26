@@ -90,11 +90,16 @@ the other two anchors, each for a reason of its own:
   agrees; at u = 0 the decisions differ only from the strobe where `x2` =
   0.3 uV; envelopes within 1.2 % (`x1`) and 3.2 % (`x2`).
 - `ss/125C/2.97V`: the transistor generator strobes 4.96 ns later than the
-  nominal edges, with a slow edge. The reference decides `y = -1` with `x2`
-  = +31 mV at its strobe (x2 dips 17 mV while the latch regenerates) where
-  the fast deck decides `+1`. The fast deck masks a decision error of the
-  reference that the comparator bench, with an ideal clock and source, does
-  not see. `x1` node envelopes differ by 12 %.
+  nominal edges, and its `phi1` rises in 0.40 ns (10-90 %; 0.15 ns at
+  nominal, 0.12 ns ideal) with 0.09 V of undershoot and 0.13 V of overshoot.
+  The reference decides against its own `x2` by more than 5 mV at 54 of 119
+  strobes (up to 36 mV; the first at `x2` = +31 mV, where `x2` dips 17 mV
+  while the latch regenerates) and the fast deck at none, at both the 5 ns
+  and the 1 ns step. The StrongARM latch precharges only its outputs, not
+  its internal nodes, so with a slow strobe the previous decision outlasts
+  a 36 mV input; the `comparator` bench, with an ideal 0.2 ns clock, sees
+  this only as 0.5 mV history dependence. The fast deck masks it. `x1` node
+  envelopes differ by 12 %.
 - `ff/-40C/3.63V`: the generator strobes 2.65 ns early. Settled states within
   0.09 mV and every tone decision agrees, but the `x2` node envelopes differ
   by 33 %: the common-mode transient of the switched CMFB at the phase edges
@@ -102,6 +107,9 @@ the other two anchors, each for a reason of its own:
 
 So the fast deck holds the settled loop (states, decisions away from the ss
 trip problem) but not the per-node transient envelopes at the extremes.
+`equiv_dc_fine` repeats `equiv_dc` at a 1 ns step and finds the same
+envelope differences, so they are the clock generator's doing, not the
+step's.
 
 ## Row 2.9 swing record (`swing_tone`)
 
