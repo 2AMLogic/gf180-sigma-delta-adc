@@ -103,9 +103,9 @@ A zero reference envelope admits only a zero candidate envelope.
 
 The DC and tone captures and the 1 ns DC repeat pass at the nominal anchor
 and fail at the slow and fast anchors. All nine waveform digests match the
-original fleet captures. [DC record](modulator/records/20261226-145019-60b148e-equiv_dc.md),
-[tone record](modulator/records/20261226-145022-60b148e-equiv_tone.md),
-[1 ns DC record](modulator/records/20261226-145025-60b148e-equiv_dc_fine.md).
+original fleet captures. [DC record](modulator/records/20261226-151441-a9a799a-equiv_dc.md),
+[tone record](modulator/records/20261226-151442-a9a799a-equiv_tone.md),
+[1 ns DC record](modulator/records/20261226-151440-a9a799a-equiv_dc_fine.md).
 
 - `typical/27C/3.30V` — All 120 tone decisions agree and the settled-state
   differences stay below 0.06 mV. At zero input the first disagreement is
@@ -115,7 +115,8 @@ original fleet captures. [DC record](modulator/records/20261226-145019-60b148e-e
   `x2` = +31.22 mV on both drives, past the 5 mV limit. At zero input, the
   reference decides against its own sampled `x2` by more than 5 mV on 55 of
   120 strobes at both step sizes (up to 38.5 mV at 5 ns and 38.8 mV at
-  1 ns). The fast deck has zero such decisions. The transistor generator
+  1 ns). On the tone the reference makes 33 such decisions in 120 clocks.
+  The fast deck has zero across all three slow-anchor captures. The transistor generator
   strobes 4.96 ns later than the nominal phases. Its 10–90 % rise takes
   0.40 ns (0.15 ns at nominal, 0.12 ns ideal), with 0.09 V undershoot and
   0.13 V overshoot. At the first 5 ns-step disagreement, `x2` dips 17 mV
@@ -148,8 +149,10 @@ The request is 135 units in 17 `simlong` jobs of 8 (`batch.job_timeout_s`
 
 Both archived shards predate the endpoint measurement. Their observed
 extrema already exceed the 70 % limit on each `x1` node at all 16 points.
-The archives establish those excursions. The duration of each capture
-remains unverified.
+The duration of each capture remains unverified. Each endpoint replay
+marks its eight observed points incomplete.
+[First shard](modulator/records/20261226-151449-a9a799a-swing_tone.md),
+[second shard](modulator/records/20261226-151450-a9a799a-swing_tone.md).
 
 | Batch job | Distinct points | Symmetric `x1` node swing (Vpp) | Differential `x1` swing (Vpp) | OTA range per node (Vpp) |
 |---|---:|---:|---:|---:|
