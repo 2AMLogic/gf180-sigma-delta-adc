@@ -23,7 +23,7 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "sim"))
 import record_subblocks  # noqa: E402
 import test_comparator as trip_model  # noqa: E402
-from test_equiv import waveform as equiv_waveform  # noqa: E402
+from test_equiv import VDD as FIXTURE_VDD, waveform as equiv_waveform  # noqa: E402
 
 PHASES = ("phi1", "phi1b", "phi1d", "phi1db", "phi2", "phi2b", "phi2d", "phi2db")
 SLEW_PAYLOAD = "20261226-063448-bd63c20-ota_slew.report.json.gz"
@@ -233,26 +233,52 @@ class EquivalenceVerdictTest(RecorderFixture):
         self.assertIn("| x1_diff_max_v, x2_diff_max_v, first_mismatch_abs_x2_v, "
                       "x1_envelope_diff_frac, x2_envelope_diff_frac |", text)
 
-    def test_own_state_decision_errors_fail_after_an_ambiguous_split(self):
+    def grade_waveform(self, time, nodes):
         self.mirror(REPO / "sim" / "modulator" / "testbench")
+        corners = []
+        for process, temp, vdd in record_subblocks.ANCHORS:
+            wave = self.root / f"{process}.json"
+            cols = [[v * vdd / FIXTURE_VDD for v in values] if n.endswith(("_p1", "_p2", "_q")) else values
+                    for n, values in nodes.items()]
+            wave.write_text(json.dumps({
+                "variables": [{"name": "time"}, *[{"name": f"v({n})"} for n in nodes]],
+                "points": list(zip(time, *cols)),
+            }))
+            corners.append({"corner_id": process, "process": process, "temperature_c": temp, "supply_v": {"vdd": vdd},
+                            "status": "pass", "artifacts": {"waveform": str(wave)}})
+        report = self.waveform_report("equiv_dc", corners)
+        with contextlib.redirect_stdout(io.StringIO()):
+            rc = record_subblocks.main("equiv_dc", str(report))
+        return rc, self.record("equiv_dc", "modulator")
+
+    def test_own_state_decision_errors_fail_after_an_ambiguous_split(self):
         x1 = [0.0] * 120
         x2 = [0.0, -0.02, 0.02, -0.02] * 30
         reference = [1, -1, 1, -1] * 30
-        time, nodes = equiv_waveform(x1, x2, reference, x1, x2, [-1] * 120)
-        wave = self.root / "wave.json"
-        wave.write_text(json.dumps({
-            "variables": [{"name": "time"}, *[{"name": f"v({n})"} for n in nodes]],
-            "points": list(zip(time, *nodes.values())),
-        }))
-        corners = [{"corner_id": p, "process": p, "temperature_c": t, "supply_v": {"vdd": v},
-                    "status": "pass", "artifacts": {"waveform": str(wave)}}
-                   for p, t, v in record_subblocks.ANCHORS]
-        report = self.waveform_report("equiv_dc", corners)
-        with contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(record_subblocks.main("equiv_dc", str(report)), 1)
-        text = self.record("equiv_dc", "modulator")
+        rc, text = self.grade_waveform(*equiv_waveform(x1, x2, reference, x1, x2, [-1] * 120))
+        self.assertEqual(rc, 1)
         self.assertIn("3/3 points, 3 with a missed limit, 0 run problems", text)
         self.assertEqual(text.split("## Every point")[1].count("| fast_decision_errors |  |"), 3)
+
+    def test_half_supply_reference_reads_fail_without_claiming_reversals(self):
+        x1 = [0.0] * 120
+        x2 = [0.03, -0.03] * 60
+        bits = [1, -1] * 60
+        time, nodes = equiv_waveform(x1, x2, bits, x1, x2, bits)
+        nodes["a_q"] = [(0.51 if v else 0.49) * FIXTURE_VDD for v in nodes["a_q"]]
+        rc, text = self.grade_waveform(time, nodes)
+        self.assertEqual(rc, 1)
+        self.assertIn("FAIL (3/3 points, 3 with a missed limit, 0 run problems)", text)
+        header, *rows = [line for line in text.split("## Every point")[1].splitlines() if line.startswith("| ")]
+        columns = header.split(" | ")
+        self.assertEqual(len(rows), 3)
+        for row in rows:
+            figures = dict(zip(columns, row.split(" | ")))
+            for name, value in (("matched_clocks", "0"), ("decision_mismatches", "0"),
+                                ("ref_unresolved", "120"), ("fast_unresolved", "0"),
+                                ("ref_reversal_min_abs_x2_v (mV)", "n/a")):
+                self.assertEqual(figures[name], value)
+            self.assertEqual(figures["Missed"], "ref_unresolved")
 
     def test_equal_but_short_clock_counts_fail_at_the_bench_entry_point(self):
         rc, text = self.grade(clocks=119)
@@ -353,27 +379,30 @@ class RecorderTextSemanticsTest(RecorderFixture):
 class ComparatorTripVerdictTest(RecorderFixture):
     """``comparator_trip``: the per-trial decisions become brackets, limits and a deck note."""
 
-    def grade(self, decisions):
-        self.mirror(REPO / "sim" / "comparator" / "testbench")
-        template = json.loads(gzip.decompress(
-            min((REPO / "sim" / "comparator" / "records").glob("*-comparator.report.json.gz")).read_bytes()))
-        closure = []
-        for path in (self.root / "sim" / "comparator" / "testbench" / "comparator_trip.spice",
-                     self.root / "design" / "netlist" / "sd_comparator.spice",
-                     self.root / "design" / "netlist" / "sd_clkgen.spice"):
-            closure.append({"path": path.relative_to(self.root).as_posix(), "scope": "repo",
-                            "sha256": hashlib.sha256(path.read_bytes()).hexdigest()})
-        template["netlist"] = {"path": closure[0]["path"], "scope": "repo"}
-        template["environment"]["netlist_closure"] = closure
-        template["environment"]["netlist_sha256"] = closure[0]["sha256"]
-        template["provenance"]["input"]["content_hash"] = "sha256:" + closure[0]["sha256"]
+    def setUp(self):
+        super().setUp()
+        bench = REPO / "sim" / "comparator" / "testbench"
+        self.mirror(bench)
+        self.request_path = self.root / bench.relative_to(REPO) / "comparator_trip.request.json"
+        records = bench.parent / "records"
+        self.legacy = max(records.glob("*-comparator_trip.report.json.gz"))
+
+    def trip_report(self, measurements):
+        template = json.loads(gzip.decompress(self.legacy.read_bytes()))
+        request = json.loads(self.request_path.read_bytes())
+        deck = self.root / "corner.cir"
+        deck.write_text("\n".join(["* klt sim -- generated corner deck",
+                                   *(m["spice"] for m in request["measurements"]),
+                                   ".control", f"tran {request['analysis']['args']}", ".endc", ".end", ""]))
         template["corners"] = [{"corner_id": "ff/3.300V/125C", "process": "ff", "temperature_c": 125,
                                 "supply_v": {"vdd": 3.3}, "status": "pass", "diagnostics": [],
-                                "measurements": trip_model.rows(decisions, strobe_a_rise_s=4e-10,
-                                                                strobe_b_lag_s=8.2e-9, strobe_b_rise_s=2.2e-10,
-                                                                strobe_b_high_s=1.16e-7)}]
+                                "measurements": measurements, "artifacts": {"deck": deck.name}}]
         report = self.root / "report.json"
         report.write_text(json.dumps(template))
+        return report
+
+    def grade(self, decisions, timings=trip_model.TIMINGS):
+        report = self.trip_report(trip_model.rows(decisions, timings))
         with contextlib.redirect_stdout(io.StringIO()):
             rc = record_subblocks.main("comparator_trip", str(report))
         return rc, self.record("comparator_trip", "comparator")
@@ -410,7 +439,7 @@ class ComparatorTripVerdictTest(RecorderFixture):
     def test_a_null_decision_is_incomplete_not_graded(self):
         rc, text = self.grade(dict(trip_model.model(0.0005, 0.0), b_up1_p000=None))
         self.assertEqual(rc, 1)
-        self.assertIn("incomplete: no trip decision of b at 0 mV (up)", text)
+        self.assertIn("incomplete: no value for b_up1_p000", text)
         self.assertIn("| ff/125C/3.30V | INCOMPLETE", text)
         self.assertIn("0 with a missed limit", text)
 
@@ -418,6 +447,80 @@ class ComparatorTripVerdictTest(RecorderFixture):
         rc, text = self.grade({k: 0.51 if v else 0.49 for k, v in trip_model.model(0.0005, 0.0).items()})
         self.assertIn("1 with a missed limit", text)
         self.assertIn("a_up_unresolved", text.split("| ff/125C/3.30V |")[1].splitlines()[0])
+
+    def test_missing_and_null_strobe_timings_make_the_point_incomplete(self):
+        valid = trip_model.rows(trip_model.model(0.0005, 0.0))
+        path = self.trip_report(valid)
+        report = json.loads(path.read_bytes())
+        corner, = report["corners"]
+        cases = [(name, missing) for name in trip_model.TIMINGS for missing in (True, False)]
+        report["corners"] = []
+        for (name, missing), (p, t, v) in zip(cases, record_subblocks.GRID):
+            rows = [row for row in valid if row["name"] != name]
+            if not missing:
+                rows.append({"name": name, "unit": "s", "status": "pass", "value": None})
+            report["corners"].append(dict(corner, corner_id=f"{p}/{v:.3f}V/{t}C", process=p,
+                                          temperature_c=t, supply_v={"vdd": v}, measurements=rows))
+        path.write_text(json.dumps(report))
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(record_subblocks.main("comparator_trip", str(path)), 1)
+        text = self.record("comparator_trip", "comparator")
+        self.assertIn("0/45 points graded, 8 incomplete, 0 with a missed limit", text)
+        for name, missing in cases:
+            reason = f"expected {name} in s" if missing else f"no value for {name}"
+            self.assertIn(f"INCOMPLETE ({reason})", text)
+
+    def test_the_legacy_archive_replays_only_with_its_original_read_times(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(record_subblocks.main("comparator_trip", str(self.legacy)), 1)
+        text = self.record("comparator_trip", "comparator")
+        self.assertIn("pinned legacy report and acquisition digests", text)
+        self.assertIn("FAIL (5/45 points, 1 with a missed limit, 40 run problems)", text)
+        with mock.patch.object(trip_model.trip_bench, "READ_S", 5e-9):
+            self.request_path.write_text(json.dumps(trip_model.trip_bench.request()))
+        with self.assertRaisesRegex(SystemExit, "legacy comparator_trip acquisition differs"):
+            record_subblocks.main("comparator_trip", str(self.legacy))
+
+    def test_raw_and_archived_reports_reject_a_different_observed_vector(self):
+        measurements = trip_model.rows(trip_model.model(0.0005, 0.0))
+        raw = self.trip_report(measurements)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(record_subblocks.main("comparator_trip", str(raw)), 1)
+        archive, = (self.root / "sim/comparator/records").glob("*.report.json.gz")
+        saved = json.loads(gzip.decompress(archive.read_bytes()))
+        self.assertIn("comparator_trip_acquisition", saved)
+        self.assertNotIn("artifacts", saved["corners"][0])
+        request = json.loads(self.request_path.read_bytes())
+        card = request["measurements"][0]
+        card["spice"] = card["spice"].replace("v(qan)", "v(qbn)")
+        self.request_path.write_text(json.dumps(request))
+        for payload in (raw, archive):
+            with self.subTest(payload=payload.name), self.assertRaisesRegex(SystemExit, "acquisition .*differs"):
+                record_subblocks.main("comparator_trip", str(payload))
+
+    def test_a_bound_archive_can_be_regraded_with_new_limits(self):
+        raw = self.trip_report(trip_model.rows(trip_model.model(0.0005, 0.0)))
+        request = json.loads(self.request_path.read_bytes())
+        request["measurements"][0]["limits"] = {"min": 0.1}
+        self.request_path.write_text(json.dumps(request))
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(record_subblocks.main("comparator_trip", str(raw)), 1)
+        text = self.record("comparator_trip", "comparator")
+        self.assertIn("1/45 points, 1 with a missed limit, 44 run problems", text)
+        self.assertIn("| a_up0_m100 |  |", text)
+        archive, = (self.root / "sim/comparator/records").glob("*.report.json.gz")
+        saved = json.loads(gzip.decompress(archive.read_bytes()))
+        saved["corners"][0]["measurements"][0]["status"] = "fail"
+        saved["corners"][0]["status"] = "fail"
+        archive.write_bytes(gzip.compress(json.dumps(saved).encode()))
+        request["measurements"][0]["limits"] = {"max": 0.1}
+        self.request_path.write_text(json.dumps(request))
+        with (mock.patch.object(record_subblocks.subprocess, "run", return_value=(
+                  subprocess.CompletedProcess((), 0, stdout="regrade\n"))),
+              contextlib.redirect_stdout(io.StringIO())):
+            self.assertEqual(record_subblocks.main("comparator_trip", str(archive)), 1)
+        regraded, = (self.root / "sim/comparator/records").glob("*-regrade-*.md")
+        self.assertIn("1/45 points, 0 with a missed limit, 44 run problems", regraded.read_text())
 
 
 if __name__ == "__main__":

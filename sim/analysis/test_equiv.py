@@ -165,6 +165,24 @@ class EquivTest(unittest.TestCase):
         self.assertAlmostEqual(f["ref_error_max_abs_x2_v"], 0.03)
         self.assertEqual((f["ref_error_repeats"], f["ref_error_reversals"], f["ref_error_unclassified"]), (0, 0, 1))
 
+    def test_unresolved_reads_end_the_matching_prefix_and_break_reversal_history(self):
+        x1 = [0.0] * 6
+        x2 = [-0.03, 0.03, 0.03, 0.015, -0.03, -0.01]
+        ya = [-1, 1, -1, 1, -1, -1]
+        yb = [-1, 1, 1, 1, -1, -1]
+        t, c = waveform(x1, x2, ya, [0.0, 0.0, 0.02, 0.0, 0.0, 0.0], x2, yb)
+        for voltage, (side, clocks) in ((0.51, ("a", (1, 4))), (0.49, ("b", (3,)))):
+            c[f"{side}_q"] = [voltage * VDD if int((instant - RST) // T) in clocks else value
+                              for instant, value in zip(t, c[f"{side}_q"])]
+        f = equiv_eval.figures(t, c, VDD)
+        self.assertEqual((f["ref_unresolved"], f["fast_unresolved"]), (2, 1))
+        self.assertEqual((f["matched_clocks"], f["decision_mismatches"]), (1, 1))
+        self.assertAlmostEqual(f["first_mismatch_abs_x2_v"], 0.03)
+        self.assertEqual(f["x1_diff_max_v"], 0.0)
+        self.assertEqual((f["ref_decision_errors"], f["fast_decision_errors"]), (1, 0))
+        self.assertEqual((f["ref_error_unclassified"], f["ref_error_repeats"], f["ref_error_reversals"]), (1, 0, 0))
+        self.assertAlmostEqual(f["ref_reversal_min_abs_x2_v"], 0.015)
+
     def test_strobe_lag_is_measured_at_every_clock(self):
         f = equiv_eval.figures(*waveform(), VDD)
         self.assertEqual((f["strobe_lag_min_s"], f["strobe_lag_max_s"]), (0.0, 0.0))

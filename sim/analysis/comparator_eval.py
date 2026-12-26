@@ -48,6 +48,15 @@ LOW_V, HIGH_V = 0.1, 0.9  # q as a ratio of VDD: a resolved 0 and a resolved 1
 STROBE = ("strobe_a_rise_s", "strobe_b_lag_s", "strobe_b_rise_s", "strobe_b_high_s")
 
 
+def resolved_bit(voltage, vdd=1.0):
+    """Return the binary value of a resolved output, or None between the rails."""
+    if voltage <= LOW_V * vdd:
+        return 0
+    if voltage >= HIGH_V * vdd:
+        return 1
+    return None
+
+
 def level_label(level_v):
     """``m100`` at -10 mV, ``p000`` at zero, ``p005`` at +0.5 mV."""
     return f"{'m' if level_v < 0 else 'p'}{round(abs(level_v) * 1e4):03d}"
@@ -88,19 +97,21 @@ def bracket(levels, decisions, prior):
     return hold, None
 
 
-class UnreadDecision(ValueError):
-    """A decision the bench asks for has no value: the corner was not observed."""
+class MissingObservation(ValueError):
+    """A required trip-bench observation has no value."""
+
+
+def _observed(measurements, name):
+    value = measurements.get(name)
+    if value is None:
+        raise MissingObservation(f"no value for {name}")
+    return value
 
 
 def _decisions(measurements, dut, direction, read):
     """Decisions in trial order; ``None`` where ``q`` is between the valid levels."""
-    out = []
-    for level in trial_levels(direction):
-        value = measurements.get(measurement_name(dut, direction, read, level))
-        if value is None:
-            raise UnreadDecision(f"no {read} decision of {dut} at {level * 1e3:g} mV ({direction})")
-        out.append(1 if value >= HIGH_V else 0 if value <= LOW_V else None)
-    return out
+    return [resolved_bit(_observed(measurements, measurement_name(dut, direction, read, level)))
+            for level in trial_levels(direction)]
 
 
 def _error_max(levels, decisions):
@@ -175,8 +186,7 @@ def dut_figures(measurements, dut):
 
 def evaluate(measurements):
     """Figures of one corner from its per-trial decisions and strobe timings."""
-    out = {}
+    out = {name: _observed(measurements, name) for name in STROBE}
     for dut in DUTS:
         out.update(dut_figures(measurements, dut))
-    out.update({name: measurements.get(name) for name in STROBE})
     return out
