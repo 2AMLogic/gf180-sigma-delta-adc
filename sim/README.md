@@ -426,7 +426,9 @@ which lowers the estimate.
   decisions reverts to the state before. At `ff/125C/3.30V`,
   `fs/-40C/2.97V` and `sf/-40C/2.97V` the ramp offset is therefore not
   measured. A local re-run at `ff/27C/3.30V` reproduced the fleet's values to
-  every printed digit.
+  every printed digit. That record ran at a 0.5 ns largest step, and its
+  misses are at the cold and fast points where that step decides the
+  `comparator_trip` decisions; it has not been re-run at a finer step.
 
 The settling records report `nonconvergence` and `dc_homotopy_recovery`
 warnings at every point: the operating point of the switched CMFB needs
