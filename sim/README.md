@@ -102,7 +102,7 @@ report carries no repository netlist identity, so a shard is recorded after
 `klt sim <request> --attach <job id>`, which re-homes it.
 
 **First fleet shard** (5 of 45 points,
-[record](comparator/records/20261226-174738-1437589-comparator_trip.md), job
+[record](comparator/records/20261226-174813-d0a894f-comparator_trip.md), job
 `klt-sim-0d4f6559adc9`; the other 40 points were still refused for fleet
 capacity when this was written; the record reduces the archived report again
 and supersedes the first reduction):
