@@ -78,10 +78,11 @@ class EquivTest(unittest.TestCase):
             if k.endswith("_diff_v"):
                 self.assertEqual(v, 0.0, k)
 
-    def test_a_strobe_offset_within_2_ns_is_not_a_difference(self):
-        t, c = waveform(lag_b=0.8e-9)
-        self.assertEqual(equiv_eval.figures(t, c, VDD)["x1_diff_max_v"], 0.0)
-        t, c = waveform(lag_b=2.5e-9)
+    def test_a_strobe_offset_within_half_a_period_is_not_a_difference(self):
+        for lag in (0.8e-9, 4.96e-9, -2.65e-9 + 8e-9):
+            t, c = waveform(lag_b=lag)
+            self.assertEqual(equiv_eval.figures(t, c, VDD)["x1_diff_max_v"], 0.0)
+        t, c = waveform(lag_b=150e-9)
         with self.assertRaises(ValueError):
             equiv_eval.figures(t, c, VDD)
 

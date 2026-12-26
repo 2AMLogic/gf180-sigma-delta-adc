@@ -66,8 +66,11 @@ def figures(time, col, vdd, start_s=RESET_S):
     n = sum(1 for i in range(n) if sa[i] >= start_s)
     if n < 2 or not (len(xa1) >= n and len(xb1) >= n and len(ya) >= n and len(yb) >= n):
         raise ValueError(f"need two clocks on both sides after {start_s}, have {n}")
-    if any(abs(p - q) > 2e-9 for p, q in zip(sa, sb)):
-        raise ValueError("the two clock generators do not strobe within 2 ns")
+    # over the grid the transistor generator moves its edges by a few ns
+    # (4.96 ns late at ss/125C/2.97V, 2.65 ns early at ff/-40C/3.63V), so the two
+    # sides are compared clock by clock; they must still be the same clocks
+    if any(abs(p - q) > PERIOD_S / 2 for p, q in zip(sa, sb)):
+        raise ValueError("the two clock generators are not on the same clock")
     xa1, xa2, ya = xa1[:n], xa2[:n], ya[:n]
     xb1, xb2, yb = xb1[:n], xb2[:n], yb[:n]
     first = next((i for i in range(n - 1) if ya[i] != yb[i]), n - 1)
