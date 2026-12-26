@@ -95,7 +95,10 @@ the largest absolute difference of its two simultaneous node voltages.
 A zero reference envelope admits only a zero candidate envelope.
 
 The DC and tone captures and the 1 ns DC repeat pass at the nominal anchor
-and fail at the slow and fast anchors.
+and fail at the slow and fast anchors. All nine waveform digests match the
+original fleet captures. [DC record](modulator/records/20261226-145019-60b148e-equiv_dc.md),
+[tone record](modulator/records/20261226-145022-60b148e-equiv_tone.md),
+[1 ns DC record](modulator/records/20261226-145025-60b148e-equiv_dc_fine.md).
 
 - `typical/27C/3.30V` — All 120 tone decisions agree and the settled-state
   differences stay below 0.06 mV. At zero input the first disagreement is
@@ -138,8 +141,8 @@ measured point.
 
 | Batch job | Distinct points | Symmetric `x1` node swing (Vpp) | Differential `x1` swing (Vpp) | OTA range per node (Vpp) |
 |---|---:|---:|---:|---:|
-| `klt-sim-bc57337e02ca` | 8 | 1.270–1.383 | 2.434–2.621 | 0.809–1.757 |
-| `klt-sim-0d02085e07cf` | 8 | 1.292–1.356 | 2.487–2.613 | 0.809–1.757 |
+| [`klt-sim-bc57337e02ca`](modulator/records/20261226-145017-60b148e-swing_tone.md) | 8 | 1.270–1.383 | 2.434–2.621 | 0.809–1.757 |
+| [`klt-sim-0d02085e07cf`](modulator/records/20261226-145025-60b148e-swing_tone.md) | 8 | 1.292–1.356 | 2.487–2.613 | 0.809–1.757 |
 
 The first shard covers eight fast-MOS points at typical and fast MIM, with
 mean supply current of 650–661 µA. The second adds eight points, including
