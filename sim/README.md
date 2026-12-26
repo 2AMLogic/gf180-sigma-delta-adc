@@ -6,7 +6,7 @@ Testbenches and PVT corner results (ngspice).
 |---|---|
 | `behavioral/` | ideal-loop model and its records (`behavioral/README.md`): `python3 -I sim/behavioral/modulator_check.py`, standard library only, no SPICE |
 | `analysis/` | waveform and spectrum reductions with unit tests: non-overlap deadtime, integrator settling, closed-loop DAC step, integrator swing (row 2.9), bitstream to PCM through the DR-0003 chain, coherent SNDR/ENOB/SFDR (DR-0001 §4), analytic 125 C noise budget (DR-0001 §3) |
-| `clkgen/`, `comparator/`, `ota/` | transistor-level benches (`testbench/`) and append-only 45-point records (`records/`), including the loaded OTA linear range that the row 2.9 swing check needs |
+| `clkgen/`, `comparator/`, `ota/` | transistor-level benches (`testbench/`) and append-only 45-point records (`records/`), including the loaded OTA linear range that the row 2.9 swing check needs and the comparator trip-region brackets (`comparator_trip`) |
 | `modulator/` | closed-loop benches on the assembled modulator: DAC step sign (`sd_mod`, one nominal point), `sd_mod` against `sd_mod_fast` from reset (`equiv_*`, three anchor points) and the row 2.9 swing record (`swing_tone`, 135 PVT x MIM points) |
 | `harness/` | generic sim-harness-core scaffold (`harness/README.md`); not used by the benches above, because multi-corner grids go through `klt sim` |
 
@@ -21,8 +21,8 @@ klt sim sim/<dir>/testbench/<bench>.request.json --wait-for-capacity 600 \
 python3 sim/record_subblocks.py <bench> <scratch>/report.json
 ```
 
-`<bench>` is `clkgen`, `comparator`, `ota_ac`, `ota_slew`, `ota_range`,
-`ota_settle`, `ota_settle_mimff`, `ota_settle_mimss`, `equiv_dc`,
+`<bench>` is `clkgen`, `comparator`, `comparator_trip`, `ota_ac`, `ota_slew`,
+`ota_range`, `ota_settle`, `ota_settle_mimff`, `ota_settle_mimss`, `equiv_dc`,
 `equiv_tone`, `equiv_dc_fine` or `swing_tone`. The two settling `_*` requests
 run the `ota_settle` deck with the `mimcap_ff` and `mimcap_ss` sections (spec
 row 1.4). Swing records identify the OTA range report by filename and SHA-256
@@ -52,6 +52,74 @@ python3 sim/record_subblocks.py dac_sign <scratch>/report.json
 
 It holds the input at zero and checks, at every clock after reset, that both
 integrators step by `-y` times their DAC coefficient (spec row 3.6).
+
+## Comparator trip region (`comparator_trip`)
+
+`comparator.spice` ramps its input over ±2 mV and reads the first crossing of
+each direction, so it has no offset or hysteresis for a point whose crossing
+lies outside that ramp: `ff/125C/3.30V`, `fs/-40C/2.97V` and `sf/-40C/2.97V`
+in the `comparator` record. A single-corner probe at the first of them shows
+why a ramp cannot find it. The decision at one level depends on the level of
+the cycles before it, through the charge the StrongARM's tail node keeps: after
+two +0.3 V cycles the comparator reads 0 at -0.5 mV, after one cycle at
+-0.5 mV it reads 1 there.
+
+`comparator_trip.spice` measures that dependence directly
+(`python3 sim/comparator/trip_bench.py` writes the deck and its request;
+`--check` is a unit test). Every trial is four strobe cycles: two overdrive
+cycles at -0.3 V (`up` trials, prior decision 0) or +0.3 V (`dn` trials, prior
+decision 1), then two at one test level. `q` is read after the second overdrive
+cycle, the first test cycle and the second, so each level gives the prior, the
+decision from that prior and the decision from a same-input prior. `up` trials
+step the level from -10 mV to +10 mV and `dn` trials back, in 0.5 mV steps.
+Two comparators share the input: DUT `a` takes the ideal strobe of
+`comparator.spice` (0.5 ns edges); DUT `b` takes `phi1` of the transistor
+clock generator on the modulator benches' clock, loaded with 200 fF per output
+as the `clkgen` bench loads it. The request measures that strobe's delay, rise
+and high time. The input is an ideal source at VCM, so the kickback of a
+regenerating latch onto the integrator is not in this bench.
+
+`analysis/comparator_eval.py` brackets each direction's trip point by the last
+level that kept the prior decision and the first that changed it. A side
+outside the tested levels is `n/a` in the record and counted in `open_sides`.
+The offset and hysteresis intervals follow from the two brackets; an open side
+widens them to the end of the range. `trip_error_max_v` and
+`repeat_error_max_v` are the largest levels at which a decision disagrees with
+the sign of its input, so a decision that stays wrong to the end of the range
+is 10 mV, not a missing value. The limits are those of the `comparator` bench:
+offset and hysteresis within ±1 mV, no decision wrong by more than 1 mV, every
+prior set. They are targets of the bench, not ratified rows.
+
+One 328-cycle point costs about 150 s of CPU on a shared 8-vCPU host; the
+request is 45 units in nine jobs of five with `batch.capacity_wait_s` 600.
+
+**Local probe, not a record** (`ff/125C/3.30V`, single corner, ngspice 47 on
+the dispatch host, 2026-12-26; the fleet record is pending): with the ideal
+0.5 ns strobe the `up` trip point lies between -3.0 and -2.5 mV, the `dn` trip
+point between -0.5 and 0 mV (offset -1.75 to -1.25 mV, hysteresis -3 to -2 mV),
+and the repeat decision reverts at ten levels from -2.5 to -0.5 mV. With the
+clock generator's strobe (8.82 ns after the input clock, 0.22 ns 10–90 % rise)
+both trip points lie between -0.5 and 0 mV, the offset between -0.25 and
++0.25 mV, and the repeat decision reverts only at 0 mV. The ideal 0.5 ns edge
+is the slower of the two strobes at this point.
+
+**Accounting in the swing and PCM captures.** `swing_tone` and the PCM plan run
+`sd_mod_fast`, whose ideal phases strobe the comparator with a 0.15 ns edge at
+the nominal timing; at all three anchors its decisions agree with its own
+sampled `x2` outside ±5 mV (`fast_decision_errors` is 0 in every `equiv`
+record), while the transistor clock generator's loop decides against its `x2`
+by up to 38.5 mV on 55 of 120 clocks at `ss/125C/2.97V`. The fast-deck captures
+therefore contain none of the slow/hot/low-VDD decision errors: their swing is
+the loop's swing under correct decisions, and the `equiv_dc` envelope
+difference (13 % of the differential `x1` swing at that anchor, 120 clocks at
+DC) is the only measure of what the errors add. The `comparator_trip` probe
+above puts the standalone comparator's trip region with the clock generator's
+own strobe within ±0.5 mV at `ff/125C/3.30V`, so the strobe edge alone does not
+account for the loop's error at the slow anchor; the remaining difference is
+the latch's kickback into the integrator's finite source impedance, which no
+standalone bench drives. A PCM or swing result taken from the fast deck at a
+slow/hot/low-VDD point is to be read with that error unmeasured, not as a
+total.
 
 ## OTA loaded linear range (`ota_range`)
 
@@ -100,6 +168,16 @@ within 5 % of the reference. Each node
 uses twice its largest excursion from VCM, and each integrator uses twice
 the largest absolute difference of its two simultaneous node voltages.
 A zero reference envelope admits only a zero candidate envelope.
+
+The reference's own decision errors are also sorted by the decision before
+each one: `ref_error_repeats` counts errors that kept the previous decision
+and `ref_error_reversals` those that changed against the input;
+`ref_error_max_abs_x2_v` is the largest `x2` misdecided and
+`ref_reversal_min_abs_x2_v` the smallest `|x2|` at which the loop does reverse
+correctly (with none in the window, the largest `|x2|` seen). `strobe_lag_min_s`
+and `strobe_lag_max_s` time the generator's strobe against the ideal phases at
+every clock; positive is later. The records before the figures were added
+count the errors without sorting them.
 
 The DC and tone captures and the 1 ns DC repeat pass at the nominal anchor
 and fail at the slow and fast anchors. All nine waveform digests match the

@@ -135,6 +135,35 @@ class EquivTest(unittest.TestCase):
             self.assertEqual(f["first_mismatch_abs_x2_v"], 0.0)
             self.assertEqual((f["ref_decision_errors"], f["fast_decision_errors"]), errors)
 
+    def test_reference_errors_are_sorted_by_the_previous_decision(self):
+        # x2 swings +-30 mV, +20 mV and +-10 mV; the reference decides against
+        # it at +30 mV (a change), +20 mV (kept) and -30 mV (a change), and
+        # reverses correctly at -10 mV and nowhere nearer zero
+        x2 = [0.0, 0.03, 0.02, -0.03, -0.01] * 24
+        ya = [1, -1, -1, 1, -1] * 24
+        f = equiv_eval.figures(*waveform(X1 * 12, x2, ya, X1 * 12, x2, ya), VDD)
+        self.assertEqual(f["decision_mismatches"], 0)
+        self.assertEqual(f["ref_decision_errors"], 72)
+        self.assertEqual((f["ref_error_repeats"], f["ref_error_reversals"]), (24, 48))
+        self.assertAlmostEqual(f["ref_error_max_abs_x2_v"], 0.03)
+        self.assertAlmostEqual(f["ref_reversal_min_abs_x2_v"], 0.01)
+
+    def test_a_stuck_loop_never_reverses_and_its_bound_is_the_largest_x2(self):
+        trip = equiv_eval.TRIP_V
+        x2 = [0.0, trip, 0.02, -0.02] * 30
+        stuck = [-1] * 120
+        f = equiv_eval.figures(*waveform(X1 * 12, x2, stuck, X1 * 12, x2, stuck), VDD)
+        self.assertEqual((f["ref_error_repeats"], f["ref_error_reversals"]), (30, 0))
+        self.assertAlmostEqual(f["ref_error_max_abs_x2_v"], 0.02)
+        self.assertAlmostEqual(f["ref_reversal_min_abs_x2_v"], 0.02)  # no correct reversal
+
+    def test_strobe_lag_is_measured_at_every_clock(self):
+        f = equiv_eval.figures(*waveform(), VDD)
+        self.assertEqual((f["strobe_lag_min_s"], f["strobe_lag_max_s"]), (0.0, 0.0))
+        f = equiv_eval.figures(*waveform(lag_b=4.96e-9), VDD)
+        self.assertAlmostEqual(f["strobe_lag_min_s"], -4.96e-9)
+        self.assertAlmostEqual(f["strobe_lag_max_s"], -4.96e-9)
+
     def test_a_deck_that_stops_switching_is_an_error(self):
         with self.assertRaises(ValueError):
             equiv_eval.figures(*waveform(clocks_b=7), VDD)

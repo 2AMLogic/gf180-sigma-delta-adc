@@ -22,6 +22,7 @@ from unittest import mock
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "sim"))
 import record_subblocks  # noqa: E402
+import test_comparator as trip_model  # noqa: E402
 from test_equiv import waveform as equiv_waveform  # noqa: E402
 
 PHASES = ("phi1", "phi1b", "phi1d", "phi1db", "phi2", "phi2b", "phi2d", "phi2db")
@@ -347,6 +348,64 @@ class RecorderTextSemanticsTest(RecorderFixture):
 
         with self.assertRaises(json.JSONDecodeError):
             self.dac_sign()
+
+
+class ComparatorTripVerdictTest(RecorderFixture):
+    """``comparator_trip``: the per-trial decisions become brackets, limits and a deck note."""
+
+    def grade(self, decisions):
+        self.mirror(REPO / "sim" / "comparator" / "testbench")
+        template = json.loads(gzip.decompress(
+            min((REPO / "sim" / "comparator" / "records").glob("*-comparator.report.json.gz")).read_bytes()))
+        closure = []
+        for path in (self.root / "sim" / "comparator" / "testbench" / "comparator_trip.spice",
+                     self.root / "design" / "netlist" / "sd_comparator.spice",
+                     self.root / "design" / "netlist" / "sd_clkgen.spice"):
+            closure.append({"path": path.relative_to(self.root).as_posix(), "scope": "repo",
+                            "sha256": hashlib.sha256(path.read_bytes()).hexdigest()})
+        template["netlist"] = {"path": closure[0]["path"], "scope": "repo"}
+        template["environment"]["netlist_closure"] = closure
+        template["environment"]["netlist_sha256"] = closure[0]["sha256"]
+        template["provenance"]["input"]["content_hash"] = "sha256:" + closure[0]["sha256"]
+        template["corners"] = [{"corner_id": "ff/3.300V/125C", "process": "ff", "temperature_c": 125,
+                                "supply_v": {"vdd": 3.3}, "status": "pass", "diagnostics": [],
+                                "measurements": trip_model.rows(decisions, strobe_a_rise_s=4e-10,
+                                                                strobe_b_lag_s=8.2e-9, strobe_b_rise_s=2.2e-10,
+                                                                strobe_b_high_s=1.16e-7)}]
+        report = self.root / "report.json"
+        report.write_text(json.dumps(template))
+        with contextlib.redirect_stdout(io.StringIO()):
+            rc = record_subblocks.main("comparator_trip", str(report))
+        return rc, self.record("comparator_trip", "comparator")
+
+    def test_closed_brackets_inside_the_limits_pass_at_the_point(self):
+        rc, text = self.grade(trip_model.model(0.0005, 0.0))
+        self.assertEqual(rc, 1)  # 44 points of the grid are missing
+        self.assertIn("FAIL (1/45 points, 0 with a missed limit, 44 run problems)", text)
+        row = next(line for line in text.splitlines() if line.startswith("| ff/125C/3.30V |"))
+        self.assertIn("| 0 | 0.5 | 0.5 | 0 |", row)  # a: up hold, up reverse, dn hold, dn reverse (mV)
+        self.assertTrue(row.endswith("|  |  |"), row)  # nothing missed, no diagnostic
+        self.assertIn("| a_up_hold_v | mV |", text)
+        self.assertIn("- **Deck**: two `sd_comparator` instances share one input.", text)
+        self.assertIn("| typical/-40C/2.97V | MISSING |", text)
+
+    def test_an_open_side_is_not_a_run_problem_and_fails_through_the_interval(self):
+        rc, text = self.grade(trip_model.model(0.0005, None))
+        self.assertEqual(rc, 1)
+        self.assertIn("FAIL (1/45 points, 1 with a missed limit, 44 run problems)", text)
+        self.assertNotIn("unmeasured value", text)
+        row = next(line for line in text.splitlines() if line.startswith("| ff/125C/3.30V |"))
+        self.assertIn("| -10 | n/a |", row)  # dn: hold at the end of the range, no reversal
+        self.assertIn("| a_dn_trip_error_max_v, b_dn_trip_error_max_v, a_dn_repeat_error_max_v, "
+                      "b_dn_repeat_error_max_v, a_offset_lo_v, b_offset_lo_v, a_hysteresis_hi_v, "
+                      "b_hysteresis_hi_v, a_open_sides, b_open_sides |", row)
+
+    def test_an_unread_measurement_is_incomplete_not_graded(self):
+        decisions = trip_model.model(0.0005, 0.0)
+        rc, text = self.grade({k: v for k, v in decisions.items() if k != "b_up1_p000"})
+        self.assertEqual(rc, 1)
+        self.assertIn("incomplete: expected b_up1_p000 in ratio", text)
+        self.assertIn("| ff/125C/3.30V | INCOMPLETE", text)
 
 
 if __name__ == "__main__":

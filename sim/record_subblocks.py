@@ -7,11 +7,11 @@ Usage (from the repository root, numpy not needed):
         --portable-paths -o <scratch> --report-out <scratch>/report.json
     python3 sim/record_subblocks.py <bench> <scratch>/report.json
 
-``<bench>`` is ``clkgen``, ``comparator``, ``ota_ac``, ``ota_slew``,
-``ota_range``, ``ota_settle``, ``ota_settle_mimff``, ``ota_settle_mimss``,
-``dac_sign``, ``equiv_dc``, ``equiv_tone``, ``equiv_dc_fine`` or
-``swing_tone``; the ``ota_*`` benches live under ``sim/ota`` and the last
-five under ``sim/modulator``.  The two ``_mim*`` requests run the
+``<bench>`` is ``clkgen``, ``comparator``, ``comparator_trip``, ``ota_ac``,
+``ota_slew``, ``ota_range``, ``ota_settle``, ``ota_settle_mimff``,
+``ota_settle_mimss``, ``dac_sign``, ``equiv_dc``, ``equiv_tone``,
+``equiv_dc_fine`` or ``swing_tone``; the ``ota_*`` benches live under ``sim/ota``
+and the last five under ``sim/modulator``.  The two ``_mim*`` requests run the
 ``ota_settle`` deck at the other two MIM corners.  ``dac_sign`` is a single
 nominal point and the ``equiv_*`` benches three anchor points, not a PVT
 grid; ``swing_tone`` is the 45 PVT points at each of the three MIM sections.
@@ -40,6 +40,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "sim" / "analysis"))
 import clkgen_eval  # noqa: E402
+import comparator_eval  # noqa: E402
 import dac_sign_eval  # noqa: E402
 import equiv_eval  # noqa: E402
 import range_eval  # noqa: E402
@@ -108,9 +109,32 @@ EQUIV = [("clocks", "", 1, equiv_eval.BENCH_CLOCKS, equiv_eval.BENCH_CLOCKS),
          ("x1_diff_max_v", "mV", 1e3, None, 1e-3), ("x2_diff_max_v", "mV", 1e3, None, 1e-3),
          ("decision_mismatches", "", 1, None, None),
          ("ref_decision_errors", "", 1, None, 0), ("fast_decision_errors", "", 1, None, 0),
-         ("first_mismatch_abs_x2_v", "mV", 1e3, None, equiv_eval.TRIP_V)] + [
+         ("first_mismatch_abs_x2_v", "mV", 1e3, None, equiv_eval.TRIP_V),
+         # the reference loop's decision error by the decision before it, and its strobe timing
+         ("ref_error_max_abs_x2_v", "mV", 1e3, None, None), ("ref_error_repeats", "", 1, None, None),
+         ("ref_error_reversals", "", 1, None, None), ("ref_reversal_min_abs_x2_v", "mV", 1e3, None, None),
+         ("strobe_lag_min_s", "ns", 1e9, None, None), ("strobe_lag_max_s", "ns", 1e9, None, None)] + [
     (f"{n}_envelope_diff_v", "mV", 1e3, None, None) for n in equiv_eval.ENVELOPES] + [
     (f"{n}_envelope_diff_frac", "", 1, None, 0.05) for n in equiv_eval.ENVELOPES]
+# comparator trip region (sim/analysis/comparator_eval.py): the offset and
+# hysteresis targets are those of the ``comparator`` bench, applied to the
+# intervals its brackets bound; a decision may disagree with the sign of its
+# input by at most that offset.  Neither is a ratified spec row.
+TRIP_SIDES = frozenset(f"{d}_{k}_{side}_v" for d in comparator_eval.DUTS for k in ("up", "dn")
+                       for side in ("hold", "reverse"))  # None when outside the tested levels
+TRIP = [(f"{d}_{k}_{side}_v", "mV", 1e3, None, None) for d in comparator_eval.DUTS
+        for k in ("up", "dn") for side in ("hold", "reverse")] + [
+    (f"{d}_{k}_prior_failures", "", 1, 0, 0) for d in comparator_eval.DUTS for k in ("up", "dn")] + [
+    (f"{d}_{k}_trip_error_max_v", "mV", 1e3, None, 1e-3) for d in comparator_eval.DUTS for k in ("up", "dn")] + [
+    (f"{d}_{k}_repeat_error_max_v", "mV", 1e3, None, 1e-3) for d in comparator_eval.DUTS for k in ("up", "dn")] + [
+    (f"{d}_{k}_repeat_reverts", "", 1, None, None) for d in comparator_eval.DUTS for k in ("up", "dn")] + [
+    (f"{d}_offset_lo_v", "mV", 1e3, -1e-3, None) for d in comparator_eval.DUTS] + [
+    (f"{d}_offset_hi_v", "mV", 1e3, None, 1e-3) for d in comparator_eval.DUTS] + [
+    (f"{d}_hysteresis_lo_v", "mV", 1e3, -1e-3, None) for d in comparator_eval.DUTS] + [
+    (f"{d}_hysteresis_hi_v", "mV", 1e3, None, 1e-3) for d in comparator_eval.DUTS] + [
+    (f"{d}_open_sides", "", 1, None, 0) for d in comparator_eval.DUTS] + [
+    ("strobe_a_rise_s", "ns", 1e9, None, None), ("strobe_b_lag_s", "ns", 1e9, None, None),
+    ("strobe_b_rise_s", "ns", 1e9, None, None), ("strobe_b_high_s", "ns", 1e9, None, None)]
 # spec row 2.9: both fractions are 70 %; the range comes from the ota_range record
 SWING = [(f"{n}_{k}_v", "V", 1, None, None) for n in swing_eval.NODES for k in ("min", "max")] + [
     (f"{n}_range_frac", "", 1, None, swing_eval.LIMIT) for n in swing_eval.NODES] + [
@@ -128,7 +152,7 @@ WAVEFORM = {"clkgen": (clkgen_eval.evaluate, CLKGEN),
             "equiv_tone": (equiv_eval.evaluate, EQUIV),
             "equiv_dc_fine": (equiv_eval.evaluate, EQUIV)}
 # benches reduced from their own per-corner measurement values
-VALUES = {"ota_range": (range_eval.evaluate, RANGE)}
+VALUES = {"ota_range": (range_eval.evaluate, RANGE), "comparator_trip": (comparator_eval.evaluate, TRIP)}
 VALUES_SWING = {"swing_tone": (None, SWING)}  # reduced in main: it needs vdd and the linear range too
 REDUCTIONS = {**WAVEFORM, **VALUES, **VALUES_SWING}
 
@@ -279,7 +303,8 @@ def scrub(node):
 
 def main(block: str, report_path: str, range_report: Path | None = None, supersedes: str | None = None) -> int:
     folder = {"dac_sign": "modulator", "equiv_dc": "modulator", "equiv_tone": "modulator",
-              "equiv_dc_fine": "modulator", "swing_tone": "modulator"}.get(
+              "equiv_dc_fine": "modulator", "swing_tone": "modulator",
+              "comparator_trip": "comparator"}.get(
                   block, "ota" if block.startswith("ota_") else block)
     grid = GRIDS.get(block, GRID)
     bench = ROOT / "sim" / folder / "testbench"
@@ -332,12 +357,14 @@ def main(block: str, report_path: str, range_report: Path | None = None, superse
         if block in REDUCTIONS:
             for name, _, _, lo, hi in REDUCTIONS[block][1]:
                 v = values.get(name)
+                if v is None and name in TRIP_SIDES:
+                    continue  # an open bracket side; ``open_sides`` carries its limit
                 if v is None or (lo is not None and v < lo) or (hi is not None and v > hi):
                     fails.append(name)
         fails = list(dict.fromkeys(fails))
         if c.get("status") != "pass" and not fails:
             problems.append(f"{c['corner_id']}: status {c.get('status')}")
-        if any(v is None for v in values.values()):
+        if any(v is None for n, v in values.items() if n not in TRIP_SIDES):
             problems.append(f"{c['corner_id']}: unmeasured value")
         points[key] = (values, fails, [d["code"] for d in c.get("diagnostics", [])])
     problems += [f"missing point {k}" for k in grid if k not in points and k not in incomplete]
@@ -398,6 +425,20 @@ def main(block: str, report_path: str, range_report: Path | None = None, superse
                  " Equivalence at the 1.6 V peak and at other MIM sections"
                  " remains unverified.",
                  f"- **OTA range input**: `{range_name}` sha256 `{range_digest}`"]
+    if block == "comparator_trip":
+        head += ["- **Deck**: two `sd_comparator` instances share one input. DUT `a` takes the ideal"
+                 " 0.5 ns strobe of `comparator.spice`; DUT `b` takes `phi1` of `sd_clkgen` on the"
+                 " modulator benches' clock, loaded with 200 fF per output (the clkgen bench's load,"
+                 " not the modulator's switch gates). Each trial is two overdrive cycles at -0.3 V"
+                 " (`up`, prior decision 0) or +0.3 V (`dn`, prior decision 1), then two at one"
+                 " test level; `q` is read after the second overdrive cycle, the first test cycle"
+                 " (`trip`) and the second (`repeat`, a same-input prior). Levels step by 0.5 mV"
+                 " over -10 to +10 mV. `_hold_v` and `_reverse_v` bracket the first change of"
+                 " decision in trial order; `n/a` marks a side outside the tested levels, and"
+                 " `_open_sides` counts them. The offset and hysteresis intervals use the end of"
+                 " the range on an open side. The input is an ideal source at VCM: the kickback of"
+                 " a regenerating latch onto the integrator is not in this bench, and the real-clock"
+                 " loop's decision errors (`equiv_dc`) are not bounded by it."]
     coverage = f"{len(points)}/{len(grid)} points"
     if incomplete:
         coverage += f" graded, {len(incomplete)} incomplete"
