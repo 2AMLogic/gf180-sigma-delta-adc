@@ -101,13 +101,15 @@ class EquivTest(unittest.TestCase):
         x2a[4] = 1e-3
         yb = list(Y)
         yb[4] = 1
+        yb[5:] = [-v for v in Y[5:]]
         x1b = [-v if k >= 5 else v for k, v in enumerate(X1)]
         x2b = [-v if k >= 5 else v for k, v in enumerate(x2a)]
         f = equiv_eval.figures(*waveform(x2a=x2a, yb=yb, x1b=x1b, x2b=x2b), VDD)
         self.assertEqual(f["matched_clocks"], 4)
         self.assertEqual(f["x1_diff_max_v"], 0.0)
         self.assertEqual(f["x2_diff_max_v"], 0.0)
-        self.assertEqual(f["decision_mismatches"], 1)
+        self.assertEqual(f["decision_mismatches"], 6)
+        self.assertEqual((f["ref_decision_errors"], f["fast_decision_errors"]), (0, 0))
         self.assertAlmostEqual(f["first_mismatch_abs_x2_v"], 1e-3)
         self.assertEqual(f["x2p_envelope_diff_v"], 0.0)  # the same cycle, mirrored
 
@@ -118,6 +120,20 @@ class EquivTest(unittest.TestCase):
         yb[4] = 1
         f = equiv_eval.figures(*waveform(x2a=x2a, yb=yb), VDD)
         self.assertAlmostEqual(f["first_mismatch_abs_x2_v"], 20e-3)
+
+    def test_a_stuck_decision_after_an_ambiguous_split(self):
+        # At the first strobe both x2 traces are zero; later the correct bit
+        # alternates. Exactly +/-5 mV still permits either comparator decision.
+        trip = equiv_eval.TRIP_V
+        x2 = [0.0, trip, 0.02, -0.02] * 30
+        bits = [1, -1, 1, -1] * 30
+        stuck = [-1] * 120
+        for ya, yb, errors in ((bits, stuck, (0, 30)), (stuck, bits, (30, 0))):
+            f = equiv_eval.figures(*waveform(X1 * 12, x2, ya, X1 * 12, x2, yb), VDD)
+            self.assertEqual(f["clocks"], 120)
+            self.assertEqual(f["decision_mismatches"], 60)
+            self.assertEqual(f["first_mismatch_abs_x2_v"], 0.0)
+            self.assertEqual((f["ref_decision_errors"], f["fast_decision_errors"]), errors)
 
     def test_a_deck_that_stops_switching_is_an_error(self):
         with self.assertRaises(ValueError):

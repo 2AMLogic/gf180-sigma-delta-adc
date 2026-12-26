@@ -13,9 +13,10 @@ the clock generator's doing.  The first clock whose decision differs ends
 that stretch; it is reported with the reference ``x2`` at that strobe, because
 spec row 3.6 assigns no decision inside the comparator trip region and the
 ``comparator`` record finds that region a few millivolts wide.  After it the
-two loops run different limit cycles, so later clocks say nothing about the
-deck.  Both the four node envelopes about VCM and the two differential
-envelopes are compared over every sample in the window, as in row 2.9.
+two loops may run different limit cycles. Each decision must still agree with
+its own deck's sampled x2 outside the trip region, including after the split. The four
+node envelopes about VCM and the two differential envelopes are compared over
+every sample in the window, as in row 2.9.
 
 Standard library only.
 """
@@ -30,7 +31,7 @@ from swing_eval import INTEGRATORS, NODES, VCM_V
 RESET_S = 9785.625e-9  # the modulator benches release the integrator reset here
 GUARD_S = 1e-9
 PERIOD_S = 244.140625e-9
-TRIP_V = 5e-3  # maximum reference |x2| allowed at the first differing decision
+TRIP_V = 5e-3  # inside +/- 5 mV either comparator decision is admissible
 BENCH_CLOCKS = 120  # all three equiv requests capture this many clocks after reset
 ENVELOPES = NODES + INTEGRATORS
 
@@ -95,6 +96,8 @@ def figures(time, col, vdd, start_s=RESET_S):
         "x1_diff_max_v": max(abs(xa1[i] - xb1[i]) for i in shared),
         "x2_diff_max_v": max(abs(xa2[i] - xb2[i]) for i in shared),
         "decision_mismatches": len(mismatches),
+        "ref_decision_errors": sum(ya[i] * xa2[i] < -TRIP_V for i in range(start, end)),
+        "fast_decision_errors": sum(yb[i] * xb2[i] < -TRIP_V for i in range(start, end)),
         "first_mismatch_abs_x2_v": abs(xa2[first]) if mismatches else 0.0,
     }
     sample = bisect_left(time, start_s)

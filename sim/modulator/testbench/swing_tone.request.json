@@ -215,6 +215,14 @@
    "name": "idd_avg",
    "spice": ".meas tran idd_avg AVG i(vdd) FROM=9785.62n TO=4009785.6250n",
    "unit": "A"
+  },
+  {
+   "name": "capture_end_s",
+   "spice": ".meas tran capture_end_s MAX time",
+   "unit": "s",
+   "limits": {
+    "min": 0.004009785625
+   }
   }
  ]
 }

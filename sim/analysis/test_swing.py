@@ -1,4 +1,6 @@
+import json
 import unittest
+from pathlib import Path
 
 import swing_eval
 
@@ -15,6 +17,16 @@ def waveform(x1p_peak, x2p_peak=1.75):
 
 
 class SwingTest(unittest.TestCase):
+    def test_endpoint_measures_elapsed_time_through_the_last_requested_clock(self):
+        path = Path(__file__).resolve().parents[1] / "modulator/testbench/swing_tone.request.json"
+        request = json.loads(path.read_text())
+        end_ns = 9785.625 + 2**14 * 244.140625
+        self.assertEqual(float(request["analysis"]["args"].split()[1].removesuffix("n")), end_ns)
+        measure = next(m for m in request["measurements"] if m["name"] == "capture_end_s")
+        self.assertEqual(measure["spice"], ".meas tran capture_end_s MAX time")
+        self.assertEqual(measure["unit"], "s")
+        self.assertAlmostEqual(measure["limits"]["min"], end_ns * 1e-9, delta=1e-15)
+
     def test_within_limits_ignores_samples_before_reset_release(self):
         m = swing_eval.evaluate(waveform(2.05), 3.3, RANGE, start_s=1.0)
         self.assertEqual(m["failed"], [])

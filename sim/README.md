@@ -28,6 +28,9 @@ run the `ota_settle` deck with the `mimcap_ff` and `mimcap_ss` sections (spec
 row 1.4). Swing records identify the OTA range report by filename and SHA-256
 of its compressed bytes. The recorder defaults to the newest report under
 `sim/ota/records/`. A replay can select both archived inputs explicitly.
+The recorder matches the reported deck and repository include hashes to the
+checkout and requires the bench's named measurements and units at each point.
+The request digest in a new record identifies the file used for grading.
 
 ```
 python3 sim/record_subblocks.py swing_tone sim/modulator/records/<shard>-swing_tone.report.json.gz \
@@ -88,8 +91,12 @@ read. The bench requires 120 completed decisions per deck. The 1 mV limit
 applies to settled state differences through the first differing decision,
 when the states still share a feedback history. At that strobe, reference
 `|x2|` must be at most 5 mV (the comparator bench finds hysteresis up to
-3.65 mV and offset up to 1.03 mV). Over all samples after reset, the six
-symmetric envelopes must each agree within 5 % of the reference. Each node
+3.65 mV and offset up to 1.03 mV). On every clock outside that region each
+deck's decision must agree with the sign of its own sampled `x2`. The
+record counts these errors separately for the reference and fast deck,
+including clocks after their feedback histories diverge.
+Over all samples after reset, the six symmetric envelopes must each agree
+within 5 % of the reference. Each node
 uses twice its largest excursion from VCM, and each integrator uses twice
 the largest absolute difference of its two simultaneous node voltages.
 A zero reference envelope admits only a zero candidate envelope.
@@ -130,14 +137,19 @@ original fleet captures. [DC record](modulator/records/20261226-145019-60b148e-e
 sine (the row 2.7 endpoint, -2 dBFS) that starts at a rising zero crossing
 when the reset is released, for 2^14 clocks. ngspice takes each node's
 maximum and minimum over every sample from the release on (`.meas`), so no
-waveform leaves the fleet; `swing_eval.from_extrema` grades them with the
+waveform leaves the fleet. A separate `.meas tran capture_end_s MAX time`
+must reach 4.009785625 ms (the reset interval plus 16,384 clocks) at each
+point before the recorder grades the extrema. A missing or short endpoint
+marks that point incomplete. `swing_eval.from_extrema` uses the
 `ota_range` range of the same PVT point (the range bench has no MIM capacitor,
 so it serves all three MIM sections; both integrators use the same `sd_ota`).
 The request is 135 units in 17 `simlong` jobs of 8 (`batch.job_timeout_s`
 7200): 16424 clocks cost about 46 min per unit at the nominal point.
 
-Both archived swing shards fail the 70 % limit on each `x1` node at every
-measured point.
+Both archived shards predate the endpoint measurement. Their observed
+extrema already exceed the 70 % limit on each `x1` node at all 16 points.
+The archives establish those excursions. The duration of each capture
+remains unverified.
 
 | Batch job | Distinct points | Symmetric `x1` node swing (Vpp) | Differential `x1` swing (Vpp) | OTA range per node (Vpp) |
 |---|---:|---:|---:|---:|
@@ -248,6 +260,7 @@ transistor clock generator. The short overlap with `sd_mod` is characterized abo
 - Ideal references, common-mode voltage, supply and bias current.
 - The assembled modulator has the DAC step sign check at one nominal point,
   the `equiv_dc`, `equiv_tone` and `equiv_dc_fine` records at three anchors,
-  and 16 of 135 `swing_tone` points. The remaining 119 points, other drive
-  cases and FFT record are pending. The FFT run exceeds the job ceiling
-  (above). Spec rows 1.x and 2.x stay pending.
+  and archived extrema at 16 of 135 `swing_tone` points. All 16 lack endpoint
+  measurements and the remaining 119 lack any capture. Full-interval swing
+  coverage, other drive cases and the FFT record are pending. The FFT run
+  exceeds the job ceiling (above). Spec rows 1.x and 2.x stay pending.
