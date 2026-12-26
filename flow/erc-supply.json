@@ -1,5 +1,5 @@
 {
-  "_comment": "issue #4 step 6 (gate 3): klt erc supply spec for flow/build/par/decimator.gds. Layers are gf180mcu GDS layer/datatype: POLY2 30/0, COMP 22/0, NWM 21/0, CONTACT 33/0, NPLUS 32/0, PPLUS 31/0, Metal1-5 34/0 36/0 42/0 46/0 81/0 with pin and net text on datatype 10, Via1-4 35/0 38/0 40/0 41/0. Stackup roles are named Metal1..Metal5 because klt erc matches the gf180mcu antenna table by role name. Re-run: klt erc build/par/decimator.gds flow/erc-supply.json --top decimator --pdk gf180mcu --deck gf180mcu --omit-antenna-tables -o <report> --format json",
+  "_comment": "issue #4 step 6 (gate 3): klt erc supply spec for flow/build/par/decimator.gds. Layers are gf180mcu GDS layer/datatype: POLY2 30/0, COMP 22/0, NWM 21/0, CONTACT 33/0, NPLUS 32/0, PPLUS 31/0, Metal1-5 34/0 36/0 42/0 46/0 81/0 with pin and net text on datatype 10, Via1-4 35/0 38/0 40/0 41/0. Stackup roles are named Metal1..Metal5 because klt erc matches the gf180mcu antenna table by role name. Re-run: klt erc flow/build/par/decimator.gds flow/erc-supply.json --top decimator --pdk gf180mcu --deck gf180mcu --omit-antenna-tables -o <report> --format json",
   "stackup": [
     {
       "name": "poly",

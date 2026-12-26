@@ -141,7 +141,12 @@ warnings).
 | `ff_n40C_3v60` | 220.62 ns | −1.17 ns | 0 / 62 | 42.52 MHz | 1.15 ns |
 | `ff_125C_3v60` | 209.91 ns | −1.58 ns | 0 / 59 | 29.21 MHz | 1.56 ns |
 
-Setup closes at every corner with at least 163 ns of margin, and the
+The five timed Liberty corners span 3.00 V (`ss`) to 3.60 V (`ff`). The
+`gf180mcu_fd_sc_mcu9t5v0` library lacks `ss` at 2.97 V for the setup bound
+and `ff` at 3.63 V for the hold bound. Both supply limits in
+[spec row 1.1](../spec/target-spec.md#1-operating-conditions) are outside this STA sweep.
+
+Setup closes at every tested corner with at least 163 ns of margin, and the
 worst register-to-register path is `fc[1]` → `acc[38]` (the FIR
 accumulator). The hold violations are the block-boundary check, not an
 internal path: the request sets input and output delays to 0 ns, the
@@ -150,7 +155,7 @@ than unconstrained. With `din` assumed to change exactly at the clock
 edge, its shortest path (`din` → one `aoi21_1` → `dffq_1` D, 0.19 ns)
 loses to the clock tree's insertion delay. An external source holding
 `din` and `rst` stable for at least 3.68 ns after the clock edge clears
-every corner; the modulator's comparator, which drives `din`, has to
+every tested corner; the modulator's comparator, which drives `din`, has to
 guarantee that. No clock constraint was relaxed. The in-flow sweep of the
 P&R run, which times the inputs as unconstrained, reports setup 161.8 to
 220.1 ns and hold 0.60 to 2.04 ns with zero violations at the same five
@@ -185,7 +190,8 @@ each resolve to one electrical island, `erc.missing_tie` is checked for
 the n-well (`NWM`, N+ tap) and the p-substrate (complement of `NWM`, P+
 tap) with zero findings, and all 18,897 gate nets pass the gf180mcu
 antenna ratios on `Metal1`–`Metal5` (worst ratio 132.6 on `Metal4`/`Metal5`).
-Gate 3 holds.
+Gate 3 holds. The recorded ERC spec hash includes the original `_comment`.
+The rerun path in that comment was corrected after the run.
 
 ## Choices recorded
 
