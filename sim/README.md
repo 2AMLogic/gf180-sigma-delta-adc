@@ -80,15 +80,21 @@ and high time. The input is an ideal source at VCM, so the kickback of a
 regenerating latch onto the integrator is not in this bench.
 
 `analysis/comparator_eval.py` brackets each direction's trip point by the last
-level that kept the prior decision and the first that changed it. A side
-outside the tested levels is `n/a` in the record and counted in `open_sides`.
-The offset and hysteresis intervals follow from the two brackets; an open side
-widens them to the end of the range. `trip_error_max_v` and
-`repeat_error_max_v` are the largest levels at which a decision disagrees with
-the sign of its input, so a decision that stays wrong to the end of the range
-is 10 mV, not a missing value. The limits are those of the `comparator` bench:
-offset and hysteresis within ±1 mV, no decision wrong by more than 1 mV, every
-prior set. They are targets of the bench, not ratified rows.
+level that kept the prior decision and the first that changed it, and counts
+every change along the sweep (`transitions`; `last_change_v` is the level of
+the last one). A direction that changes more than once has no single threshold:
+it is ambiguous, misses the limit of one transition, and leaves the offset and
+hysteresis `n/a`. A side outside the tested levels is `n/a` and counted in
+`open_sides`; a bound that needs it is `n/a` too, because the end of the range
+does not bound the trip point. A read between 0.1 and 0.9 VDD is unresolved and
+counted; an unresolved `trip` read or an unset prior leaves that direction
+without a bracket. A decision with no value leaves the point incomplete.
+`trip_error_max_v` and `repeat_error_max_v` are the largest levels at which a
+resolved decision disagrees with the sign of its input, so a decision that
+stays wrong to the end of the range is 10 mV, not a missing value. The offset,
+hysteresis and error limits are those of the `comparator` bench: offset and
+hysteresis within ±1 mV, no decision wrong by more than 1 mV, every prior set.
+They are targets of the bench, not ratified rows.
 
 One 328-cycle point costs about 160 s of CPU; the request is 45 units in
 nine jobs of five (`batch.capacity_wait_s` 600). A sharded run's per-shard
@@ -96,9 +102,10 @@ report carries no repository netlist identity, so a shard is recorded after
 `klt sim <request> --attach <job id>`, which re-homes it.
 
 **First fleet shard** (5 of 45 points,
-[record](comparator/records/20261226-172018-f2feebc-comparator_trip.md), job
+[record](comparator/records/20261226-174738-1437589-comparator_trip.md), job
 `klt-sim-0d4f6559adc9`; the other 40 points were still refused for fleet
-capacity when this was written):
+capacity when this was written; the record reduces the archived report again
+and supersedes the first reduction):
 
 | Point | Ideal 0.5 ns strobe (`a`): `up` trip, `dn` trip (mV) | `a` errors (mV) | Clock generator strobe (`b`): `up` trip, `dn` trip (mV) | `b` errors | `b` strobe: lag, 10–90 % rise (ns) |
 |---|---|---|---:|---|---|
@@ -106,48 +113,53 @@ capacity when this was written):
 | typical/-40C/3.63V | -0.5 to 0, 0 to +0.5 | 0 | 0 to +0.5, 0 to +0.5 | 0 | 6.32, 0.19 |
 | typical/27C/3.63V | -0.5 to 0, 0 to +0.5 | 0 | -0.5 to 0, -0.5 to 0 | 0 | 7.58, 0.23 |
 | typical/125C/3.63V | -0.5 to 0, -0.5 to 0 | 0 | -0.5 to 0, -0.5 to 0 | 0 | 9.27, 0.33 |
-| ff/-40C/2.97V | -5.0 to -4.5, +3.5 to +4.0 | 6.5, 3.5 | -0.5 to 0, 0 to +0.5 | 0 | 6.51, 0.16 |
+| ff/-40C/2.97V | ambiguous: 7 changes from -5.0 to +7.0, 5 changes from -3.5 to +4.0 | 6.5, 3.5 | -0.5 to 0, 0 to +0.5 | 0 | 6.51, 0.16 |
 
-At `ff/-40C/2.97V` the bench's ideal strobe gives 8 to 9 mV of hysteresis,
-a decision wrong by 6.5 mV and eleven to fourteen levels at which the repeat
-decision reverts; the clock generator's own strobe, whose 10–90 % rise is
-0.16 ns against the bench's 0.40 ns, keeps both trip points within ±0.5 mV
-and its hysteresis within -1 mV. Over the five points the generator strobes
+At `ff/-40C/2.97V` with the bench's ideal strobe neither direction has a single
+threshold: the decision changes seven times going up (at -4.5, -1, 0, +1.5,
++4, +4.5 and +7 mV) and five times going down, so no offset or hysteresis is
+reported for it. It is wrong by up to 6.5 mV, with eleven to fourteen levels at
+which the repeat decision reverts. The clock generator's own strobe, whose
+10–90 % rise is 0.16 ns against the bench's 0.40 ns, changes once in each
+direction, within ±0.5 mV, with hysteresis between -1 and 0 mV.
+Over the five points the generator strobes
 6.3 to 10.1 ns after the input clock with a 0.16 to 0.33 ns rise and is high
 for 115.5 to 118 ns. The fast 0.5 ns edge of `comparator.spice` is the slower
 strobe at every point measured so far.
 
 **Local probe, not a record** (`ff/125C/3.30V`, one of the three points whose
 `comparator` record has no offset or hysteresis; single corner on the dispatch
-host, 2026-12-26): with the ideal 0.5 ns strobe the `up` trip point lies
-between -3.0 and -2.5 mV, the `dn` trip point between -0.5 and 0 mV (offset
--1.75 to -1.25 mV, hysteresis -3 to -2 mV), and the repeat decision reverts at
-ten levels from -2.5 to -0.5 mV. With the clock generator's strobe (8.82 ns
-after the input clock, 0.22 ns 10–90 % rise) both trip points lie between
--0.5 and 0 mV, the offset between -0.25 and +0.25 mV, and the repeat decision
-reverts only at 0 mV. The other two points, `fs/-40C/2.97V` and
-`sf/-40C/2.97V`, are in shards the fleet had not run.
+host, 2026-12-26). The figures are first changes of decision; the probe did not
+count later ones, so it does not show that either threshold is unique. With the
+ideal 0.5 ns strobe the first `up` change lies between -3.0 and -2.5 mV and the
+first `dn` change between -0.5 and 0 mV (offset -1.75 to -1.25 mV, hysteresis
+-3 to -2 mV), and the repeat decision reverts at ten levels from -2.5 to
+-0.5 mV. With the clock generator's strobe (8.82 ns after the input clock,
+0.22 ns 10–90 % rise) both first changes lie between -0.5 and 0 mV (offset
+-0.5 to 0 mV, hysteresis -0.5 to +0.5 mV), and the repeat decision reverts only
+at 0 mV. The other two points, `fs/-40C/2.97V` and `sf/-40C/2.97V`, are in
+shards the fleet had not run.
 
 **Accounting in the swing and PCM captures.** `swing_tone` and the PCM plan run
 `sd_mod_fast`, whose ideal phases strobe the comparator with a 0.15 ns edge at
-the nominal timing; at all three anchors its decisions agree with its own
-sampled `x2` outside ±5 mV (`fast_decision_errors` is 0 in every `equiv`
-record), while the transistor clock generator's loop decides against its `x2`
-by up to 38.47 mV on 55 of 120 clocks at `ss/125C/2.97V`: 26 of those keep the
-previous decision and 29 change against the input, and the loop reverses
-correctly only at `|x2|` ≥ 27.54 mV ([fleet DC record](modulator/records/20261226-165249-f2feebc-equiv_dc.md)).
-The fast-deck captures therefore contain none of the slow/hot/low-VDD decision
-errors: their swing is the loop's swing under correct decisions, and the
-`equiv_dc` envelope difference (13 % of the differential `x1` swing at that
-anchor, 120 clocks at DC) is the only measure of what the errors add. The
-standalone comparator keeps a trip region within ±0.5 mV under the generator's
-own strobe at the five points of the first `comparator_trip` shard and at the
-`ff/125C/3.30V` probe, so the strobe's shape alone does not produce the loop's
-error; the slow anchor's own point is unmeasured, and the 1 ns-step `equiv`
-capture shows `x2` moving 17 mV while the latch regenerates, which no
-standalone bench drives back into its input. A swing or PCM result taken from
-the fast deck at a slow/hot/low-VDD point is to be read with that decision
-error unmeasured, not as a total.
+the nominal timing. In the 120-clock `equiv` windows at the three anchors its
+decisions agree with its own sampled `x2` outside ±5 mV
+(`fast_decision_errors` is 0 in every `equiv` record). Its decision accuracy
+over the 16,384-clock swing run and the planned PCM capture is not measured.
+In the same windows at `ss/125C/2.97V` the transistor clock generator's loop
+decides against its `x2` on 55 of 120 clocks at DC, by up to 38.47 mV: 26 of
+those keep the previous decision and 29 change against the input, and the loop
+reverses correctly only at `|x2|` ≥ 27.54 mV
+([fleet DC record](modulator/records/20261226-165249-f2feebc-equiv_dc.md)).
+At that anchor the differential `x1` envelopes of the two decks differ by
+13.04 % on DC and 10.84 % on the short tone. Both figures include every effect
+of the clock generator, not the decision errors alone, and neither bounds the
+error of a full-length capture. The first `comparator_trip` shard does not
+include `ss/125C/2.97V`, so what the strobe's shape contributes at that corner
+is open. The 1 ns-step `equiv` capture shows `x2` moving 17 mV while the latch
+regenerates, which no standalone bench drives back into its input. A swing or
+PCM result taken from the fast deck at a slow/hot/low-VDD point is to be read
+with that decision error unmeasured, not as a total.
 
 ## OTA loaded linear range (`ota_range`)
 
@@ -202,9 +214,10 @@ each one: `ref_error_repeats` counts errors that kept the previous decision
 and `ref_error_reversals` those that changed against the input;
 `ref_error_max_abs_x2_v` is the largest `x2` misdecided and
 `ref_reversal_min_abs_x2_v` the smallest `|x2|` at which the loop does reverse
-correctly (with none in the window, the largest `|x2|` seen). `strobe_lag_min_s`
-and `strobe_lag_max_s` time the generator's strobe against the ideal phases at
-every clock; positive is later. The records before the figures were added
+correctly (`n/a` with no correct reversal in the window). An error at a clock
+with no decision before it is counted in `ref_error_unclassified`.
+`strobe_lag_min_s` and `strobe_lag_max_s` time the generator's strobe against
+the ideal phases at every clock of the window; positive is later. The records before the figures were added
 count the errors without sorting them.
 
 The DC and tone captures and the 1 ns DC repeat pass at the nominal anchor
