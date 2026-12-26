@@ -120,7 +120,16 @@ EQUIV = [("clocks", "", 1, equiv_eval.BENCH_CLOCKS, equiv_eval.BENCH_CLOCKS),
          ("ref_error_max_abs_x2_v", "mV", 1e3, None, None), ("ref_error_repeats", "", 1, None, None),
          ("ref_error_reversals", "", 1, None, None), ("ref_error_unclassified", "", 1, None, None),
          ("ref_reversal_min_abs_x2_v", "mV", 1e3, None, None),
-         ("strobe_lag_min_s", "ns", 1e9, None, None), ("strobe_lag_max_s", "ns", 1e9, None, None)] + [
+         ("strobe_lag_min_s", "ns", 1e9, None, None), ("strobe_lag_max_s", "ns", 1e9, None, None),
+         # the reference's errors against x2 sampled about its strobe's crossing, the
+         # input's motion there and each deck's comparator input common mode
+         ] + [(f"ref_errors_at_{equiv_eval.offset_label(d)}", "", 1, None, None)
+              for d in equiv_eval.STROBE_OFFSETS_S] + [
+         ("ref_x2_move_max_v", "mV", 1e3, None, None), ("fast_x2_move_max_v", "mV", 1e3, None, None),
+         ("ref_x2_cm_min_v", "V", 1, None, None), ("ref_x2_cm_max_v", "V", 1, None, None),
+         ("fast_x2_cm_min_v", "V", 1, None, None), ("fast_x2_cm_max_v", "V", 1, None, None),
+         ("ref_tail_before_min_v", "V", 1, None, None), ("ref_tail_before_max_v", "V", 1, None, None),
+         ("fast_tail_before_min_v", "V", 1, None, None), ("fast_tail_before_max_v", "V", 1, None, None)] + [
     (f"{n}_envelope_diff_v", "mV", 1e3, None, None) for n in equiv_eval.ENVELOPES] + [
     (f"{n}_envelope_diff_frac", "", 1, None, 0.05) for n in equiv_eval.ENVELOPES]
 # comparator trip region (sim/analysis/comparator_eval.py): the offset and
@@ -343,6 +352,32 @@ def verify_trip_acquisition(report, payload, request):
     return "verified against generated corner decks"
 
 
+def shard_view(env):
+    """``(job ids, worker environments)`` of a report.
+
+    A split batch run reports one ``remote.fleet[]`` entry per shard, each with
+    its own ``worker_environment``, and ``remote.job_ids``; a single job keeps
+    them at the top of ``remote``.
+    """
+    remote = env.get("remote") or {}
+    fleet = [entry for entry in (remote.get("fleet") or []) if entry]
+    jobs = list(remote.get("job_ids") or [])
+    workers_ = [(entry.get("worker_environment") or {}) for entry in fleet]
+    if not jobs and remote.get("job_id"):
+        jobs = [remote["job_id"]]
+    if not workers_ and remote.get("worker_environment"):
+        workers_ = [remote["worker_environment"]]
+    return jobs, workers_
+
+
+def per_shard(values, render):
+    """``render(value)`` when every shard gives the same value, else each shard's own."""
+    texts = [render(v) for v in values]
+    if len(set(texts)) == 1:
+        return texts[0]
+    return "; ".join(f"shard {i}: {t}" for i, t in enumerate(texts))
+
+
 def scrub(node):
     """Drop per-corner artifact pointers and reduce host paths to file names."""
     if isinstance(node, dict):
@@ -463,9 +498,10 @@ def main(block: str, report_path: str, range_report: Path | None = None, superse
     prov = report.get("provenance", {})
     # what the worker ran, against the submitting host: equal PDK stamps and
     # an equal engine banner do not prove equal model closures or solver builds
-    worker = (env.get("remote") or {}).get("worker_environment") or {}
-    pdk_cmp = (worker.get("pdk_stamp_comparison") or {}).get("status")
-    build = worker.get("engine_build_comparison") or {}
+    jobs, shards = shard_view(env)
+    pdk_cmp = per_shard(shards, lambda w: (w.get("pdk_stamp_comparison") or {}).get("status") or "n/a") if shards else None
+    build = (per_shard(shards, lambda w: f"banner {(w.get('engine_build_comparison') or {}).get('status')}, "
+                f"binary {(w.get('engine_build_comparison') or {}).get('digest')}") if shards else "")
     mim = any("cap_mim" in text(data) for data in netlists.values())
     selected = ", ".join(f"`{s}`" for s in mim_sections(request)) if mim else ""
     if grid is SWING_GRID:
@@ -514,11 +550,11 @@ def main(block: str, report_path: str, range_report: Path | None = None, superse
              f"- **PDK**: gf180mcuD, `{json.dumps(prov.get('pdk', {}).get('version'))}`"
              + (f" (worker stamp vs client: {pdk_cmp})" if pdk_cmp else ""),
              f"- **Simulator**: ngspice {env.get('engine_version')} on the {env.get('engine_host')} host"
-             + (f" (worker build vs client: banner {build.get('status')}, binary {build.get('digest')})"
-                if build else "")
+             + (f" (worker build vs client: {build})" if build else "")
              + f"; klt `{prov.get('klt_version') or prov.get('tool', {}).get('version')}`",
-             f"- **Batch job**: `{env.get('remote', {}).get('job_id')}`" if env.get("remote")
-             else "- **Batch job**: none (run locally)",
+             (f"- **Batch jobs**: " + ", ".join(f"`{j}`" for j in jobs) + f" ({len(jobs)} shards)"
+              if len(jobs) > 1 else f"- **Batch job**: `{jobs[0]}`" if jobs
+              else "- **Batch job**: none (run locally)"),
              "- **Requested model sections**: MOS "
               + ("`typical` (tt) / `ff` / `ss` / `fs` / `sf`" if grid is GRID or grid is SWING_GRID
                  else "`typical` (tt) / `ss` / `ff`" if grid is ANCHORS else "`typical` (tt)")

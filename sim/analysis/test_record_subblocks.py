@@ -385,10 +385,19 @@ class ComparatorTripVerdictTest(RecorderFixture):
         self.mirror(bench)
         self.request_path = self.root / bench.relative_to(REPO) / "comparator_trip.request.json"
         records = bench.parent / "records"
-        self.legacy = max(records.glob("*-comparator_trip.report.json.gz"))
+        # the report the recorder pins by digest: it predates the acquisition check
+        self.legacy = records / "20261226-174813-d0a894f-comparator_trip.report.json.gz"
+        self.original_args = "0.5n 80078.125000n 0 0.5n"  # its request's transient
+
+    def use_original_request(self):
+        """Put the pinned legacy report's own transient into the mirrored request."""
+        request = json.loads(self.request_path.read_bytes())
+        request["analysis"]["args"] = self.original_args
+        self.request_path.write_text(json.dumps(request))
 
     def trip_report(self, measurements):
         template = json.loads(gzip.decompress(self.legacy.read_bytes()))
+        template.pop("comparator_trip_acquisition", None)  # bound to the generated corner deck below
         request = json.loads(self.request_path.read_bytes())
         deck = self.root / "corner.cir"
         deck.write_text("\n".join(["* klt sim -- generated corner deck",
@@ -471,6 +480,10 @@ class ComparatorTripVerdictTest(RecorderFixture):
             self.assertIn(f"INCOMPLETE ({reason})", text)
 
     def test_the_legacy_archive_replays_only_with_its_original_read_times(self):
+        # the committed request runs a finer step than that report: it is refused
+        with self.assertRaisesRegex(SystemExit, "legacy comparator_trip acquisition differs"):
+            record_subblocks.main("comparator_trip", str(self.legacy))
+        self.use_original_request()
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(record_subblocks.main("comparator_trip", str(self.legacy)), 1)
         text = self.record("comparator_trip", "comparator")
@@ -480,6 +493,20 @@ class ComparatorTripVerdictTest(RecorderFixture):
             self.request_path.write_text(json.dumps(trip_model.trip_bench.request()))
         with self.assertRaisesRegex(SystemExit, "legacy comparator_trip acquisition differs"):
             record_subblocks.main("comparator_trip", str(self.legacy))
+
+    def test_a_bound_archive_replays_only_with_its_own_transient(self):
+        # the 45-point report bound its acquisition at 0.5 ns; the committed request runs 0.1 ns
+        bound = (REPO / "sim" / "comparator" / "records" / "20261226-203419-3105abf-comparator_trip.report.json.gz")
+        with self.assertRaisesRegex(SystemExit, "archived comparator_trip acquisition differs"):
+            record_subblocks.main("comparator_trip", str(bound))
+        self.use_original_request()
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(record_subblocks.main("comparator_trip", str(bound)), 1)
+        text = self.record("comparator_trip", "comparator")
+        self.assertIn("verified against generated corner decks when archived", text)
+        self.assertIn("FAIL (45/45 points, 16 with a missed limit, 0 run problems)", text)
+        self.assertIn("- **Batch jobs**: `klt-sim-c12a80749596`, `klt-sim-c8dbd4d8e234`, "
+                      "`klt-sim-65a5fced6794` (3 shards)", text)
 
     def test_raw_and_archived_reports_reject_a_different_observed_vector(self):
         measurements = trip_model.rows(trip_model.model(0.0005, 0.0))

@@ -225,7 +225,8 @@ class DeckTest(unittest.TestCase):
         request = trip_bench.request()
         self.assertEqual(request["corners"], {"process": ["typical", "ff", "ss", "fs", "sf"],
                                               "supply_v": {"vdd": [2.97, 3.3, 3.63]}, "temperature_c": [-40, 27, 125]})
-        self.assertEqual(request["analysis"], {"kind": "tran", "args": "0.5n 80078.125000n 0 0.5n"})
+        # 0.1 ns: at the 0.5 ns of the first requests the decision depends on the step
+        self.assertEqual(request["analysis"], {"kind": "tran", "args": "0.5n 80078.125000n 0 0.100000n"})
         self.assertEqual(request["batch"]["capacity_wait_s"], 600)
         # one job holds at most five units over five workers: its bound covers one unit's timeout
         self.assertLessEqual(request["options"]["timeout_s"], request["batch"]["job_timeout_s"])

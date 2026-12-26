@@ -104,69 +104,78 @@ hysteresis and error limits are those of the `comparator` bench: offset and
 hysteresis within ±1 mV, no decision wrong by more than 1 mV, every prior set.
 They are targets of the bench, not ratified rows.
 
-One 328-cycle point costs about 160 s of CPU; the request is 45 units in
-nine jobs of five (`batch.capacity_wait_s` 600). A sharded run's per-shard
-report carries no repository netlist identity, so a shard is recorded after
-`klt sim <request> --attach <job id>`, which re-homes it.
+The request's largest time step is 0.1 ns. At the 0.5 ns of its first runs the
+decision at a cold or fast point depends on the step (below). One 328-cycle
+point costs about 160 s of CPU at 0.5 ns and about three times that at 0.1 ns.
+The 45 units run in three fleet jobs of 15 (`--max-units-per-job 15
+--max-workers 15` on the command line; `batch.capacity_wait_s` 600 in the
+request). The blocking client's merged report carries the repository netlist
+identity, the include closure and one `remote.fleet[]` entry per job, so the
+recorder takes all 45 points from it. A per-shard report carries none of these
+and is re-homed with `klt sim <request> --attach <job id>` first.
 
-**First fleet shard** (5 of 45 points,
-[record](comparator/records/20261226-174813-d0a894f-comparator_trip.md), job
-`klt-sim-0d4f6559adc9`; the other 40 points were still refused for fleet
-capacity when this was written; the record reduces the archived report again
-and supersedes the first reduction):
+**Time step.** The first requests ran the transient with a largest step of
+0.5 ns. At a cold or fast point that is longer than the latch takes to
+regenerate once its strobe has risen, and the decision then depends on the
+step. A probe of the first eight cycles at `fs/27C/2.97V` on the dispatch host
+(ngspice 47, `num_threads` 1; not a record) reads DUT `b` at -9.5 mV as 1 at
+0.5 ns, as the 0.5 ns record does, and as 0 at 0.25, 0.1 and 0.05 ns; DUT `a`
+reads 0 at every step. The edge corners of an independent source are
+breakpoints of the solver's grid, which steps through such an edge; nothing
+marks the generator's strobe, an internal node, and what follows any edge is
+again bounded by the largest step. The sixteen missed points of the 0.5 ns
+record are therefore not separated from the step.
 
-| Point | Ideal 0.5 ns strobe (`a`): `up` trip, `dn` trip (mV) | `a` errors (mV) | Clock generator strobe (`b`): `up` trip, `dn` trip (mV) | `b` errors | `b` strobe: lag, 10–90 % rise (ns) |
-|---|---|---|---:|---|---|
-| typical/125C/3.30V | 0 to +0.5, 0 to +0.5 | 0 | -0.5 to 0, 0 to +0.5 | 0 | 10.11, 0.24 |
-| typical/-40C/3.63V | -0.5 to 0, 0 to +0.5 | 0 | 0 to +0.5, 0 to +0.5 | 0 | 6.32, 0.19 |
-| typical/27C/3.63V | -0.5 to 0, 0 to +0.5 | 0 | -0.5 to 0, -0.5 to 0 | 0 | 7.58, 0.23 |
-| typical/125C/3.63V | -0.5 to 0, -0.5 to 0 | 0 | -0.5 to 0, -0.5 to 0 | 0 | 9.27, 0.33 |
-| ff/-40C/2.97V | ambiguous: 7 changes from -4.5 to +7.0, 5 changes from +3.5 to -3.5 | 6.5, 3.5 | -0.5 to 0, 0 to +0.5 | 0 | 6.51, 0.16 |
-
-At `ff/-40C/2.97V` with the bench's ideal strobe neither direction has a single
-threshold: the decision changes seven times going up (at -4.5, -1, 0, +1.5,
-+4, +4.5 and +7 mV) and five times going down, so no offset or hysteresis is
-reported for it. It is wrong by up to 6.5 mV, with eleven to fourteen levels at
-which the repeat decision reverts. The clock generator's own strobe, whose
-10–90 % rise is 0.16 ns against the bench's 0.40 ns, changes once in each
-direction, within ±0.5 mV, with hysteresis between -1 and 0 mV.
-Over the five points the generator strobes
-6.3 to 10.1 ns after the input clock with a 0.16 to 0.33 ns rise and is high
-for 115.5 to 118 ns. The fast 0.5 ns edge of `comparator.spice` is the slower
-strobe at every point measured so far.
+**45 points at 0.5 ns**
+([record](comparator/records/20261226-203419-3105abf-comparator_trip.md), jobs
+`klt-sim-c12a80749596`, `klt-sim-c8dbd4d8e234` and `klt-sim-65a5fced6794`). It
+supersedes the first shard's
+[first](comparator/records/20261226-172018-f2feebc-comparator_trip.md) and
+[second](comparator/records/20261226-174813-d0a894f-comparator_trip.md)
+reductions: their five points reproduce in it, figure for figure. Every read
+is resolved and every prior is set. Sixteen points miss a limit, all through
+`_transitions` and the error maxima; where a direction changes once, its trip
+point lies within ±0.5 mV of zero for both strobes at every point. DUT `a`, the
+0.5 ns ideal strobe, is ambiguous in at least one direction at 14 points:
+eleven at -40 C (every supply of `ff`, `fs` and `sf` and the two lower ones of
+`typical`) and `ff/27C/2.97V`, `ff/27C/3.30V` and `ff/125C/3.30V`. It changes
+up to seven times going up (`ff/-40C/2.97V`, from -4.5 to +7 mV) and decides
+against its input to the end of the sweep at `fs/-40C/2.97V` (10 mV in both
+directions) and `sf/-40C/2.97V` (`up`). DUT `b`, the clock generator's strobe,
+is ambiguous at three: `fs/-40C/2.97V` (7 and 3 changes, wrong by 5 and 4 mV),
+`fs/27C/2.97V` (3 and 2; wrong by 9.5 and 10 mV) and `sf/125C/3.30V` (14 and 7;
+wrong by 10 and 3.5 mV). At two of the three points whose `comparator` record
+has no offset, `ff/125C/3.30V` and `sf/-40C/2.97V`, `b` trips between -0.5 and
++0.5 mV in both directions. Over the 45 points the generator strobes 5.6 to
+13.3 ns after the bench's ideal strobe source with a 0.16 to 0.38 ns 10–90 %
+rise, and is high for 113.4 to 118.5 ns.
 
 **Local probe, not a record** (`ff/125C/3.30V`, one of the three points whose
 `comparator` record has no offset or hysteresis; single corner on the dispatch
-host, 2026-12-26). The figures are first changes of decision; the probe did not
-count later ones, so it does not show that either threshold is unique. With the
-ideal 0.5 ns strobe the first `up` change lies between -3.0 and -2.5 mV and the
-first `dn` change between -0.5 and 0 mV (offset -1.75 to -1.25 mV, hysteresis
--3 to -2 mV), and the repeat decision reverts at ten levels from -2.5 to
--0.5 mV. With the clock generator's strobe (8.82 ns after the input clock,
-0.22 ns 10–90 % rise) both first changes lie between -0.5 and 0 mV (offset
--0.5 to 0 mV, hysteresis -0.5 to +0.5 mV), and the repeat decision reverts only
-at 0 mV. The other two points, `fs/-40C/2.97V` and `sf/-40C/2.97V`, are in
-shards the fleet had not run.
-
+host, 2026-12-26, at a 0.5 ns step). The figures are first changes of
+decision; the probe did not count later ones, so it does not show that either
+threshold is unique. With the ideal 0.5 ns strobe the first `up` change lies
+between -3.0 and -2.5 mV and the first `dn` change between -0.5 and 0 mV
+(offset -1.75 to -1.25 mV, hysteresis -3 to -2 mV), and the repeat decision
+reverts at ten levels from -2.5 to -0.5 mV. With the clock generator's strobe
+(8.82 ns after the input clock, 0.22 ns 10–90 % rise) both first changes lie
+between -0.5 and 0 mV (offset -0.5 to 0 mV, hysteresis -0.5 to +0.5 mV), and
+the repeat decision reverts only at 0 mV.
 **Accounting in the swing and PCM captures.** `swing_tone` and the PCM plan run
-`sd_mod_fast`, whose ideal phases strobe the comparator with a 0.15 ns edge at
-the nominal timing. The archived 120-clock `equiv` windows at the three
-anchors report zero fast-deck sign errors outside ±5 mV from a half-supply
-classification. Those figures predate the rail-level check. Decision accuracy
-over the 16,384-clock swing run and the planned PCM capture remains unmeasured.
-In the same windows at `ss/125C/2.97V` the transistor clock generator's loop
-reports 55 sign errors against its `x2` in 120 DC clocks, by up to 38.47 mV.
-Of those, 26 keep the previous decision and 29 change against the input. The
-smallest correctly signed reversal in that reduction is at `|x2|` = 27.54 mV
-([fleet DC record](modulator/records/20261226-165249-f2feebc-equiv_dc.md)).
-At that anchor the differential `x1` envelopes of the two decks differ by
-13.04 % on DC and 10.84 % on the short tone. Both figures include every effect
-of the clock generator, not the decision errors alone, and neither bounds the
-error of a full-length capture. The first `comparator_trip` shard does not
-include `ss/125C/2.97V`, so what the strobe's shape contributes at that corner
-is open. At the first 5 ns-step disagreement, `x2` dips 17 mV while the latch
-regenerates. A swing or PCM result from the fast deck at a slow/hot/low-VDD
-point describes the ideal-phase loop at that point.
+`sd_mod_fast`, whose ideal phases strobe the comparator through independent
+sources, so the solver steps through the strobe's edges; the 120-clock `equiv`
+windows report no fast-deck decision against its own `x2` outside ±5 mV at the
+three anchors, at every step run. Decision accuracy over the 16,384-clock
+swing run and the planned PCM capture remains unmeasured. The 55 errors that
+the 5 ns and 1 ns `equiv_dc` records report for the transistor clock
+generator's loop at `ss/125C/2.97V` come from the step, not from the strobe's
+shape or the comparator: with an ideal source the comparator trips within
+±0.5 mV at that point with both strobes (the 0.5 ns trip record), and at a
+0.25 ns step the loop decides against its `x2` at none of its first 20 clocks
+(local probe; see "The fast modulator deck and its equivalence"). A swing or
+PCM result from the fast deck at a slow/hot/low-VDD point therefore describes
+the ideal-phase loop there; what the transistor clock generator adds is the
+timing of its edges.
 
 ## OTA loaded linear range (`ota_range`)
 
@@ -271,6 +280,27 @@ reversal is at 6.40 mV.
   The `x2` node envelopes differ by up to 33 % across the captures, while
   both differential envelopes agree within 1.1 %. The switched common-mode
   transient follows the phase-edge shape.
+
+**Time step of the loop captures.** `equiv_dc` and `equiv_tone` ran at a 5 ns
+largest step and `equiv_dc_fine` at 1 ns. The reference deck's comparator is
+strobed by the transistor clock generator, whose edges are internal nodes and
+not breakpoints of the solver's grid: at `ss/125C/2.97V` a 1 ns step takes the
+strobe's rise in one step (`phi1` reads -0.005 V at one sample and 2.108 V at
+the next, 0.31 ns later), so the latch begins to regenerate between samples,
+and the decisions that follow depend on the step. A local probe of the first
+20 clocks on the dispatch host (ngspice 47, `num_threads` 1; not a record)
+counts the reference's errors against its own `x2`:
+
+| Largest step | Reference errors in 20 clocks | Reference `x2` (mV) |
+|---|---:|---|
+| 1 ns | 9 | -74 to +31 |
+| 0.25 ns | 0 | -31 to +31 |
+
+At 0.25 ns the reference settles into the fast deck's four-clock idle pattern,
+mirrored, where its `x2` wanders to -74 mV at 1 ns. The fast deck's ideal
+phases are independent sources, whose edge corners are breakpoints, and it
+makes no error at either step. `equiv_dc_fine` and `equiv_tone` now run
+0.25 ns.
 
 ## Row 2.9 swing record (`swing_tone`)
 
