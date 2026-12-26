@@ -22,6 +22,18 @@ strobe is timed against the ideal phases at every clock of the window. The
 four node envelopes about VCM and the two differential envelopes cover every
 sample in the window, as in row 2.9.
 
+The reference's errors are also counted against ``x2`` sampled at several
+instants about the strobe's half-supply crossing
+(:data:`STROBE_OFFSETS_S`), so a capture shows whether a decision that is
+wrong at the crossing is right at a later or earlier instant: the comparator
+decides over the first nanoseconds of its strobe, not at one instant, and the
+latch's kickback moves ``x2`` while it regenerates. ``ref_x2_move_max_v`` is
+the largest excursion of ``x2`` from its value at the crossing inside that
+window, and ``*_x2_cm_min_v`` and ``*_x2_cm_max_v`` bound the comparator's
+input common mode at the crossing of each deck. ``*_tail_before_min_v`` and
+``*_tail_before_max_v`` bound the voltage of each deck's comparator tail node
+4 ns before its strobe, before the clock edge discharges it.
+
 Standard library only.
 """
 
@@ -39,6 +51,12 @@ PERIOD_S = 244.140625e-9
 TRIP_V = 5e-3  # inside +/- 5 mV either comparator decision is admissible
 BENCH_CLOCKS = 120  # all three equiv requests capture this many clocks after reset
 ENVELOPES = NODES + INTEGRATORS
+# ``x2`` is read this long after the strobe's half-supply crossing: before it,
+# at it, and over the regeneration time of the latch at the slow anchors
+STROBE_OFFSETS_S = (-4e-9, -2e-9, -1e-9, 0.0, 1e-9, 2e-9, 4e-9, 8e-9)
+# each deck's comparator tail node: the charge it keeps between strobes is the
+# comparator's memory of its previous input (``comparator_trip``)
+TAIL = {"a": "xref.xxcmp.tail", "b": "xfast.xxcmp.tail"}
 
 
 def _rises(time, values, level):
@@ -63,6 +81,31 @@ def states(time, col, side, vdd):
         bit = resolved_bit(interpolate(time, col[f"{side}_q"], reads[j]), vdd)
         bits.append(None if bit is None else 2 * bit - 1)
     return strobes, x1, x2, bits
+
+
+def offset_label(offset_s):
+    """``m4ns`` at -4 ns, ``0ns`` at zero and ``p1ns`` at +1 ns."""
+    return f"{'m' if offset_s < 0 else 'p' if offset_s > 0 else ''}{round(abs(offset_s) * 1e9):g}ns"
+
+
+def _at_strobe(time, col, side, crossings, offset_s):
+    """``(x2, common mode)`` of ``side`` at ``crossings + offset_s``, interpolated."""
+    x2 = [interpolate(time, col[f"{side}_x2"], t + offset_s) for t in crossings]
+    cm = [(interpolate(time, col[f"{side}_x2p"], t + offset_s) + interpolate(time, col[f"{side}_x2n"], t + offset_s)) / 2
+          for t in crossings]
+    return x2, cm
+
+
+def _motion(time, values, crossings, first, last):
+    """The largest excursion of ``values`` from its value at each entry of
+    ``crossings``, over ``[crossing + first, crossing + last]``."""
+    out = 0.0
+    for t in crossings:
+        at = interpolate(time, values, t)
+        lo, hi = bisect_left(time, t + first), bisect_right(time, t + last)
+        span = [interpolate(time, values, t + first), interpolate(time, values, t + last), *values[lo:hi]]
+        out = max(out, max(abs(v - at) for v in span))
+    return out
 
 
 def _envelopes(col, side, start):
@@ -124,6 +167,20 @@ def figures(time, col, vdd, start_s=RESET_S):
         "strobe_lag_min_s": min(sa[i] - sb[i] for i in range(start, end)),
         "strobe_lag_max_s": max(sa[i] - sb[i] for i in range(start, end)),
     })
+    # sa and sb hold each crossing less GUARD_S (states)
+    ca, cb = [sa[i] + GUARD_S for i in clocks], [sb[i] + GUARD_S for i in clocks]
+    for offset_s in STROBE_OFFSETS_S:
+        xa2_at, _ = _at_strobe(time, col, "a", ca, offset_s)
+        out[f"ref_errors_at_{offset_label(offset_s)}"] = sum(
+            1 for j, i in enumerate(clocks) if ya[i] is not None and ya[i] * xa2_at[j] < -TRIP_V)
+    first, last = STROBE_OFFSETS_S[0], STROBE_OFFSETS_S[-1]
+    out["ref_x2_move_max_v"] = _motion(time, col["a_x2"], ca, first, last)
+    out["fast_x2_move_max_v"] = _motion(time, col["b_x2"], cb, first, last)
+    for side, name, crossings_ in (("a", "ref", ca), ("b", "fast", cb)):
+        _, cm = _at_strobe(time, col, side, crossings_, 0.0)
+        out[f"{name}_x2_cm_min_v"], out[f"{name}_x2_cm_max_v"] = min(cm), max(cm)
+        tail = [interpolate(time, col[TAIL[side]], t + first) for t in crossings_]
+        out[f"{name}_tail_before_min_v"], out[f"{name}_tail_before_max_v"] = min(tail), max(tail)
     sample = bisect_left(time, start_s)
     reference = _envelopes(col, "a", sample)
     candidate = _envelopes(col, "b", sample)

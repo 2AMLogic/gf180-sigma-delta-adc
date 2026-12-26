@@ -64,6 +64,8 @@ def waveform(x1a=X1, x2a=X2, ya=Y, x1b=X1, x2b=X2, yb=Y, lag_b=0.0, clocks_b=Non
         for name, h in (("x1", h1), ("x2", h2)):
             cols[f"{side}_{name}p"] = lambda tt, h=h: 1.65 + h(tt) / 2
             cols[f"{side}_{name}n"] = lambda tt, h=h: 1.65 - h(tt) / 2
+    cols[equiv_eval.TAIL["a"]] = lambda tt: 1.02  # each deck's comparator tail node
+    cols[equiv_eval.TAIL["b"]] = lambda tt: 1.01
     return t, {name: [f(tt) for tt in t] for name, f in cols.items()}
 
 
@@ -255,6 +257,60 @@ class EquivTest(unittest.TestCase):
             self.assertEqual(f[f"{name}_envelope_diff_frac"], math.inf)
         for name in ("x2p", "x2n", "x2"):
             self.assertEqual(f[f"{name}_envelope_diff_frac"], 0)
+
+    def ramp_at_strobes(self, t, c, clocks, start_v, end_v, ramp_s=2e-9):
+        """The reference's x2 is ``start_v`` from 6 ns before the strobe of each
+        clock in ``clocks`` and ramps linearly to ``end_v`` over ``ramp_s`` from
+        the strobe, then holds."""
+        for k in clocks:
+            t0 = RST + k * T + 8e-9
+            for i, instant in enumerate(t):
+                if t0 - 6e-9 <= instant < RST + (k + 1) * T + 8e-9:
+                    into = instant - t0
+                    c["a_x2"][i] = start_v + (end_v - start_v) * min(into / ramp_s, 1.0) if into > 0 else start_v
+
+    def test_offset_labels(self):
+        self.assertEqual([equiv_eval.offset_label(d) for d in equiv_eval.STROBE_OFFSETS_S],
+                         ["m4ns", "m2ns", "m1ns", "0ns", "p1ns", "p2ns", "p4ns", "p8ns"])
+
+    def test_errors_are_counted_against_x2_at_each_strobe_offset(self):
+        # clocks 1 and 5 decide -1 where x2 is +30 mV at the crossing and
+        # reaches -30 mV 2 ns later: wrong at and before the crossing, inside
+        # the trip region 1 ns after it, right from 2 ns on
+        t, c = waveform()
+        self.ramp_at_strobes(t, c, (1, 5), 0.03, -0.03)
+        f = equiv_eval.figures(t, c, VDD)
+        for label in ("m4ns", "m2ns", "m1ns", "0ns"):
+            self.assertEqual(f[f"ref_errors_at_{label}"], 2, label)
+        for label in ("p1ns", "p2ns", "p4ns", "p8ns"):
+            self.assertEqual(f[f"ref_errors_at_{label}"], 0, label)
+        self.assertEqual(f["ref_decision_errors"], 2)  # x2 one nanosecond before the crossing
+        self.assertAlmostEqual(f["ref_error_max_abs_x2_v"], 0.03)
+        self.assertAlmostEqual(f["ref_x2_move_max_v"], 0.06)
+        self.assertEqual(f["fast_x2_move_max_v"], 0.0)
+
+    def test_the_default_offset_is_the_state_sample(self):
+        trip = equiv_eval.TRIP_V
+        x2 = [0.0, trip, 0.02, -0.02] * 30
+        stuck = [-1] * 120
+        f = equiv_eval.figures(*waveform(X1 * 12, x2, stuck, X1 * 12, x2, stuck), VDD)
+        self.assertEqual(f["ref_errors_at_m1ns"], f["ref_decision_errors"])
+        for label in ("m4ns", "m2ns", "0ns", "p1ns", "p2ns", "p4ns", "p8ns"):
+            self.assertEqual(f[f"ref_errors_at_{label}"], f["ref_decision_errors"], label)  # x2 is held
+        self.assertEqual(f["ref_x2_move_max_v"], 0.0)
+
+    def test_input_common_mode_at_the_strobe_of_each_deck(self):
+        t, c = waveform()
+        first = RST + 2 * T + 8e-9
+        for i, instant in enumerate(t):
+            if first - 0.06e-9 <= instant <= first:
+                c["a_x2p"][i] += 0.1
+                c["a_x2n"][i] += 0.1
+        f = equiv_eval.figures(t, c, VDD)
+        self.assertEqual((f["ref_x2_cm_min_v"], f["ref_x2_cm_max_v"]), (1.65, 1.75))
+        self.assertEqual((f["fast_x2_cm_min_v"], f["fast_x2_cm_max_v"]), (1.65, 1.65))
+        self.assertEqual((f["ref_tail_before_min_v"], f["ref_tail_before_max_v"]), (1.02, 1.02))
+        self.assertEqual((f["fast_tail_before_min_v"], f["fast_tail_before_max_v"]), (1.01, 1.01))
 
     def test_bench_waveform_must_cover_the_entire_interval_from_reset(self):
         x1, x2, y = X1 * 12, X2 * 12, Y * 12

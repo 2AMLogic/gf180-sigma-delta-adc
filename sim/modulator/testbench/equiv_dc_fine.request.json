@@ -62,7 +62,7 @@
  "netlist": "equiv_dc.spice",
  "analysis": {
   "kind": "tran",
-  "args": "1n 39082.500000n 0 1n"
+  "args": "0.25n 39082.500000n 0 0.25n"
  },
  "measurements": [
   {

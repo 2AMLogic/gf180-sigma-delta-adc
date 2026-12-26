@@ -9,6 +9,12 @@ given level depends on the level of the cycles before it, through the charge
 the StrongARM's tail node keeps, and the comparator changed its decision at
 -0.5 mV after two +0.3 V cycles but kept it after a cycle at -0.5 mV.
 
+The transient's largest step is ``MAX_STEP_S``, 0.1 ns.  At the 0.5 ns of the
+first requests the solver under-resolves the regeneration at the cold and
+fast corners and the decision then depends on the step: at ``fs/27C/2.97V``
+DUT ``b`` reads 1 at -9.5 mV with a 0.5 ns step and 0 at 0.25 ns and below
+(``sim/README.md``).
+
 This bench measures that dependence directly.  Every trial is four strobe
 cycles: two overdrive cycles at -0.3 V (``up`` trials) or +0.3 V (``dn``
 trials) that set the prior decision and the tail node, then two cycles at the
@@ -55,6 +61,7 @@ IDEAL_EDGE_S = 0.5e-9  # comparator.spice's strobe edge
 CLK_DELAY_S = 20e-9  # the modulator benches' input clock delay
 CLK_EDGE_S = 0.2e-9  # the modulator benches' input clock edge
 CLK_HIGH_S = 121.8703125e-9  # the modulator benches' input clock high time
+MAX_STEP_S = 0.1e-9  # the transient's largest step; see the module docstring
 MOVE_S = 0.5e-9  # dv moves this long into each cycle ...
 MOVE_EDGE_S = 0.5e-9  # ... over this long
 READ_S = 110e-9  # q is read this long into a cycle: both DUTs have decided
@@ -177,12 +184,12 @@ def request():
         "models": {"pdk": "gf180mcuD", "lib": "libs.tech/ngspice/sm141064.ngspice"},
         "corners": {"process": ["typical", "ff", "ss", "fs", "sf"],
                     "supply_v": {"vdd": [2.97, 3.3, 3.63]}, "temperature_c": [-40, 27, 125]},
-        "options": {"ngspice_init": NGSPICE_INIT, "timeout_s": 900, "waveforms": False,
+        "options": {"ngspice_init": NGSPICE_INIT, "timeout_s": 1800, "waveforms": False,
                     "keep_artifacts": True, "save_mode": "netlist", "max_workers": 5},
         "netlist": DECK.name,
-        "analysis": {"kind": "tran", "args": f"0.5n {ns(END_S)} 0 0.5n"},
+        "analysis": {"kind": "tran", "args": f"0.5n {ns(END_S)} 0 {ns(MAX_STEP_S)}"},
         "measurements": measurements(),
-        "batch": {"image_profile": "sim", "job_timeout_s": 1800,
+        "batch": {"image_profile": "sim", "job_timeout_s": 3600,
                   "max_units_per_job": 5, "max_concurrent_jobs": 2, "capacity_wait_s": 600},
     }
 

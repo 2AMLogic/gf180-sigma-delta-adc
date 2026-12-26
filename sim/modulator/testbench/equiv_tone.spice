@@ -28,6 +28,10 @@ Eax1 a_x1 0 a_x1p a_x1n 1
 Eax2 a_x2 0 a_x2p a_x2n 1
 Ebx1 b_x1 0 b_x1p b_x1n 1
 Ebx2 b_x2 0 b_x2p b_x2n 1
+* The comparators' tail nodes and input-pair drains: the charge the tail node keeps
+* from the cycles before a strobe is the comparator's memory of its previous input.
 .save v(vdd) v(clk) v(a_q) v(a_x1) v(a_x2) v(a_p1) v(a_p2) v(b_q) v(b_x1) v(b_x2) v(b_p1) v(b_p2)
 + v(a_x1p) v(a_x1n) v(a_x2p) v(a_x2n) v(b_x1p) v(b_x1n) v(b_x2p) v(b_x2n)
++ v(xref.xxcmp.tail) v(xref.xxcmp.mn) v(xref.xxcmp.mp) v(xref.xxcmp.on) v(xref.xxcmp.op)
++ v(xfast.xxcmp.tail) v(xfast.xxcmp.mn) v(xfast.xxcmp.mp) v(xfast.xxcmp.on) v(xfast.xxcmp.op)
 .end
