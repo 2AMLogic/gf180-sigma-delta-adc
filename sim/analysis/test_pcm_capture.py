@@ -56,7 +56,12 @@ class PcmCaptureDeckTest(unittest.TestCase):
         for _, _, _, _, name in pcm_capture.ANCHORS:
             text = (pcm_capture.BENCH / name).read_text()
             control = text.split(".control\n")[1].split(".endc")[0].split()
-            self.assertEqual(control, ["run", "linearize", "v(q)", "wrdata", "bits.txt", "v(q)"])
+            self.assertEqual(control, ["run", "linearize", "v(q)", "wrdata", "bits.txt", "v(q)", "quit"])
+            # under ngspice -b the .tran card would run a second time after the control block
+            self.assertIn("\nquit\n.endc\n.tran ", text)
+            # the capture and the .meas cards read these four; nothing else is kept for 82 million samples
+            self.assertIn("\n.save v(q) v(x1) v(x2) i(vdd)\n.control\n", text)
+            self.assertEqual(text.count(".save "), 1)
             self.assertIn(f".tran {pcm_capture.ns(T)} {pcm_capture.ns(pcm_capture.stop_s(pcm_capture.CLOCKS))}"
                           f" 0 {pcm_capture.ns(pcm_capture.MAX_STEP_S)}\n", text)
             self.assertIn(".meas tran capture_end_s MAX time\n", text)

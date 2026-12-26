@@ -10,11 +10,14 @@ Usage (from the repository root, numpy not needed):
 ``<bench>`` is ``clkgen``, ``comparator``, ``comparator_trip``, ``ota_ac``,
 ``ota_slew``, ``ota_range``, ``ota_settle``, ``ota_settle_mimff``,
 ``ota_settle_mimss``, ``dac_sign``, ``equiv_dc``, ``equiv_tone``,
-``equiv_dc_fine`` or ``swing_tone``; the ``ota_*`` benches live under ``sim/ota``
-and the last five under ``sim/modulator``.  The two ``_mim*`` requests run the
-``ota_settle`` deck at the other two MIM corners.  ``dac_sign`` is a single
-nominal point and the ``equiv_*`` benches three anchor points, not a PVT
-grid; ``swing_tone`` is the 45 PVT points at each of the three MIM sections.
+``equiv_dc_fine``, ``equiv_tone_half`` or ``swing_tone``; the ``ota_*`` benches
+live under ``sim/ota`` and the last six under ``sim/modulator``.  The two
+``_mim*`` requests run the ``ota_settle`` deck at the other two MIM corners
+(spec row 1.4).  ``dac_sign`` is a single nominal point and the ``equiv_*``
+benches three anchor points, not a PVT grid; ``swing_tone`` is the 45 PVT
+points at each of the three MIM sections.  ``equiv_tone_half`` grades the
+first 2048 clocks of the row 2.9 drive from a decimated waveform and refuses
+a capture the worker did not decimate as its request asks.
 ``swing_tone`` uses the newest ``ota_range.report.json.gz`` by default;
 pass ``--range-report PATH`` to replay a specific range characterization.
 Use ``--supersedes NOTE`` to name a prior record and explain a correction.
@@ -35,6 +38,7 @@ import math
 import re
 import subprocess
 import sys
+from functools import partial
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -59,7 +63,7 @@ MIM = (("mimcap_typical", ""), ("mimcap_ff", "_mimff"), ("mimcap_ss", "_mimss"))
 SWING_GRID = [(p + suffix, t, v) for p in ("typical", "ff", "ss", "fs", "sf")
               for _, suffix in MIM for t in (-40, 27, 125) for v in (2.97, 3.3, 3.63)]
 GRIDS = {"dac_sign": [("typical", 27, 3.3)], "equiv_dc": ANCHORS, "equiv_tone": ANCHORS,
-         "equiv_dc_fine": ANCHORS, "swing_tone": SWING_GRID}
+         "equiv_dc_fine": ANCHORS, "equiv_tone_half": ANCHORS, "swing_tone": SWING_GRID}
 
 # (name, unit, scale, lower limit, upper limit) in SI units.  Deadtime is the
 # issue #3 requirement; the others are design targets of this bench, not
@@ -109,29 +113,35 @@ RANGE = [
 # grid). The first split may occur within the trip region. Every decision on
 # each deck must agree with its own x2 outside that region. Both per-node and
 # differential envelopes may differ by 5 % of the reference.
-EQUIV = [("clocks", "", 1, equiv_eval.BENCH_CLOCKS, equiv_eval.BENCH_CLOCKS),
-         ("matched_clocks", "", 1, None, None),
-         ("x1_diff_max_v", "mV", 1e3, None, 1e-3), ("x2_diff_max_v", "mV", 1e3, None, 1e-3),
-         ("decision_mismatches", "", 1, None, None),
-         ("ref_unresolved", "", 1, None, 0), ("fast_unresolved", "", 1, None, 0),
-         ("ref_decision_errors", "", 1, None, 0), ("fast_decision_errors", "", 1, None, 0),
-         ("first_mismatch_abs_x2_v", "mV", 1e3, None, equiv_eval.TRIP_V),
-         # the reference loop's decision error by the decision before it, and its strobe timing
-         ("ref_error_max_abs_x2_v", "mV", 1e3, None, None), ("ref_error_repeats", "", 1, None, None),
-         ("ref_error_reversals", "", 1, None, None), ("ref_error_unclassified", "", 1, None, None),
-         ("ref_reversal_min_abs_x2_v", "mV", 1e3, None, None),
-         ("strobe_lag_min_s", "ns", 1e9, None, None), ("strobe_lag_max_s", "ns", 1e9, None, None),
-         # the reference's errors against x2 sampled about its strobe's crossing, the
-         # input's motion there and each deck's comparator input common mode
-         ] + [(f"ref_errors_at_{equiv_eval.offset_label(d)}", "", 1, None, None)
-              for d in equiv_eval.STROBE_OFFSETS_S] + [
-         ("ref_x2_move_max_v", "mV", 1e3, None, None), ("fast_x2_move_max_v", "mV", 1e3, None, None),
-         ("ref_x2_cm_min_v", "V", 1, None, None), ("ref_x2_cm_max_v", "V", 1, None, None),
-         ("fast_x2_cm_min_v", "V", 1, None, None), ("fast_x2_cm_max_v", "V", 1, None, None),
-         ("ref_tail_before_min_v", "V", 1, None, None), ("ref_tail_before_max_v", "V", 1, None, None),
-         ("fast_tail_before_min_v", "V", 1, None, None), ("fast_tail_before_max_v", "V", 1, None, None)] + [
-    (f"{n}_envelope_diff_v", "mV", 1e3, None, None) for n in equiv_eval.ENVELOPES] + [
-    (f"{n}_envelope_diff_frac", "", 1, None, 0.05) for n in equiv_eval.ENVELOPES]
+def equiv_figures(clocks):
+    """The equivalence figures for a bench that captures ``clocks`` after reset."""
+    return [("clocks", "", 1, clocks, clocks),
+            ("matched_clocks", "", 1, None, None),
+            ("x1_diff_max_v", "mV", 1e3, None, 1e-3), ("x2_diff_max_v", "mV", 1e3, None, 1e-3),
+            ("decision_mismatches", "", 1, None, None),
+            ("ref_unresolved", "", 1, None, 0), ("fast_unresolved", "", 1, None, 0),
+            ("ref_decision_errors", "", 1, None, 0), ("fast_decision_errors", "", 1, None, 0),
+            ("first_mismatch_abs_x2_v", "mV", 1e3, None, equiv_eval.TRIP_V),
+            # the reference loop's decision error by the decision before it, and its strobe timing
+            ("ref_error_max_abs_x2_v", "mV", 1e3, None, None), ("ref_error_repeats", "", 1, None, None),
+            ("ref_error_reversals", "", 1, None, None), ("ref_error_unclassified", "", 1, None, None),
+            ("ref_reversal_min_abs_x2_v", "mV", 1e3, None, None),
+            ("strobe_lag_min_s", "ns", 1e9, None, None), ("strobe_lag_max_s", "ns", 1e9, None, None),
+            # the reference's errors against x2 sampled about its strobe's crossing, the
+            # input's motion there and each deck's comparator input common mode
+            ] + [(f"ref_errors_at_{equiv_eval.offset_label(d)}", "", 1, None, None)
+                 for d in equiv_eval.STROBE_OFFSETS_S] + [
+            ("ref_x2_move_max_v", "mV", 1e3, None, None), ("fast_x2_move_max_v", "mV", 1e3, None, None),
+            ("ref_x2_cm_min_v", "V", 1, None, None), ("ref_x2_cm_max_v", "V", 1, None, None),
+            ("fast_x2_cm_min_v", "V", 1, None, None), ("fast_x2_cm_max_v", "V", 1, None, None),
+            ("ref_tail_before_min_v", "V", 1, None, None), ("ref_tail_before_max_v", "V", 1, None, None),
+            ("fast_tail_before_min_v", "V", 1, None, None), ("fast_tail_before_max_v", "V", 1, None, None)] + [
+        (f"{n}_envelope_diff_v", "mV", 1e3, None, None) for n in equiv_eval.ENVELOPES] + [
+        (f"{n}_envelope_diff_frac", "", 1, None, 0.05) for n in equiv_eval.ENVELOPES]
+
+
+EQUIV = equiv_figures(equiv_eval.BENCH_CLOCKS)
+EQUIV_HALF = equiv_figures(equiv_eval.HALF_WAVE_CLOCKS)
 # comparator trip region (sim/analysis/comparator_eval.py): the offset and
 # hysteresis targets are those of the ``comparator`` bench, applied to the
 # intervals its brackets bound; a decision may disagree with the sign of its
@@ -174,7 +184,9 @@ WAVEFORM = {"clkgen": (clkgen_eval.evaluate, CLKGEN),
             "dac_sign": (dac_sign_eval.evaluate, DAC_SIGN),
             "equiv_dc": (equiv_eval.evaluate, EQUIV),
             "equiv_tone": (equiv_eval.evaluate, EQUIV),
-            "equiv_dc_fine": (equiv_eval.evaluate, EQUIV)}
+            "equiv_dc_fine": (equiv_eval.evaluate, EQUIV),
+            # the half-wave bench grades 2048 clocks from a decimated waveform
+            "equiv_tone_half": (partial(equiv_eval.evaluate, clocks=equiv_eval.HALF_WAVE_CLOCKS), EQUIV_HALF)}
 # benches reduced from their own per-corner measurement values
 VALUES = {"ota_range": (range_eval.evaluate, RANGE), "comparator_trip": (comparator_eval.evaluate, TRIP)}
 VALUES_SWING = {"swing_tone": (None, SWING)}  # reduced in main: it needs vdd and the linear range too
@@ -391,7 +403,7 @@ def scrub(node):
 
 def main(block: str, report_path: str, range_report: Path | None = None, supersedes: str | None = None) -> int:
     folder = {"dac_sign": "modulator", "equiv_dc": "modulator", "equiv_tone": "modulator",
-              "equiv_dc_fine": "modulator", "swing_tone": "modulator",
+              "equiv_dc_fine": "modulator", "equiv_tone_half": "modulator", "swing_tone": "modulator",
               "comparator_trip": "comparator"}.get(
                   block, "ota" if block.startswith("ota_") else block)
     grid = GRIDS.get(block, GRID)
@@ -420,6 +432,10 @@ def main(block: str, report_path: str, range_report: Path | None = None, superse
             if block in VALUES_SWING and "capture_end_s" in fails:
                 required = specs["capture_end_s"]["limits"]["min"]
                 raise ValueError(f"capture_end_s={values['capture_end_s']} (requires {required} s)")
+            # a bench that thins its waveform is graded only on a capture the worker thinned as asked
+            decimate = request.get("options", {}).get("waveform_decimate")
+            if block in WAVEFORM and decimate is not None and c.get("waveform_decimate", 1) != decimate:
+                raise ValueError(f"waveform_decimate={c.get('waveform_decimate')} (requires {decimate})")
         except ValueError as exc:
             incomplete[key] = str(exc)
             problems.append(f"{c['corner_id']}: incomplete: {exc}")
@@ -515,14 +531,26 @@ def main(block: str, report_path: str, range_report: Path | None = None, superse
     if supersedes:
         head.append(f"- **Supersedes** {supersedes}")
     if block in VALUES_SWING:
-        head += ["- **Deck**: `sd_mod_fast` uses ideal phases. The comparison with `sd_mod` covers"
-                 " 120 post-reset clocks (29.30 µs) at three typical-MIM anchors, at DC and on the"
-                 " rising tone up to 0.293 V differential. In those captures the nominal anchor passes,"
-                 " the slow anchor has a 13 % differential x1 envelope error,"
-                 " and the fast anchor's x2 node envelopes differ by up to 33 %."
-                 " Equivalence at the 1.6 V peak and at other MIM sections"
-                 " remains unverified.",
+        head += ["- **Deck**: `sd_mod_fast` uses ideal phases. Its comparison with `sd_mod` at the"
+                 " three typical-MIM anchors is in the `equiv_dc`, `equiv_tone`, `equiv_dc_fine`"
+                 " and, where one is recorded, `equiv_tone_half` records; `sim/README.md` states"
+                 " the windows they cover. Equivalence at other PVT points and at other MIM"
+                 " sections is not established.",
                  f"- **OTA range input**: `{range_name}` sha256 `{range_digest}`"]
+    if block == "equiv_tone_half":
+        # the acquisition is part of the figures: say what the capture holds
+        decimate = request["options"]["waveform_decimate"]
+        step_ns = float(request["analysis"]["args"].split()[3].rstrip("n"))
+        head += [f"- **Deck**: `sd_mod` (reference, transistor clock generator) beside `sd_mod_fast`"
+                 " (ideal phases) in one transient on the row 2.9 drive, a 1 kHz differential sine of"
+                 " 1.6 V peak from a rising zero crossing at the reset release, for the tone's first"
+                 f" half-wave: {equiv_eval.HALF_WAVE_CLOCKS} clocks"
+                 f" ({equiv_eval.HALF_WAVE_CLOCKS * equiv_eval.PERIOD_S * 1e6:g} µs) from reset"
+                 " through the peak to the next zero crossing. The waveform is decimated by"
+                 f" {decimate}: every {decimate}-th solver sample (largest step {step_ns:g} ns)"
+                 " leaves the fleet, so the envelopes, the strobe timing and the `x2` samples"
+                 f" about each strobe are taken at {decimate * step_ns:g} ns resolution; of the"
+                 " comparators' internal nodes only the tail nodes are exported."]
     if trip:
         head += ["- **Deck**: two `sd_comparator` instances share one input. DUT `a` takes the ideal"
                  " 0.5 ns strobe of `comparator.spice`; DUT `b` takes `phi1` of `sd_clkgen` on the"

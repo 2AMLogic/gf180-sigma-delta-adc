@@ -23,6 +23,7 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "sim"))
 import record_subblocks  # noqa: E402
 import test_comparator as trip_model  # noqa: E402
+from test_equiv import X1 as FIXTURE_X1, X2 as FIXTURE_X2, Y as FIXTURE_Y  # noqa: E402
 from test_equiv import VDD as FIXTURE_VDD, waveform as equiv_waveform  # noqa: E402
 
 PHASES = ("phi1", "phi1b", "phi1d", "phi1db", "phi2", "phi2b", "phi2d", "phi2db")
@@ -285,6 +286,89 @@ class EquivalenceVerdictTest(RecorderFixture):
         self.assertEqual(rc, 1)
         self.assertIn("| clocks |  | 120 | 120 |", text)
         self.assertIn("| clocks |  |", text.split("## Every point")[1])
+
+
+class EquivalenceHalfWaveTest(RecorderFixture):
+    """``equiv_tone_half``: the row 2.9 tone's first half-wave from a decimated capture."""
+
+    def setUp(self):
+        super().setUp()
+        self.mirror(REPO / "sim" / "modulator" / "testbench")
+        clocks = record_subblocks.equiv_eval.HALF_WAVE_CLOCKS
+        x1, x2, y = [(seq * (clocks // len(seq) + 1))[:clocks] for seq in (FIXTURE_X1, FIXTURE_X2, FIXTURE_Y)]
+        self.time, self.nodes = equiv_waveform(x1, x2, y, x1, x2, y)
+
+    def grade(self, decimate=2):
+        corners = []
+        for process, temp, vdd in record_subblocks.ANCHORS:
+            wave = self.root / f"{process}.json"
+            cols = [[v * vdd / FIXTURE_VDD for v in values] if n.endswith(("_p1", "_p2", "_q")) else values
+                    for n, values in self.nodes.items()]
+            wave.write_text(json.dumps({
+                "variables": [{"name": "time"}, *[{"name": f"v({n})"} for n in self.nodes]],
+                "points": list(zip(self.time, *cols)),
+            }))
+            corner = {"corner_id": process, "process": process, "temperature_c": temp, "supply_v": {"vdd": vdd},
+                      "status": "pass", "artifacts": {"waveform": str(wave)}}
+            if decimate is not None:
+                corner["waveform_decimate"] = decimate  # klt echoes the stride the worker applied
+            corners.append(corner)
+        report = self.waveform_report("equiv_tone", corners)  # the same deck as the 120-clock bench
+        with contextlib.redirect_stdout(io.StringIO()):
+            rc = record_subblocks.main("equiv_tone_half", str(report))
+        return rc, self.record("equiv_tone_half", "modulator")
+
+    def test_request_captures_the_half_wave_and_thins_its_waveform(self):
+        equiv = record_subblocks.equiv_eval
+        request = json.loads((REPO / "sim" / "modulator" / "testbench" / "equiv_tone_half.request.json").read_text())
+        tstep, tstop, tstart, tmax = request["analysis"]["args"].split()
+        self.assertEqual(tstop, f"{(equiv.RESET_S + equiv.HALF_WAVE_CLOCKS * equiv.PERIOD_S) * 1e9:.6f}n")
+        self.assertEqual((tstep, tstart, tmax), ("0.25n", "0", "0.25n"))
+        self.assertEqual(request["netlist"], "equiv_tone.spice")
+        self.assertEqual(request["options"]["waveform_decimate"], equiv.WAVEFORM_DECIMATE)
+        self.assertEqual(request["options"]["waveform_vectors"], equiv.WAVEFORM_VECTORS)
+        self.assertEqual([(u["process"]["name"], u["temperature_c"], u["supply_v"]["vdd"])
+                          for u in request["corners"]["units"]], record_subblocks.ANCHORS)
+        self.assertLessEqual(request["options"]["timeout_s"], request["batch"]["job_timeout_s"])
+        self.assertEqual(request["batch"]["image_profile"], "simlong")
+        _, figures = record_subblocks.WAVEFORM["equiv_tone_half"]
+        self.assertEqual(figures[0], ("clocks", "", 1, equiv.HALF_WAVE_CLOCKS, equiv.HALF_WAVE_CLOCKS))
+        self.assertEqual(figures[1:], record_subblocks.EQUIV[1:])
+        self.assertEqual(record_subblocks.GRIDS["equiv_tone_half"], record_subblocks.ANCHORS)
+
+    def test_identical_decks_over_the_half_wave_pass_and_the_record_names_the_capture(self):
+        rc, text = self.grade()
+        self.assertEqual(rc, 0)
+        self.assertIn("anchor-points record", text)
+        self.assertIn("PASS (3/3 points, 0 with a missed limit, 0 run problems)", text)
+        self.assertIn("| clocks |  | 2048 | 2048 |", text)
+        self.assertIn("for the tone's first half-wave: 2048 clocks (500 µs)", text)
+        self.assertIn("decimated by 2: every 2-th solver sample (largest step 0.25 ns)", text)
+        self.assertIn("at 0.5 ns resolution", text)
+
+    def test_a_capture_the_worker_did_not_decimate_is_incomplete(self):
+        rc, text = self.grade(decimate=None)
+        self.assertEqual(rc, 1)
+        self.assertIn("FAIL (0/3 points graded, 3 incomplete, 0 with a missed limit, 3 run problems)", text)
+        self.assertEqual(text.count("INCOMPLETE (waveform_decimate=None (requires 2))"), 3)
+
+    def test_a_capture_thinned_by_another_stride_is_incomplete(self):
+        rc, text = self.grade(decimate=4)
+        self.assertEqual(rc, 1)
+        self.assertIn("0/3 points graded, 3 incomplete", text)
+        self.assertEqual(text.count("INCOMPLETE (waveform_decimate=4 (requires 2))"), 3)
+        self.assertNotIn("| MISSING |", text)
+
+    def test_a_short_window_fails_the_clock_count(self):
+        values = dict.fromkeys((name for name, *_ in record_subblocks.EQUIV_HALF), 0.0)
+        values.update(clocks=120, matched_clocks=120)
+        with mock.patch.dict(record_subblocks.WAVEFORM,
+                             {"equiv_tone_half": (lambda w, vdd: dict(values), record_subblocks.EQUIV_HALF)}):
+            rc, text = self.grade()
+        self.assertEqual(rc, 1)
+        self.assertIn("FAIL (3/3 points, 3 with a missed limit, 0 run problems)", text)
+        self.assertEqual(text.split("## Every point")[1].count("| 120 | 120 |"), 3)
+        self.assertEqual(text.split("## Every point")[1].count("| clocks |  |"), 3)  # Missed, Diagnostics
 
 
 class ArchiveReplayTest(RecorderFixture):

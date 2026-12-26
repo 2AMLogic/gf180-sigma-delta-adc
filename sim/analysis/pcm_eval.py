@@ -104,6 +104,8 @@ def figures(bits, record_words, f_tone_hz=1000.0):
         "qd_sndr_db": m["sndr_db"],
         "qd_enob_bits": m["enob_bits"],
         "qd_sfdr_db": m["sfdr_db"],
+        "tone_bin": m["tone_bin"],
+        "spur_hz": m["spur_hz"],
         "sndr_with_noise_budget_db": noise_budget.with_noise_db(
             m["signal_power"], m["residual_power"]),
         "noise_budget_v2": noise_budget.total_v2(),
