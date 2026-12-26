@@ -81,10 +81,27 @@ linear range on the grid), 5 mV on the `|x2|` of a differing decision (the
 `comparator` record puts hysteresis at 3.65 mV and offset at 1.03 mV at
 worst) and 5 % of the reference envelope on each node envelope: the
 charge-transfer excursion below follows the clock edges' shape, which the
-ideal phases do not copy. At `typical/27C/3.30V` (160 clocks, local probe)
-the settled states agree within 0.06 mV, the tone decisions all agree, the
-u = 0 decisions differ only from the strobe where `x2` = 0.3 uV on, and the
-envelopes within 1.2 % for `x1` and 3.2 % for `x2`.
+ideal phases do not copy.
+
+The records (120 clocks after reset) pass at `typical/27C/3.30V` and fail at
+the other two anchors, each for a reason of its own:
+
+- `typical/27C/3.30V`: settled states within 0.06 mV; every tone decision
+  agrees; at u = 0 the decisions differ only from the strobe where `x2` =
+  0.3 uV; envelopes within 1.2 % (`x1`) and 3.2 % (`x2`).
+- `ss/125C/2.97V`: the transistor generator strobes 4.96 ns later than the
+  nominal edges, with a slow edge. The reference decides `y = -1` with `x2`
+  = +31 mV at its strobe (x2 dips 17 mV while the latch regenerates) where
+  the fast deck decides `+1`. The fast deck masks a decision error of the
+  reference that the comparator bench, with an ideal clock and source, does
+  not see. `x1` node envelopes differ by 12 %.
+- `ff/-40C/3.63V`: the generator strobes 2.65 ns early. Settled states within
+  0.09 mV and every tone decision agrees, but the `x2` node envelopes differ
+  by 33 %: the common-mode transient of the switched CMFB at the phase edges
+  follows the edge shape, and the differential envelopes agree to 1 %.
+
+So the fast deck holds the settled loop (states, decisions away from the ss
+trip problem) but not the per-node transient envelopes at the extremes.
 
 ## Row 2.9 swing record (`swing_tone`)
 
@@ -97,6 +114,16 @@ waveform leaves the fleet; `swing_eval.from_extrema` grades them with the
 so it serves all three MIM sections; both integrators use the same `sd_ota`).
 The request is 135 units in 17 `simlong` jobs of 8 (`batch.job_timeout_s`
 7200): 16424 clocks cost about 46 min per unit at the nominal point.
+
+The first fleet job (`klt-sim-bc57337e02ca`, the `ff` MOS corner at the
+typical and `ff` MIM sections, 8 of 135 points) fails every point: `x1`'s
+differential envelope is 2.32 to 2.83 Vpp (`x1_vdd_frac` 0.70 to 0.86), each
+`x1` node moves 1.33 to 2.67 Vpp against a 1.70 Vpp linear range
+(`x1p_range_frac` 0.78 to 1.57) and `x2`'s nodes stay within their range
+except at `ff_mimff/125C/2.97V` (0.77). The mean VDD current is 650 to 661
+uA. The other 127 points are not yet run, and the per-node figures carry the
+envelope uncertainty above; the `x1` margins (12 % to 124 % over the limit)
+mostly exceed it.
 
 What the probe shows, before any record: the integrator output does not step
 to its new value. At the charge transfer the dumped charge moves the OTA
@@ -191,7 +218,8 @@ transistor clock generator, with its equivalence to `sd_mod` shown above.
   `ota_range` range is the OTA's at ideal common-mode feedback, not measured
   inside the switched-capacitor integrator.
 - Ideal references, common-mode voltage, supply and bias current.
-- The assembled modulator has the DAC step sign check at one nominal point.
-  `equiv_*` and `swing_tone` are submitted, not recorded, until their fleet
-  jobs launch and `record_subblocks.py` reduces them; the FFT record is
-  beyond the job ceiling (above). Spec rows 1.x and 2.x stay pending.
+- The assembled modulator has the DAC step sign check at one nominal point,
+  the `equiv_dc` and `equiv_tone` records at three anchors, and 8 of 135
+  `swing_tone` points. `equiv_dc_fine` and the other 127 points are not run
+  (fleet capacity); the FFT record is beyond the job ceiling (above). Spec
+  rows 1.x and 2.x stay pending.

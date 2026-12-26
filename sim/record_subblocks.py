@@ -295,7 +295,14 @@ def main(block: str, report_path: str) -> int:
                     if mim else "none (no capacitor model instantiated; bench loads are ideal)")
     kind = ("PVT" if grid is GRID else "PVT x MIM" if grid is SWING_GRID
             else "anchor-points" if grid is ANCHORS else "single-point")
-    lines = [f"# {block} {kind} record {rid}", "",
+    head = [f"# {block} {kind} record {rid}", ""]
+    if block in VALUES_SWING:
+        head += ["- **Deck**: `sd_mod_fast`, `sd_mod` with ideal phase sources. The `equiv_dc` and"
+                 " `equiv_tone` records bound what that costs: settled states within 0.12 mV and every"
+                 " tone decision agrees at typical and ff, but per-node envelopes differ by up to 12 %"
+                 " (`x1`, ss) and 33 % (`x2`, ff), and at ss the reference decides y = -1 with x2 = +31 mV"
+                 " where this deck decides +1. Per-node fractions carry that uncertainty."]
+    lines = [*head,
              f"- **Verdict**: {status} ({len(points)}/{len(grid)} points, {missed} with a missed limit, "
              f"{len(problems)} run problems)",
              "- **Evidence class**: transistor-level ngspice, pre-layout schematic netlist",
