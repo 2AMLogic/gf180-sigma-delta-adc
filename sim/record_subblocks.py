@@ -8,10 +8,10 @@ Usage (from the repository root, numpy not needed):
     python3 sim/record_subblocks.py <bench> <scratch>/report.json
 
 ``<bench>`` is ``clkgen``, ``comparator``, ``ota_ac``, ``ota_slew``,
-``ota_settle``, ``ota_settle_mimff``, ``ota_settle_mimss`` or ``dac_sign``; the
-``ota_*`` benches live under ``sim/ota``.  The two ``_mim*`` requests run the
-``ota_settle`` deck at the other two MIM corners.  ``dac_sign`` (``sim/modulator``) is a single nominal point, not
-a PVT grid.  Writes,
+``ota_range``, ``ota_settle``, ``ota_settle_mimff``, ``ota_settle_mimss`` or
+``dac_sign``; the ``ota_*`` benches live under ``sim/ota``.  The two ``_mim*``
+requests run the ``ota_settle`` deck at the other two MIM corners.
+``dac_sign`` (``sim/modulator``) is a single nominal point, not a PVT grid.  Writes,
 without overwriting, ``sim/<dir>/records/<id>-<bench>.md`` and
 ``<id>-<bench>.report.json.gz``.  A grid with a missing point, an errored
 point or a missed limit is recorded as such and the script exits 1.
@@ -32,6 +32,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "sim" / "analysis"))
 import clkgen_eval  # noqa: E402
 import dac_sign_eval  # noqa: E402
+import range_eval  # noqa: E402
 import settling_eval  # noqa: E402
 
 GRID = [(p, t, v) for p in ("typical", "ff", "ss", "fs", "sf")
@@ -69,12 +70,26 @@ DAC_SIGN = [
     ("steps_y_neg", "", 1, 1, None),
 ]
 
+# spec row 2.9 compares each node's envelope with this range; the range itself
+# is a characterization with no limit, and the 65 dB is the issue #3 OTA target
+RANGE = [
+    ("gain0_db", "dB", 1, 65, None),
+    ("edge3_p_v", "V", 1, None, None),
+    ("edge3_n_v", "V", 1, None, None),
+    ("node_range_3db_v", "V", 1, None, None),
+    ("edge6_p_v", "V", 1, None, None),
+    ("edge6_n_v", "V", 1, None, None),
+    ("node_range_v", "V", 1, None, None),
+]
 # benches whose figures come from the waveform: (reduction, figures)
 WAVEFORM = {"clkgen": (clkgen_eval.evaluate, CLKGEN),
             "ota_settle": (settling_eval.evaluate, SETTLE),
             "ota_settle_mimff": (settling_eval.evaluate, SETTLE),
             "ota_settle_mimss": (settling_eval.evaluate, SETTLE),
             "dac_sign": (dac_sign_eval.evaluate, DAC_SIGN)}
+# benches reduced from their own per-corner measurement values
+VALUES = {"ota_range": (range_eval.evaluate, RANGE)}
+REDUCTIONS = {**WAVEFORM, **VALUES}
 
 
 def includes(deck: Path) -> list:
@@ -132,19 +147,25 @@ def main(block: str, report_path: str) -> int:
         values = {n: m.get("value") for n, m in meas.items()}
         fails = [n for n, m in meas.items() if m.get("status") != "pass"]
         if block in WAVEFORM:
-            reduce, figures = WAVEFORM[block]
             wf = (c.get("artifacts") or {}).get("waveform")
             try:
                 wf = Path(wf)
                 wf = wf if wf.is_absolute() else Path(report_path).parent / wf
-                values.update(reduce(json.loads(wf.read_text()), key[2]))
+                values.update(WAVEFORM[block][0](json.loads(wf.read_text()), key[2]))
                 waves[c["corner_id"]] = sha(wf)
             except (TypeError, OSError, ValueError, StopIteration, IndexError) as exc:
                 problems.append(f"{c['corner_id']}: no waveform figures ({type(exc).__name__})")
-            for name, _, _, lo, hi in figures:
+        elif block in VALUES:
+            try:
+                values.update(VALUES[block][0](values))
+            except ValueError as exc:
+                problems.append(f"{c['corner_id']}: no {block} figures ({exc})")
+        if block in REDUCTIONS:
+            for name, _, _, lo, hi in REDUCTIONS[block][1]:
                 v = values.get(name)
                 if v is None or (lo is not None and v < lo) or (hi is not None and v > hi):
                     fails.append(name)
+        fails = list(dict.fromkeys(fails))
         if c.get("status") != "pass" and not fails:
             problems.append(f"{c['corner_id']}: status {c.get('status')}")
         if any(v is None for v in values.values()):
@@ -152,8 +173,8 @@ def main(block: str, report_path: str) -> int:
         points[key] = (values, fails, [d["code"] for d in c.get("diagnostics", [])])
     problems += [f"missing point {k}" for k in grid if k not in points]
 
-    if block in WAVEFORM:
-        figures = WAVEFORM[block][1]
+    if block in REDUCTIONS:
+        figures = REDUCTIONS[block][1]
         columns = [(n, u, s) for n, u, s, _, _ in figures]
         limits = [(n, u, None if lo is None else lo * s, None if hi is None else hi * s)
                   for n, u, s, lo, hi in figures]
@@ -183,6 +204,11 @@ def main(block: str, report_path: str) -> int:
 
     env = report.get("environment", {})
     prov = report.get("provenance", {})
+    # what the worker ran, against the submitting host: equal PDK stamps and
+    # an equal engine banner do not prove equal model closures or solver builds
+    worker = (env.get("remote") or {}).get("worker_environment") or {}
+    pdk_cmp = (worker.get("pdk_stamp_comparison") or {}).get("status")
+    build = worker.get("engine_build_comparison") or {}
     request = json.loads((bench / f"{block}.request.json").read_text())
     deck = bench / request["netlist"]
     netlists = includes(deck)
@@ -195,9 +221,12 @@ def main(block: str, report_path: str) -> int:
              f"- **Verdict**: {status} ({len(points)}/{len(grid)} points, {missed} with a missed limit, "
              f"{len(problems)} run problems)",
              "- **Evidence class**: transistor-level ngspice, pre-layout schematic netlist",
-             f"- **PDK**: gf180mcuD, `{json.dumps(prov.get('pdk', {}).get('version'))}`",
-             f"- **Simulator**: ngspice {env.get('engine_version')} on the {env.get('engine_host')} "
-             f"host; klt `{prov.get('klt_version') or prov.get('tool', {}).get('version')}`",
+             f"- **PDK**: gf180mcuD, `{json.dumps(prov.get('pdk', {}).get('version'))}`"
+             + (f" (worker stamp vs client: {pdk_cmp})" if pdk_cmp else ""),
+             f"- **Simulator**: ngspice {env.get('engine_version')} on the {env.get('engine_host')} host"
+             + (f" (worker build vs client: banner {build.get('status')}, binary {build.get('digest')})"
+                if build else "")
+             + f"; klt `{prov.get('klt_version') or prov.get('tool', {}).get('version')}`",
              f"- **Batch job**: `{env.get('remote', {}).get('job_id')}`" if env.get("remote")
              else "- **Batch job**: none (run locally)",
              "- **Model sections**: MOS "
