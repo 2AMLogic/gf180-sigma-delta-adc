@@ -119,7 +119,7 @@ WAVEFORM = {"clkgen": (clkgen_eval.evaluate, CLKGEN),
             "equiv_dc_fine": (equiv_eval.evaluate, EQUIV)}
 # benches reduced from their own per-corner measurement values
 VALUES = {"ota_range": (range_eval.evaluate, RANGE)}
-VALUES_SWING = {"swing_tone": SWING}  # need vdd and the linear range as well
+VALUES_SWING = {"swing_tone": (None, SWING)}  # reduced in main: it needs vdd and the linear range too
 REDUCTIONS = {**WAVEFORM, **VALUES, **VALUES_SWING}
 
 
