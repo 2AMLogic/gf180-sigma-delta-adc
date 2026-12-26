@@ -237,11 +237,40 @@ requires two consecutive resolved decisions. An error with a missing or
 unresolved predecessor is counted in `ref_error_unclassified`.
 `strobe_lag_min_s` and `strobe_lag_max_s` time the generator's strobe against
 the ideal phases at every clock of the window; positive is later. The records before the figures were added
-count the errors without sorting them.
+count the errors without sorting them. The reference's errors are also counted
+against `x2` sampled at eight instants from -4 to +8 ns about its strobe's
+half-supply crossing (`ref_errors_at_*`). `*_x2_move_max_v` is the largest
+excursion of each deck's `x2` in that window, `*_x2_cm_min_v` and `_max_v`
+bound the comparator's input common mode at the crossing, and
+`*_tail_before_min_v` and `_max_v` its tail node 4 ns before each strobe; the
+decks save both comparators' tail nodes and input-pair drains for them.
 
-Under their half-supply read rule, the archived DC and tone reductions and
-the 1 ns DC repeat pass at the nominal anchor and fail at the slow and fast
-anchors. All nine waveform digests match the original fleet captures.
+**Zero input at 0.25 ns**
+([fleet record](modulator/records/20261226-211836-dd7f1ef-equiv_dc_fine.md),
+job `klt-sim-c3c20dc7d7ed`; supersedes the 1 ns and both 5 ns `equiv_dc`
+records). Neither deck decides against its own `x2` at any anchor, at any of
+the eight instants from -4 to +8 ns about the strobe's crossing. The first
+disagreement between the decks is inside the trip region at each anchor
+(0.0008, 0.13 and 0.00005 mV) after four, four and eight shared clocks; from
+there the two loops run opposite idle patterns, so 48, 116 and 60 decisions
+differ while each agrees with its own `x2`. Through the shared clocks the
+settled states differ by at most 0.60 mV (`x1`, slow anchor). The
+differential envelopes agree within 0.25 %, 0.22 % and 0.17 % (`x1`) and
+4.7 %, 2.9 % and 1.1 % (`x2`); at the slow anchor the `x1` figure was 13.0 %
+at 1 ns and 5 ns. The `x2` node envelopes miss the 5 % limit at every anchor:
+5.8 and 6.3 % (nominal), 4.5 and 5.9 % (slow) and 32.8 and 30.0 % (fast),
+where the reference's switched common-mode transient follows its generator's
+edges; the verdict is FAIL on those. `x2` moves at most 11.2 to 12.8 mV
+between 4 ns before and 8 ns after the crossing on either deck, the kickback
+of the regenerating latch. The comparator's input common mode at the crossing
+is 1.641 to 1.661 V on the reference and 1.645 to 1.647 V on the fast deck at
+`ss/125C/2.97V`, and 1.670 to 1.678 V against 1.640 to 1.644 V at nominal.
+Its tail node sits at 0.98 to 1.02 V 4 ns before each strobe at every anchor.
+
+In the 5 ns and 1 ns captures, superseded for zero input by that record, the
+reductions pass at the nominal anchor and fail at the slow and fast anchors
+under their half-supply read rule. All nine waveform digests match the
+original fleet captures.
 [DC record](modulator/records/20261226-151441-a9a799a-equiv_dc.md),
 [tone record](modulator/records/20261226-151442-a9a799a-equiv_tone.md),
 [1 ns DC record](modulator/records/20261226-151440-a9a799a-equiv_dc_fine.md).
@@ -272,10 +301,11 @@ reversal is at 6.40 mV.
   0.40 ns (0.15 ns at nominal, 0.12 ns ideal), with 0.09 V undershoot and
   0.13 V overshoot. At the first 5 ns-step disagreement, `x2` dips 17 mV
   while the latch regenerates. The StrongARM precharges its outputs and
-  retains charge on its internal nodes. The first `comparator_trip` shard
-  omits this corner, so the contribution of the strobe shape remains open.
-  The 1 ns repeat reproduces the roughly 13 % DC difference in the
-  differential `x1` envelope.
+  retains charge on its internal nodes. The 45-point `comparator_trip` record
+  has this corner: both strobes trip within ±0.5 mV of zero there, so neither
+  the strobe's shape nor the comparator accounts for these errors, and at
+  0.25 ns the reference makes none. The 1 ns repeat reproduces the roughly
+  13 % DC difference in the differential `x1` envelope.
 - `ff/-40C/3.63V` — The generator strobes 2.65 ns early. All 120 tone
   decisions agree and the settled states differ by at most 0.091 mV.
   The `x2` node envelopes differ by up to 33 % across the captures, while
