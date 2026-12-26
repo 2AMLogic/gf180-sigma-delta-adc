@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Row 3.5 of the proposed target table on the implemented chain: pre-rounding
-folded power from content strictly above 8 kHz, on demonstrated periodic inputs.
+folded power from content strictly above 8 kHz into 0-8 kHz inclusive (output
+DC counted once), on demonstrated periodic inputs.
 
 Each case is an exact periodic DC orbit of the ideal loop (integer state
 recurrence, `decimator_selection.periodic_orbit`), graded two ways with the
@@ -12,6 +13,8 @@ edge 128*j + 53):
              response of the RTL tap integers, folded at the strobes
   direct     the isolated out-of-band waveform passed through a real-valued
              copy of that schedule with fixed strobes, then an unwindowed DFT
+
+Both keep the orbit at the edge where the loop enters it after reset.
 
 Both are compared with each other and with the behavioural reference
 `decimator_selection.folded_spectrum`. Limit: 2 % of the DR budget, 6.34e-10 V^2.
@@ -58,16 +61,28 @@ def direct_decimate(x, taps):
     return fir[(ds.FIR_D * pcm_indices - 1) % len(cic)]
 
 
-def band_power(y):
-    """Two-sided power in 0 < f <= 8 kHz of a P-word record at the output rate, in V^2 (full scale = V_REF)."""
+def band_power(y, include_dc=False):
+    """Two-sided power in 0 < f <= 8 kHz of a P-word record at the output rate, in V^2 (full scale = V_REF).
+
+    `include_dc` adds the DC bin, once: for a record of out-of-band content, DC is folded power."""
     p = len(y)
     spec = np.fft.rfft(y)
     f = np.arange(len(spec)) * ds.F_OUT / p
     sel = (f > 0) & (f <= ds.BW)
-    return float((2 * np.abs(spec[sel]) ** 2).sum() / p ** 2 * model.V_REF_V ** 2)
+    total = (2 * np.abs(spec[sel]) ** 2).sum()
+    if include_dc:
+        total += np.abs(spec[0]) ** 2
+    return float(total / p ** 2 * model.V_REF_V ** 2)
 
 
-def grade(bits, taps):
+def align_to_reset(orbit, start):
+    """One period of the orbit indexed by decimator edge: the loop enters it at
+    edge `start` after reset, so edge n carries orbit[(n - start) % period]."""
+    return np.roll(orbit, start % len(orbit))
+
+
+def grade(orbit, taps, start=0):
+    bits = align_to_reset(orbit, start)
     p = len(bits)
     spec_fold = ds.folded_spectrum(bits, taps=taps, oob_only=True)
     # Preserve tiny folded components in the time-domain comparison, including
@@ -77,7 +92,7 @@ def grade(bits, taps):
     freq = np.arange(len(y)) * model.FS_HZ / p
     y_oob = np.where(freq <= ds.BW, 0.0, y)
     oob = np.fft.irfft(y_oob, n=p)
-    direct_fold = band_power(direct_decimate(oob, taps))
+    direct_fold = band_power(direct_decimate(oob, taps), include_dc=True)
     direct_total = band_power(direct_decimate(x, taps))
     # the spectral grade is decimator_selection.output_lines with the RTL tap integers:
     # unwindowed lines above 8 kHz times the complex chain response, folded at the strobes
@@ -101,14 +116,14 @@ def main():
     assert taps == list(ds.TAPS), "RTL taps differ from the committed DR-0003 integers"
     rows, pending, ok = [], [], True
     for name, level, coef, bound, _ in cases(a.quick):
-        bits, _, _ = ds.periodic_orbit(level, coef, bound)
+        bits, start, _ = ds.periodic_orbit(level, coef, bound)
         if bits is None:
             pending.append(name)
             continue
-        r = grade(bits, taps)
+        r = grade(bits, taps, start)
         agree = abs(r["direct_v2"] - r["spectral_v2"]) <= 1e-6 * max(r["spectral_v2"], 1e-30)
         agree_total = abs(r["total_direct_v2"] - r["total_reference_v2"]) <= 1e-6 * r["total_reference_v2"]
-        r.update({"case": name, "agree": bool(agree and agree_total), "pass": r["spectral_v2"] <= LIMIT})
+        r.update({"case": name, "start": start, "agree": bool(agree and agree_total), "pass": r["spectral_v2"] <= LIMIT})
         ok &= r["agree"] and r["pass"]
         rows.append(r)
     worst = max(rows, key=lambda r: r["spectral_v2"])

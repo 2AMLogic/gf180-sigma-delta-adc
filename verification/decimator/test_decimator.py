@@ -11,6 +11,7 @@ Evidence label: simulated RTL (cocotb + Icarus), no timing.
 import math
 import pathlib
 import sys
+from fractions import Fraction
 
 import cocotb
 from cocotb.clock import Clock
@@ -21,6 +22,7 @@ for p in (HERE, HERE.parents[1] / "sim" / "behavioral", HERE.parents[1] / "sim" 
     sys.path.insert(0, str(p))
 
 import decimator_selection as ds  # noqa: E402
+import folded  # noqa: E402
 import modulator_check  # noqa: E402
 import model as m  # noqa: E402
 
@@ -162,6 +164,29 @@ async def mixed_stream_matches_model_every_clock(dut):
     for pattern in ((1, 0, 0, 0, 0, 0, 0, 0), (0, 1, 1, 1, 1, 1, 1, 1)):
         await b.feed(pattern_bits(pattern, m.FRAME * 8))
     dut._log.info(f"{b.edges} clocks compared on every edge; {len(b.strobes)} strobes")
+
+
+@cocotb.test()
+async def periodic_orbit_phase_matches_reset_alignment(dut):
+    """Row 3.5 phase convention on an orbit entered at a nonzero edge: one settled
+    period of unrounded RTL MACs equals folded.py's reset-aligned schedule."""
+    orbit, start, period = ds.periodic_orbit(Fraction(-65, 116), ds.exact_coef(modulator_check.COEF), 16 * 116)
+    assert (start, period) == (9, 1392), (start, period)
+    aligned = folded.align_to_reset(orbit, start)
+    words = period // math.gcd(period, m.FRAME)
+    settled = 16
+    b = Bench(dut)
+    await b.start()
+    await b.run_to_edge([1 if v > 0 else 0 for v in aligned], strobe_edges(settled + words)[-1] + 1)
+    rtl = [acc for _, _, acc in b.strobes[settled:]]
+
+    def predicted(x):
+        y = folded.direct_decimate(x, TAPS)  # full scale 1; MAC full scale is MID * 2**COEF_SCALE
+        return [round(float(y[j % words]) * m.MID * (1 << m.COEF_SCALE)) for j in range(settled, settled + words)]
+
+    assert len(rtl) == words == 87, (len(rtl), words)
+    assert rtl == predicted(aligned), "reset-aligned orbit differs from the RTL"
+    assert rtl != predicted(orbit), "the check cannot tell the alignment apart"
 
 
 @cocotb.test()

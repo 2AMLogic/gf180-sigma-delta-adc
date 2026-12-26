@@ -214,6 +214,10 @@ def folded_spectrum(bits_period, taps=TAPS, out_decim=DECIM, oob_only=False):
     total = 2 * float(power[pos].sum())
     if p % 2 == 0 and nyquist <= BW:
         total += float(power[p // 2])
+    if oob_only:
+        # With the wanted input removed, output DC holds only content folded
+        # from above 8 kHz (DR-0002 section 3). One bin, so counted once.
+        total += float(power[0])
     return total
 
 

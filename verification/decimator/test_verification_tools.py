@@ -48,7 +48,7 @@ class VerificationChecks(unittest.TestCase):
         env.pop("DECIMATOR_CAPTURE_OUT", None)
         result = subprocess.run(command, env=env, capture_output=True, text=True)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertIn("test_decimator passed: 0/8", result.stdout)
+        self.assertIn("test_decimator passed: 0/9", result.stdout)
         self.assertIn("test_narrow_accumulator passed: 1/1", result.stdout)
         self.assertIn("test_capture passed: 0/1", result.stdout)
         self.assertIn("regression: FAIL", result.stdout)
@@ -86,7 +86,30 @@ class VerificationChecks(unittest.TestCase):
                 bits, _, _ = folded.ds.periodic_orbit(level, coef, 1000)
                 grade = folded.grade(bits, taps)
                 for direct, spectral in (("direct_v2", "spectral_v2"), ("total_direct_v2", "total_reference_v2")):
-                    self.assertTrue(math.isclose(grade[direct], grade[spectral], rel_tol=1e-6), grade)
+                    self.assertTrue(math.isclose(grade[direct], grade[spectral], rel_tol=1e-6, abs_tol=1e-36), grade)
+
+    def test_content_folding_to_output_dc_is_counted_once(self):
+        taps = folded.fm.load_coefs()
+        coef = folded.ds.exact_coef(folded.model.COEF)
+        bits, start, period = folded.ds.periodic_orbit(Fraction(9, 16), coef, 1000)
+        self.assertEqual(period, 64)  # every non-DC input line is at or above 64 kHz
+        grade = folded.grade(bits, taps, start)
+        _, power = folded.ds.output_lines(folded.align_to_reset(bits, start), taps, oob_only=True)
+        self.assertGreater(power[0], 1e-17)
+        for key in ("direct_v2", "spectral_v2"):
+            self.assertTrue(math.isclose(grade[key], power[0], rel_tol=1e-6), (key, grade, power[0]))
+        # the wanted input DC stays excluded from the total in-band figure
+        self.assertLess(grade["total_reference_v2"], 1e-6 * power[0])
+
+    def test_orbit_start_offset_changes_the_grade(self):
+        taps = folded.fm.load_coefs()
+        coef = folded.ds.exact_coef(folded.model.COEF)
+        bits, start, period = folded.ds.periodic_orbit(Fraction(-65, 116), coef, 16 * 116)
+        self.assertEqual((start, period), (9, 1392))
+        aligned = folded.grade(bits, taps, start)
+        self.assertTrue(math.isclose(aligned["spectral_v2"], 3.66969e-15, rel_tol=1e-4), aligned)
+        self.assertTrue(math.isclose(aligned["direct_v2"], aligned["spectral_v2"], rel_tol=1e-6), aligned)
+        self.assertGreater(aligned["spectral_v2"], 5 * folded.grade(bits, taps)["spectral_v2"])
 
 
 if __name__ == "__main__":

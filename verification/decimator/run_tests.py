@@ -33,6 +33,7 @@ BUILD_ARGS = ["-g2012", "-Wall"]
 CAPTURE_SOURCES = RTL + [HERE / "tb_capture.v"]
 DECIMATOR_TESTS = (
     "mixed_stream_matches_model_every_clock",
+    "periodic_orbit_phase_matches_reset_alignment",
     "dc_step_saturates_without_wrap",
     "periodic_patterns_give_the_dc_codes",
     "strobe_schedule_reset_and_first_retained_word",
