@@ -12,16 +12,25 @@ decision from a same-input prior).  ``up`` trials start from decision 0 and step
 the level from -10 mV to +10 mV; ``dn`` trials start from decision 1 and step
 the other way.
 
+A read is decision 0 at or below 0.1 VDD and decision 1 at or above 0.9 VDD
+(the levels the ``comparator`` request asks for); anything between is
+unresolved and counted in ``unresolved``.
+
 For each direction and each DUT this reduction brackets the trip point by the
 last tested level that kept the prior decision (``hold``) and the first that
-changed it (``reverse``).  A side is ``None`` when it lies outside the tested
-levels: the trip point is then bounded by the end of the range, or the
-comparator changed its decision at the first level it was asked about.  Both
-brackets give an interval for the offset and the hysteresis; an open side
-widens the interval to the end of the range.  ``trip_error_max_v`` and
-``repeat_error_max_v`` are the largest levels at which a decision disagrees
-with the sign of the input, so a decision that stays wrong out to the end of
-the range is reported as 10 mV, not as a missing value.
+changed it (``reverse``).  ``transitions`` counts every change of decision along
+the sweep, from the prior on, and ``last_change_v`` is the level of the last
+one.  A direction has one threshold only if it changes at most once; with more,
+the threshold is ambiguous.  A direction with an unresolved ``trip`` read or a
+prior that was not set has no bracket at all.
+
+Both brackets give an interval for the offset and the hysteresis.  A bound
+that needs an endpoint outside the tested levels, an ambiguous threshold or an
+invalid direction is ``None``: the sweep limit is never put in its place.
+``trip_error_max_v`` and ``repeat_error_max_v`` are the largest levels at which
+a resolved decision disagrees with the sign of the input, so a decision that
+stays wrong out to the end of the range is reported as 10 mV, not as a missing
+value.
 
 Standard library only.
 """
@@ -35,7 +44,7 @@ DUTS = ("a", "b")
 DIRECTIONS = (("up", 0), ("dn", 1))
 READS = ("prior", "trip", "repeat")
 TRIAL_CYCLES = 4  # two overdrive cycles, then two at the test level
-DECISION_V = 0.5  # q, as a ratio of VDD, above this is decision 1
+LOW_V, HIGH_V = 0.1, 0.9  # q as a ratio of VDD: a resolved 0 and a resolved 1
 STROBE = ("strobe_a_rise_s", "strobe_b_lag_s", "strobe_b_rise_s", "strobe_b_high_s")
 
 
@@ -79,55 +88,87 @@ def bracket(levels, decisions, prior):
     return hold, None
 
 
+class UnreadDecision(ValueError):
+    """A decision the bench asks for has no value: the corner was not observed."""
+
+
 def _decisions(measurements, dut, direction, read):
+    """Decisions in trial order; ``None`` where ``q`` is between the valid levels."""
     out = []
     for level in trial_levels(direction):
         value = measurements.get(measurement_name(dut, direction, read, level))
         if value is None:
-            raise ValueError(f"no {read} decision of {dut} at {level * 1e3:g} mV ({direction})")
-        out.append(1 if value > DECISION_V else 0)
+            raise UnreadDecision(f"no {read} decision of {dut} at {level * 1e3:g} mV ({direction})")
+        out.append(1 if value >= HIGH_V else 0 if value <= LOW_V else None)
     return out
 
 
 def _error_max(levels, decisions):
-    """The largest level whose decision disagrees with the sign of the input."""
+    """The largest level whose resolved decision disagrees with the sign of the input."""
     return max((abs(level) for level, decision in zip(levels, decisions)
-                if level != 0 and decision != (1 if level > 0 else 0)), default=0.0)
+                if level != 0 and decision is not None and decision != (1 if level > 0 else 0)), default=0.0)
+
+
+def _changes(levels, decisions, prior):
+    """The levels at which the resolved decision changes, from ``prior`` on."""
+    out, last = [], prior
+    for level, decision in zip(levels, decisions):
+        if decision is not None and decision != last:
+            out.append(level)
+            last = decision
+    return out
 
 
 def direction_figures(measurements, dut, direction):
-    """Bracket, prior failures and error extents of one DUT and direction."""
+    """Bracket, transitions, invalid reads and error extents of one DUT and direction."""
     prior = prior_decision(direction)
     levels = trial_levels(direction)
     reads = {read: _decisions(measurements, dut, direction, read) for read in READS}
-    hold, reverse = bracket(levels, reads["trip"], prior)
+    failures = sum(q != prior for q in reads["prior"])
+    valid = not failures and None not in reads["trip"]
+    hold, reverse = bracket(levels, reads["trip"], prior) if valid else (None, None)
+    changes = _changes(levels, reads["trip"], prior)
     return {
         f"{dut}_{direction}_hold_v": hold,
         f"{dut}_{direction}_reverse_v": reverse,
-        f"{dut}_{direction}_prior_failures": sum(q != prior for q in reads["prior"]),
+        f"{dut}_{direction}_last_change_v": changes[-1] if valid and changes else None,
+        f"{dut}_{direction}_transitions": len(changes),
+        f"{dut}_{direction}_prior_failures": failures,
+        f"{dut}_{direction}_unresolved": sum(q is None for read in READS for q in reads[read]),
         f"{dut}_{direction}_trip_error_max_v": _error_max(levels, reads["trip"]),
         f"{dut}_{direction}_repeat_error_max_v": _error_max(levels, reads["repeat"]),
-        f"{dut}_{direction}_repeat_reverts": sum(a != b for a, b in zip(reads["trip"], reads["repeat"])),
+        f"{dut}_{direction}_repeat_reverts": sum(None not in (a, b) and a != b
+                                                 for a, b in zip(reads["trip"], reads["repeat"])),
     }
 
 
+def _bound(a, b, combine):
+    """``combine(a, b)``, or ``None`` when either endpoint is unknown."""
+    return None if a is None or b is None else combine(a, b)
+
+
 def dut_figures(measurements, dut):
-    """Both directions of one DUT, and the offset and hysteresis intervals they bound."""
+    """Both directions of one DUT, and the offset and hysteresis bounds they give."""
     up = direction_figures(measurements, dut, "up")
     dn = direction_figures(measurements, dut, "dn")
-    low, high = LEVELS_V[0], LEVELS_V[-1]
-    up_hold, up_reverse = up[f"{dut}_up_hold_v"], up[f"{dut}_up_reverse_v"]
-    dn_reverse, dn_hold = dn[f"{dut}_dn_reverse_v"], dn[f"{dut}_dn_hold_v"]
-    # the interval holding each trip point; an open side reaches the end of the range
-    up_interval = (up_hold if up_hold is not None else low, up_reverse if up_reverse is not None else high)
-    dn_interval = (dn_reverse if dn_reverse is not None else low, dn_hold if dn_hold is not None else high)
+    # (low, high) of each trip point; None where no tested level bounds it
+    intervals, open_sides = [], 0
+    for direction, figures, sides in (("up", up, ("hold", "reverse")), ("dn", dn, ("reverse", "hold"))):
+        interval = tuple(figures[f"{dut}_{direction}_{side}_v"] for side in sides)
+        # an invalid direction has neither side: that is not an open range
+        if interval != (None, None):
+            open_sides += interval.count(None)
+        if figures[f"{dut}_{direction}_transitions"] > 1:
+            interval = (None, None)  # ambiguous threshold
+        intervals.append(interval)
+    (up_lo, up_hi), (dn_lo, dn_hi) = intervals
     figures = {**up, **dn}
     figures.update({
-        f"{dut}_offset_lo_v": (up_interval[0] + dn_interval[0]) / 2,
-        f"{dut}_offset_hi_v": (up_interval[1] + dn_interval[1]) / 2,
-        f"{dut}_hysteresis_lo_v": up_interval[0] - dn_interval[1],
-        f"{dut}_hysteresis_hi_v": up_interval[1] - dn_interval[0],
-        f"{dut}_open_sides": sum(x is None for x in (up_hold, up_reverse, dn_reverse, dn_hold)),
+        f"{dut}_offset_lo_v": _bound(up_lo, dn_lo, lambda u, d: (u + d) / 2),
+        f"{dut}_offset_hi_v": _bound(up_hi, dn_hi, lambda u, d: (u + d) / 2),
+        f"{dut}_hysteresis_lo_v": _bound(up_lo, dn_hi, lambda u, d: u - d),
+        f"{dut}_hysteresis_hi_v": _bound(up_hi, dn_lo, lambda u, d: u - d),
+        f"{dut}_open_sides": open_sides,
     })
     return figures
 

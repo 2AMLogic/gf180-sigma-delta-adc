@@ -40,7 +40,8 @@ def model(up_trip, dn_trip, *, reverts=(), prior_failures=()):
 
 def rows(decisions, **extra):
     """klt measurement rows for every decision, then the strobe timings."""
-    out = [{"name": n, "unit": "ratio", "status": "pass", "value": float(v)} for n, v in decisions.items()]
+    out = [{"name": n, "unit": "ratio", "status": "pass", "value": None if v is None else float(v)}
+           for n, v in decisions.items()]
     out += [{"name": n, "unit": "s", "status": "pass", "value": v} for n, v in extra.items()]
     return out
 
@@ -101,13 +102,45 @@ class FiguresTest(unittest.TestCase):
         self.assertEqual(m["a_up_trip_error_max_v"], 0.0025)
         self.assertEqual(m["a_dn_trip_error_max_v"], 0.003)  # it keeps decision 1 down to -3 mV
 
-    def test_stuck_decision_opens_a_side_and_reaches_the_range_end(self):
+    def test_stuck_decision_opens_a_side_and_leaves_its_bounds_unavailable(self):
         m = ce.evaluate(model(0.0005, None))
         self.assertEqual((m["b_dn_reverse_v"], m["b_dn_hold_v"]), (None, LO))
         self.assertEqual(m["b_open_sides"], 1)
-        self.assertAlmostEqual(m["b_offset_lo_v"], LO / 2)
-        self.assertAlmostEqual(m["b_hysteresis_hi_v"], 0.0005 - LO)
+        # the dn trip point is below -10 mV, with no lower bound
+        self.assertIsNone(m["b_offset_lo_v"])
+        self.assertIsNone(m["b_hysteresis_hi_v"])
+        self.assertAlmostEqual(m["b_offset_hi_v"], (0.0005 + LO) / 2)
+        self.assertAlmostEqual(m["b_hysteresis_lo_v"], -LO)
         self.assertEqual(m["b_dn_trip_error_max_v"], HI)
+
+    def test_a_trip_point_beyond_the_range_is_not_moved_to_its_end(self):
+        m = ce.evaluate(model(0.0005, -0.025))
+        self.assertIsNone(m["a_offset_lo_v"])
+        self.assertIsNone(m["a_hysteresis_hi_v"])
+        # the bounds that remain contain the model's -12.25 mV offset and 25.5 mV hysteresis
+        self.assertGreaterEqual(m["a_offset_hi_v"], -0.01225)
+        self.assertLessEqual(m["a_hysteresis_lo_v"], 0.0255)
+
+    def test_several_crossings_make_the_threshold_ambiguous(self):
+        decisions = model(0.0, 0.0)
+        decisions[ce.measurement_name("a", "up", "trip", -0.0045)] = 1
+        m = ce.evaluate(decisions)
+        self.assertEqual(m["a_up_transitions"], 3)
+        self.assertEqual((m["a_up_reverse_v"], m["a_up_last_change_v"]), (-0.0045, 0.0))
+        for name in ("offset_lo", "offset_hi", "hysteresis_lo", "hysteresis_hi"):
+            self.assertIsNone(m[f"a_{name}_v"])
+            self.assertIsNotNone(m[f"b_{name}_v"])
+
+    def test_reads_between_the_valid_levels_are_unresolved(self):
+        m = ce.evaluate({k: 0.51 if v else 0.49 for k, v in model(0.0005, 0.0).items()})
+        for dut in ce.DUTS:
+            for k in ("up", "dn"):
+                self.assertEqual(m[f"{dut}_{k}_unresolved"], 3 * 41)
+                self.assertEqual(m[f"{dut}_{k}_prior_failures"], 41)
+                self.assertIsNone(m[f"{dut}_{k}_hold_v"])
+            self.assertIsNone(m[f"{dut}_offset_lo_v"])
+            self.assertEqual(m[f"{dut}_open_sides"], 0)
+        self.assertEqual(ce.evaluate({k: 0.9 if v else 0.1 for k, v in model(0.0, 0.0).items()})["a_up_unresolved"], 0)
 
     def test_repeat_reverts_and_prior_failures_are_counted(self):
         m = ce.evaluate(model(0.0, 0.0, reverts=(-0.005, 0.01, 0.02), prior_failures=(("up", 3), ("dn", 0))))

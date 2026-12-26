@@ -148,14 +148,22 @@ class EquivTest(unittest.TestCase):
         self.assertAlmostEqual(f["ref_error_max_abs_x2_v"], 0.03)
         self.assertAlmostEqual(f["ref_reversal_min_abs_x2_v"], 0.01)
 
-    def test_a_stuck_loop_never_reverses_and_its_bound_is_the_largest_x2(self):
+    def test_a_stuck_loop_never_reverses_and_has_no_reversal_minimum(self):
         trip = equiv_eval.TRIP_V
         x2 = [0.0, trip, 0.02, -0.02] * 30
         stuck = [-1] * 120
         f = equiv_eval.figures(*waveform(X1 * 12, x2, stuck, X1 * 12, x2, stuck), VDD)
         self.assertEqual((f["ref_error_repeats"], f["ref_error_reversals"]), (30, 0))
         self.assertAlmostEqual(f["ref_error_max_abs_x2_v"], 0.02)
-        self.assertAlmostEqual(f["ref_reversal_min_abs_x2_v"], 0.02)  # no correct reversal
+        self.assertIsNone(f["ref_reversal_min_abs_x2_v"])  # no correct reversal
+
+    def test_an_error_at_the_first_strobe_is_in_the_maximum_and_unclassified(self):
+        x2 = [0.03] + [0.0] * 119
+        y = [-1] * 120
+        f = equiv_eval.figures(*waveform(X1 * 12, x2, y, X1 * 12, x2, y), VDD)
+        self.assertEqual(f["ref_decision_errors"], 1)
+        self.assertAlmostEqual(f["ref_error_max_abs_x2_v"], 0.03)
+        self.assertEqual((f["ref_error_repeats"], f["ref_error_reversals"], f["ref_error_unclassified"]), (0, 0, 1))
 
     def test_strobe_lag_is_measured_at_every_clock(self):
         f = equiv_eval.figures(*waveform(), VDD)
@@ -163,6 +171,16 @@ class EquivTest(unittest.TestCase):
         f = equiv_eval.figures(*waveform(lag_b=4.96e-9), VDD)
         self.assertAlmostEqual(f["strobe_lag_min_s"], -4.96e-9)
         self.assertAlmostEqual(f["strobe_lag_max_s"], -4.96e-9)
+
+    def test_strobe_lag_skips_excluded_clocks(self):
+        t, c = waveform()
+        first = RST + 8e-9
+        # the reference's first strobe alone is about 1.5 ns late
+        c["a_p1"] = [0.0 if first - 1e-10 <= tt < first + 1.5e-9 else v for tt, v in zip(t, c["a_p1"])]
+        self.assertGreater(equiv_eval.figures(t, c, VDD)["strobe_lag_max_s"], 1e-9)
+        f = equiv_eval.figures(t, c, VDD, start_s=RST + T)
+        self.assertAlmostEqual(f["strobe_lag_min_s"], 0.0)
+        self.assertAlmostEqual(f["strobe_lag_max_s"], 0.0)
 
     def test_a_deck_that_stops_switching_is_an_error(self):
         with self.assertRaises(ValueError):

@@ -112,7 +112,8 @@ EQUIV = [("clocks", "", 1, equiv_eval.BENCH_CLOCKS, equiv_eval.BENCH_CLOCKS),
          ("first_mismatch_abs_x2_v", "mV", 1e3, None, equiv_eval.TRIP_V),
          # the reference loop's decision error by the decision before it, and its strobe timing
          ("ref_error_max_abs_x2_v", "mV", 1e3, None, None), ("ref_error_repeats", "", 1, None, None),
-         ("ref_error_reversals", "", 1, None, None), ("ref_reversal_min_abs_x2_v", "mV", 1e3, None, None),
+         ("ref_error_reversals", "", 1, None, None), ("ref_error_unclassified", "", 1, None, None),
+         ("ref_reversal_min_abs_x2_v", "mV", 1e3, None, None),
          ("strobe_lag_min_s", "ns", 1e9, None, None), ("strobe_lag_max_s", "ns", 1e9, None, None)] + [
     (f"{n}_envelope_diff_v", "mV", 1e3, None, None) for n in equiv_eval.ENVELOPES] + [
     (f"{n}_envelope_diff_frac", "", 1, None, 0.05) for n in equiv_eval.ENVELOPES]
@@ -120,10 +121,18 @@ EQUIV = [("clocks", "", 1, equiv_eval.BENCH_CLOCKS, equiv_eval.BENCH_CLOCKS),
 # hysteresis targets are those of the ``comparator`` bench, applied to the
 # intervals its brackets bound; a decision may disagree with the sign of its
 # input by at most that offset.  Neither is a ratified spec row.
-TRIP_SIDES = frozenset(f"{d}_{k}_{side}_v" for d in comparator_eval.DUTS for k in ("up", "dn")
-                       for side in ("hold", "reverse"))  # None when outside the tested levels
+# None when outside the tested levels, ambiguous or invalid; ``open_sides``,
+# ``transitions``, ``prior_failures`` and ``unresolved`` carry the limits
+TRIP_OPTIONAL = frozenset(
+    [f"{d}_{k}_{side}_v" for d in comparator_eval.DUTS for k in ("up", "dn")
+     for side in ("hold", "reverse", "last_change")]
+    + [f"{d}_{k}_{b}_v" for d in comparator_eval.DUTS for k in ("offset", "hysteresis") for b in ("lo", "hi")])
+# figures that are None when a capture holds nothing to take them from
+OPTIONAL = TRIP_OPTIONAL | {"ref_reversal_min_abs_x2_v"}
 TRIP = [(f"{d}_{k}_{side}_v", "mV", 1e3, None, None) for d in comparator_eval.DUTS
-        for k in ("up", "dn") for side in ("hold", "reverse")] + [
+        for k in ("up", "dn") for side in ("hold", "reverse", "last_change")] + [
+    (f"{d}_{k}_transitions", "", 1, None, 1) for d in comparator_eval.DUTS for k in ("up", "dn")] + [
+    (f"{d}_{k}_unresolved", "", 1, None, 0) for d in comparator_eval.DUTS for k in ("up", "dn")] + [
     (f"{d}_{k}_prior_failures", "", 1, 0, 0) for d in comparator_eval.DUTS for k in ("up", "dn")] + [
     (f"{d}_{k}_trip_error_max_v", "mV", 1e3, None, 1e-3) for d in comparator_eval.DUTS for k in ("up", "dn")] + [
     (f"{d}_{k}_repeat_error_max_v", "mV", 1e3, None, 1e-3) for d in comparator_eval.DUTS for k in ("up", "dn")] + [
@@ -346,6 +355,10 @@ def main(block: str, report_path: str, range_report: Path | None = None, superse
         elif block in VALUES:
             try:
                 values.update(VALUES[block][0](values))
+            except comparator_eval.UnreadDecision as exc:
+                incomplete[key] = str(exc)
+                problems.append(f"{c['corner_id']}: incomplete: {exc}")
+                continue
             except ValueError as exc:
                 problems.append(f"{c['corner_id']}: no {block} figures ({exc})")
         elif block in VALUES_SWING:
@@ -357,14 +370,14 @@ def main(block: str, report_path: str, range_report: Path | None = None, superse
         if block in REDUCTIONS:
             for name, _, _, lo, hi in REDUCTIONS[block][1]:
                 v = values.get(name)
-                if v is None and name in TRIP_SIDES:
-                    continue  # an open bracket side; ``open_sides`` carries its limit
+                if v is None and name in OPTIONAL:
+                    continue  # unavailable; see OPTIONAL
                 if v is None or (lo is not None and v < lo) or (hi is not None and v > hi):
                     fails.append(name)
         fails = list(dict.fromkeys(fails))
         if c.get("status") != "pass" and not fails:
             problems.append(f"{c['corner_id']}: status {c.get('status')}")
-        if any(v is None for n, v in values.items() if n not in TRIP_SIDES):
+        if any(v is None for n, v in values.items() if n not in OPTIONAL):
             problems.append(f"{c['corner_id']}: unmeasured value")
         points[key] = (values, fails, [d["code"] for d in c.get("diagnostics", [])])
     problems += [f"missing point {k}" for k in grid if k not in points and k not in incomplete]

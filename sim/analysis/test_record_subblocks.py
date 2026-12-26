@@ -383,7 +383,7 @@ class ComparatorTripVerdictTest(RecorderFixture):
         self.assertEqual(rc, 1)  # 44 points of the grid are missing
         self.assertIn("FAIL (1/45 points, 0 with a missed limit, 44 run problems)", text)
         row = next(line for line in text.splitlines() if line.startswith("| ff/125C/3.30V |"))
-        self.assertIn("| 0 | 0.5 | 0.5 | 0 |", row)  # a: up hold, up reverse, dn hold, dn reverse (mV)
+        self.assertIn("| 0 | 0.5 | 0.5 | 0.5 | 0 | 0 |", row)  # a: hold, reverse, last change of up then dn (mV)
         self.assertTrue(row.endswith("|  |  |"), row)  # nothing missed, no diagnostic
         self.assertIn("| a_up_hold_v | mV |", text)
         self.assertIn("- **Deck**: two `sd_comparator` instances share one input.", text)
@@ -395,10 +395,10 @@ class ComparatorTripVerdictTest(RecorderFixture):
         self.assertIn("FAIL (1/45 points, 1 with a missed limit, 44 run problems)", text)
         self.assertNotIn("unmeasured value", text)
         row = next(line for line in text.splitlines() if line.startswith("| ff/125C/3.30V |"))
-        self.assertIn("| -10 | n/a |", row)  # dn: hold at the end of the range, no reversal
+        self.assertIn("| -10 | n/a | n/a |", row)  # dn: hold at the end of the range, no change
+        # the bounds the open side leaves unknown are n/a; the others still grade
         self.assertIn("| a_dn_trip_error_max_v, b_dn_trip_error_max_v, a_dn_repeat_error_max_v, "
-                      "b_dn_repeat_error_max_v, a_offset_lo_v, b_offset_lo_v, a_hysteresis_hi_v, "
-                      "b_hysteresis_hi_v, a_open_sides, b_open_sides |", row)
+                      "b_dn_repeat_error_max_v, a_open_sides, b_open_sides |", row)
 
     def test_an_unread_measurement_is_incomplete_not_graded(self):
         decisions = trip_model.model(0.0005, 0.0)
@@ -406,6 +406,18 @@ class ComparatorTripVerdictTest(RecorderFixture):
         self.assertEqual(rc, 1)
         self.assertIn("incomplete: expected b_up1_p000 in ratio", text)
         self.assertIn("| ff/125C/3.30V | INCOMPLETE", text)
+
+    def test_a_null_decision_is_incomplete_not_graded(self):
+        rc, text = self.grade(dict(trip_model.model(0.0005, 0.0), b_up1_p000=None))
+        self.assertEqual(rc, 1)
+        self.assertIn("incomplete: no trip decision of b at 0 mV (up)", text)
+        self.assertIn("| ff/125C/3.30V | INCOMPLETE", text)
+        self.assertIn("0 with a missed limit", text)
+
+    def test_unresolved_reads_miss_the_limit(self):
+        rc, text = self.grade({k: 0.51 if v else 0.49 for k, v in trip_model.model(0.0005, 0.0).items()})
+        self.assertIn("1 with a missed limit", text)
+        self.assertIn("a_up_unresolved", text.split("| ff/125C/3.30V |")[1].splitlines()[0])
 
 
 if __name__ == "__main__":

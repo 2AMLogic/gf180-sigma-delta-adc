@@ -18,8 +18,8 @@ its own deck's sampled x2 outside the trip region, including after the split.
 The reference's decision errors are also sorted by the decision before each
 one (a repeat of the previous decision, or a change against the input), with
 the largest ``|x2|`` misdecided and the smallest ``|x2|`` at which the loop
-does reverse correctly; its clock generator's strobe is timed against the
-ideal phases at every clock.  The four node envelopes about VCM and the two
+does reverse correctly (``None`` if it never does); its clock generator's
+strobe is timed against the ideal phases at every clock of the window.  The four node envelopes about VCM and the two
 differential envelopes are compared over every sample in the window, as in
 row 2.9.
 
@@ -110,16 +110,19 @@ def figures(time, col, vdd, start_s=RESET_S):
     # one that changes against it reverses.  The smallest |x2| at which the
     # loop does change its mind bounds from below what a reversal needs; with
     # no correct reversal in the window that bound is the largest |x2| seen.
-    errors = [i for i in range(start + 1, end) if ya[i] * xa2[i] < -TRIP_V]
-    correct = [i for i in range(start + 1, end) if ya[i] != ya[i - 1] and ya[i] * xa2[i] >= TRIP_V]
+    # Clock 0 has no decision before it: its error is counted as unclassified.
+    errors = [i for i in range(start, end) if ya[i] * xa2[i] < -TRIP_V]
+    classified = [i for i in errors if i > 0]
+    correct = [i for i in range(max(start, 1), end) if ya[i] != ya[i - 1] and ya[i] * xa2[i] >= TRIP_V]
     out.update({
         "ref_error_max_abs_x2_v": max((abs(xa2[i]) for i in errors), default=0.0),
-        "ref_error_repeats": sum(1 for i in errors if ya[i] == ya[i - 1]),
-        "ref_error_reversals": sum(1 for i in errors if ya[i] != ya[i - 1]),
-        "ref_reversal_min_abs_x2_v": min((abs(xa2[i]) for i in correct), default=max(abs(x) for x in xa2)),
+        "ref_error_repeats": sum(1 for i in classified if ya[i] == ya[i - 1]),
+        "ref_error_reversals": sum(1 for i in classified if ya[i] != ya[i - 1]),
+        "ref_error_unclassified": len(errors) - len(classified),
+        "ref_reversal_min_abs_x2_v": min((abs(xa2[i]) for i in correct), default=None),
         # the clock generator's strobe against the ideal phases': positive is later
-        "strobe_lag_min_s": min(p - q for p, q in zip(sa, sb)),
-        "strobe_lag_max_s": max(p - q for p, q in zip(sa, sb)),
+        "strobe_lag_min_s": min(sa[i] - sb[i] for i in range(start, end)),
+        "strobe_lag_max_s": max(sa[i] - sb[i] for i in range(start, end)),
     })
     sample = bisect_left(time, start_s)
     reference = _envelopes(col, "a", sample)
