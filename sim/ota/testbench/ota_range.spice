@@ -1,0 +1,25 @@
+* OTA loaded linear-range bench (spec row 2.9: the per-node symmetric range about VCM that the
+* swing check needs). At each forced differential output VDSET an AC solve measures the open-loop
+* differential gain of the OTA held at that operating point: VSETP/VSETN force the two outputs to
+* VCM +/- VDSET/2 through 1e9 H inductors, which are short circuits for the DC operating point and
+* 6e10 ohm at the 10 Hz test frequency, well above the OTA output resistance. The OTA input is driven
+* differentially by VAC (1 V). CMFB: ideal average as in ota_ac (the switched CMFB acts on the
+* common mode only). Load 1.95 pF per output as ota_ac. No MIM capacitor is instantiated.
+.include "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice"
+.include "../../../design/netlist/sd_ota.spice"
+Vdd vdd 0 3.3
+Vcm vcm 0 1.65
+Vsetp setp 0 1.65
+Vsetn setn 0 1.65
+Lfp opa setp 1e9
+Lfn ona setn 1e9
+Vac id 0 dc 0 ac 1
+Eip ip vcm id 0 0.5
+Ein in vcm id 0 -0.5
+Iba vdd iba 20u
+Xa ip in fa iba opa ona vdd 0 sd_ota
+Bfa fa 0 V=v(iba)+(v(opa)+v(ona))/2-v(vcm)
+C1a opa 0 1.95p
+C2a ona 0 1.95p
+Ed d 0 opa ona 1
+.end

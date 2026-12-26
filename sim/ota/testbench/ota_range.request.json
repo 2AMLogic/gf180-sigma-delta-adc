@@ -1,0 +1,1826 @@
+{
+  "backend": "batch",
+  "engine": "ngspice",
+  "models": {
+    "pdk": "gf180mcuD",
+    "lib": "libs.tech/ngspice/sm141064.ngspice"
+  },
+  "corners": {
+    "process": [
+      {
+        "name": "typical",
+        "sections": [
+          "typical",
+          "mimcap_typical"
+        ]
+      },
+      {
+        "name": "ff",
+        "sections": [
+          "ff",
+          "mimcap_typical"
+        ]
+      },
+      {
+        "name": "ss",
+        "sections": [
+          "ss",
+          "mimcap_typical"
+        ]
+      },
+      {
+        "name": "fs",
+        "sections": [
+          "fs",
+          "mimcap_typical"
+        ]
+      },
+      {
+        "name": "sf",
+        "sections": [
+          "sf",
+          "mimcap_typical"
+        ]
+      }
+    ],
+    "supply_v": {
+      "vdd": [
+        2.97,
+        3.3,
+        3.63
+      ]
+    },
+    "temperature_c": [
+      -40,
+      27,
+      125
+    ]
+  },
+  "options": {
+    "ngspice_init": [
+      "set num_threads=1",
+      "set measureprec=12",
+      "set numdgt=12"
+    ],
+    "timeout_s": 60
+  },
+  "netlist": "ota_range.spice",
+  "analysis_steps": [
+    {
+      "name": "ac_m2400",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 0.45,
+        "Vsetn": 2.85
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_m2350",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 0.475,
+        "Vsetn": 2.825
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_m2300",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 0.5,
+        "Vsetn": 2.8
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_m2250",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 0.525,
+        "Vsetn": 2.775
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_m2200",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 0.55,
+        "Vsetn": 2.75
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_m2150",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 0.575,
+        "Vsetn": 2.725
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_m2100",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 0.6,
+        "Vsetn": 2.7
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_m2050",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 0.625,
+        "Vsetn": 2.675
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_m2000",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 0.65,
+        "Vsetn": 2.65
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_m1950",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 0.675,
+        "Vsetn": 2.625
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_m1900",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 0.7,
+        "Vsetn": 2.6
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_m1850",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 0.725,
+        "Vsetn": 2.575
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_m1800",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 0.75,
+        "Vsetn": 2.55
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_m1750",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 0.775,
+        "Vsetn": 2.525
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_m1700",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 0.8,
+        "Vsetn": 2.5
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_m1650",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 0.825,
+        "Vsetn": 2.475
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_m1600",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 0.85,
+        "Vsetn": 2.45
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_m1550",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 0.875,
+        "Vsetn": 2.425
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_m1500",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 0.9,
+        "Vsetn": 2.4
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_m1450",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 0.925,
+        "Vsetn": 2.375
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_m1400",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 0.95,
+        "Vsetn": 2.35
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_m1350",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 0.975,
+        "Vsetn": 2.325
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_m1300",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 1.0,
+        "Vsetn": 2.3
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_m1250",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 1.025,
+        "Vsetn": 2.275
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_m1200",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 1.05,
+        "Vsetn": 2.25
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_m1150",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 1.075,
+        "Vsetn": 2.225
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_m1100",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 1.1,
+        "Vsetn": 2.2
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_m1050",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 1.125,
+        "Vsetn": 2.175
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_m1000",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 1.15,
+        "Vsetn": 2.15
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_m0950",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 1.175,
+        "Vsetn": 2.125
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_m0900",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 1.2,
+        "Vsetn": 2.1
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_m0850",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 1.225,
+        "Vsetn": 2.075
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_m0800",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 1.25,
+        "Vsetn": 2.05
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_m0750",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 1.275,
+        "Vsetn": 2.025
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_m0700",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 1.3,
+        "Vsetn": 2.0
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_m0650",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 1.325,
+        "Vsetn": 1.975
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_m0600",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 1.35,
+        "Vsetn": 1.95
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_m0550",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 1.375,
+        "Vsetn": 1.925
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_m0500",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 1.4,
+        "Vsetn": 1.9
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_m0450",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 1.425,
+        "Vsetn": 1.875
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_m0400",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 1.45,
+        "Vsetn": 1.85
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_m0350",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 1.475,
+        "Vsetn": 1.825
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_m0300",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 1.5,
+        "Vsetn": 1.8
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_m0250",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 1.525,
+        "Vsetn": 1.775
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_m0200",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 1.55,
+        "Vsetn": 1.75
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_m0150",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 1.575,
+        "Vsetn": 1.725
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_m0100",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 1.6,
+        "Vsetn": 1.7
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_m0050",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 1.625,
+        "Vsetn": 1.675
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_p0000",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 1.65,
+        "Vsetn": 1.65
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_p0050",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 1.675,
+        "Vsetn": 1.625
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_p0100",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 1.7,
+        "Vsetn": 1.6
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_p0150",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 1.725,
+        "Vsetn": 1.575
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_p0200",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 1.75,
+        "Vsetn": 1.55
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_p0250",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 1.775,
+        "Vsetn": 1.525
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_p0300",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 1.8,
+        "Vsetn": 1.5
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_p0350",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 1.825,
+        "Vsetn": 1.475
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_p0400",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 1.85,
+        "Vsetn": 1.45
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_p0450",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 1.875,
+        "Vsetn": 1.425
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_p0500",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 1.9,
+        "Vsetn": 1.4
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_p0550",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 1.925,
+        "Vsetn": 1.375
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_p0600",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 1.95,
+        "Vsetn": 1.35
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_p0650",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 1.975,
+        "Vsetn": 1.325
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_p0700",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 2.0,
+        "Vsetn": 1.3
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_p0750",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 2.025,
+        "Vsetn": 1.275
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_p0800",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 2.05,
+        "Vsetn": 1.25
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_p0850",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 2.075,
+        "Vsetn": 1.225
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_p0900",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 2.1,
+        "Vsetn": 1.2
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_p0950",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 2.125,
+        "Vsetn": 1.175
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_p1000",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 2.15,
+        "Vsetn": 1.15
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_p1050",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 2.175,
+        "Vsetn": 1.125
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_p1100",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 2.2,
+        "Vsetn": 1.1
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_p1150",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 2.225,
+        "Vsetn": 1.075
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_p1200",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 2.25,
+        "Vsetn": 1.05
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_p1250",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 2.275,
+        "Vsetn": 1.025
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_p1300",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 2.3,
+        "Vsetn": 1.0
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_p1350",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 2.325,
+        "Vsetn": 0.975
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_p1400",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 2.35,
+        "Vsetn": 0.95
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_p1450",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 2.375,
+        "Vsetn": 0.925
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_p1500",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 2.4,
+        "Vsetn": 0.9
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_p1550",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 2.425,
+        "Vsetn": 0.875
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_p1600",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 2.45,
+        "Vsetn": 0.85
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_p1650",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 2.475,
+        "Vsetn": 0.825
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_p1700",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 2.5,
+        "Vsetn": 0.8
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_p1750",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 2.525,
+        "Vsetn": 0.775
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_p1800",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 2.55,
+        "Vsetn": 0.75
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_p1850",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 2.575,
+        "Vsetn": 0.725
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_p1900",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 2.6,
+        "Vsetn": 0.7
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_p1950",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 2.625,
+        "Vsetn": 0.675
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_p2000",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 2.65,
+        "Vsetn": 0.65
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_p2050",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 2.675,
+        "Vsetn": 0.625
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_p2100",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 2.7,
+        "Vsetn": 0.6
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_p2150",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 2.725,
+        "Vsetn": 0.575
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_p2200",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 2.75,
+        "Vsetn": 0.55
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_p2250",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 2.775,
+        "Vsetn": 0.525
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_p2300",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 2.8,
+        "Vsetn": 0.5
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_p2350",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 2.825,
+        "Vsetn": 0.475
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "ac_p2400",
+      "analysis": {
+        "kind": "ac",
+        "args": "dec 10 10 1k"
+      },
+      "alter": {
+        "Vsetp": 2.85,
+        "Vsetn": 0.45
+      },
+      "measurements": [
+        {
+          "name": "gain_db",
+          "spice": ".meas ac gain_db FIND vdb(d) AT=10",
+          "unit": "dB"
+        }
+      ]
+    }
+  ],
+  "measurements": [
+    {
+      "name": "gain0_db",
+      "expr": "ac_p0000.gain_db",
+      "unit": "dB",
+      "limits": {
+        "min": 65
+      }
+    }
+  ]
+}
