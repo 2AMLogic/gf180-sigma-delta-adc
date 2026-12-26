@@ -22,6 +22,7 @@ from __future__ import annotations
 import datetime
 import gzip
 import hashlib
+import io
 import json
 import re
 import subprocess
@@ -92,10 +93,16 @@ VALUES = {"ota_range": (range_eval.evaluate, RANGE)}
 REDUCTIONS = {**WAVEFORM, **VALUES}
 
 
+def text(data: bytes) -> str:
+    """Bytes already read, decoded as ``Path.read_text`` decodes a file: locale
+    encoding and universal newlines, with any BOM left in place."""
+    return io.TextIOWrapper(io.BytesIO(data)).read()
+
+
 def includes(deck: Path, data: bytes) -> list:
     """The committed netlists a bench deck pulls in, from the deck's bytes ``data``."""
-    return [(deck.parent / m.decode()).resolve() for m in
-            re.findall(rb'^\.include "(\.\./[^"]+)"', data, re.M)]
+    return [(deck.parent / m).resolve() for m in
+            re.findall(r'^\.include "(\.\./[^"]+)"', text(data), re.M)]
 
 
 def mim_sections(request: dict) -> list:
@@ -153,7 +160,7 @@ def main(block: str, report_path: str) -> int:
                 wf = Path(wf)
                 wf = wf if wf.is_absolute() else Path(report_path).parent / wf
                 data = wf.read_bytes()
-                values.update(WAVEFORM[block][0](json.loads(data), key[2]))
+                values.update(WAVEFORM[block][0](json.loads(text(data)), key[2]))
                 waves[c["corner_id"]] = sha(data)
             except (TypeError, OSError, ValueError, StopIteration, IndexError) as exc:
                 problems.append(f"{c['corner_id']}: no waveform figures ({type(exc).__name__})")
@@ -177,7 +184,7 @@ def main(block: str, report_path: str) -> int:
 
     request_path = bench / f"{block}.request.json"
     request_data = request_path.read_bytes()
-    request = json.loads(request_data)
+    request = json.loads(text(request_data))
     if block in REDUCTIONS:
         figures = REDUCTIONS[block][1]
         columns = [(n, u, s) for n, u, s, _, _ in figures]
@@ -217,7 +224,7 @@ def main(block: str, report_path: str) -> int:
     deck_data = deck.read_bytes()
     netlists = [(p, p.read_bytes()) for p in includes(deck, deck_data)]
     netlists += [(deck, deck_data), (request_path, request_data)]
-    mim = any(b"cap_mim" in data for _, data in netlists[:-1])
+    mim = any("cap_mim" in text(data) for _, data in netlists[:-1])
     selected = ", ".join(f"`{s}`" for s in mim_sections(request)) if mim else ""
     sections = (f"{selected} only, at every point of this record"
                 if mim else "none (no capacitor model instantiated; bench loads are ideal)")
