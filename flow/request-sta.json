@@ -1,6 +1,6 @@
 {
   "schema": "klt.sta.request/1",
-  "_comment": "issue #4 step 3. Needs flow/build/par/decimator.def (routed DEF, def_path) from flow/request-par.json. Re-run: klt sta flow/request-sta.json --pdk gf180mcuD --format json > <report>. The same routed geometry is timed once per liberty corner with the clock tree propagated; the clock period is the ratified row 2.1 value and is not relaxed. Input and output delays are 0 ns, the tightest interface assumption, so the 17 output ports are timed endpoints rather than unconstrained. The library ships no 2.97 V ff or 3.63 V ss liberty, so the 3.63 V limit of spec row 1.1 is not covered.",
+  "_comment": "issue #4 step 3. Needs flow/build/par/decimator.def (routed DEF, def_path) and decimator_route.spef (post_route_spef) from flow/request-par.json. Re-run: klt sta flow/request-sta.json --pdk gf180mcuD --format json > <report>. The same routed geometry and extracted parasitics are timed once per liberty corner with the clock tree propagated; the clock period is the ratified row 2.1 value and is not relaxed. Input and output delays are 0 ns, the tightest interface assumption, so the 17 output ports are timed endpoints rather than unconstrained. The library ships no 2.97 V ff or 3.63 V ss liberty, so the 3.63 V limit of spec row 1.1 is not covered. The report 20261226T195503Z-sta.json was produced by this request without the spef field.",
   "def": "build/par/decimator.def",
   "hdl_toplevel": "decimator",
   "pdk": {
@@ -21,5 +21,6 @@
     "output_delay_ns": 0,
     "report_path_stages": true
   },
+  "spef": "build/par/decimator_route.spef",
   "geometry_source": "routed"
 }

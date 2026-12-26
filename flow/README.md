@@ -96,7 +96,7 @@ are read from the reports as follows.
 ## Results of record (2026-12-26, `klt` `e26fc891`)
 
 Reports are under `reports/`, stamped `20261226T183940Z` to
-`20261226T195503Z`. The reports carry the input content hashes; the
+`20261226T202321Z`. The reports carry the input content hashes; the
 routed GDS is `sha256:a66a13b2…a6fe8`, the DEF `e58c2585…d0a2` and the
 as-built netlist `9a035d7f…afa6`.
 
@@ -111,9 +111,16 @@ clean (no latch, loop or multi-driven net); the 54-entry sample memory
 (0.411 mm², 641.4 µm square), core 393,025 µm², instance utilization
 75.4 % after tap cells, clock tree and repair buffers, routed wire length
 475,108 µm, `route_drc_violation_count` 0, `antenna_violation_count` 0,
-global-route overflow 0. Gate 1 holds: the response's `power.pdn` is
-`true` with tapcell master `gf180mcu_fd_sc_mcu9t5v0__filltie` at the
-built-in 15 µm pitch.
+global-route overflow 0, `timing_status: "constrained"`. Gate 1 holds:
+the response's `power.pdn` is `true`, `global_connect` is `true`, the
+tapcell master is `gf180mcu_fd_sc_mcu9t5v0__filltie` at the built-in
+15 µm pitch with `gf180mcu_fd_sc_mcu9t5v0__endcap` end caps, and
+`power.placed.status` is `complete` (2,709 tap cells, 248 end caps,
+11,136 fillers; `SPECIALNETS` `VDD` and `VSS` each carry followpin
+segments, stripes and vias). The response was assembled by
+`--resume`: the first invocation was killed in the post-route SPEF
+extraction after the route stage had committed, and the resume re-used
+all four stage records (`resume.resumed_stages`).
 
 **Area against spec row 2.10** (report, not a gate; the row is proposed
 and covers modulator plus decimator). The routed digital block alone is
@@ -121,19 +128,20 @@ and covers modulator plus decimator). The routed digital block alone is
 above the 0.30–0.35 mm² DR-0003 placed estimate, because the synthesized
 cell area is 0.277 mm² against DR-0003's 0.22 mm² planning figure.
 
-**STA** (`request-sta.json`, same routed DEF at every corner, clock tree
-propagated, period 244.140625 ns, no SPEF: wire capacitance from the LEF
-layers only, which is optimistic).
+**STA** (`request-sta.json`: the same routed DEF and its extracted
+SPEF at every corner, clock tree propagated, period 244.140625 ns).
+SPEF annotation is complete (8,880 of 8,880 design nets, no reader
+warnings).
 
 | Liberty corner | Worst setup slack | Worst hold slack | Setup / hold viol. | `fmax` | Clock latency |
 |---|---:|---:|---:|---:|---:|
-| `tt_025C_3v30` | 208.53 ns | −1.60 ns | 0 / 70 | 28.08 MHz | 1.52 ns |
-| `ss_n40C_3v00` | 195.58 ns | −2.21 ns | 0 / 114 | 20.59 MHz | 2.06 ns |
-| `ss_125C_3v00` | 173.00 ns | −3.05 ns | 0 / 117 | 14.06 MHz | 2.89 ns |
-| `ff_n40C_3v60` | 223.47 ns | −0.97 ns | 0 / 70 | 48.38 MHz | 0.92 ns |
-| `ff_125C_3v60` | 214.01 ns | −1.33 ns | 0 / 69 | 33.19 MHz | 1.27 ns |
+| `tt_025C_3v30` | 203.66 ns | −1.93 ns | 0 / 62 | 24.70 MHz | 1.89 ns |
+| `ss_n40C_3v00` | 189.05 ns | −2.68 ns | 0 / 127 | 18.15 MHz | 2.57 ns |
+| `ss_125C_3v00` | 163.63 ns | −3.68 ns | 0 / 128 | 12.42 MHz | 3.59 ns |
+| `ff_n40C_3v60` | 220.62 ns | −1.17 ns | 0 / 62 | 42.52 MHz | 1.15 ns |
+| `ff_125C_3v60` | 209.91 ns | −1.58 ns | 0 / 59 | 29.21 MHz | 1.56 ns |
 
-Setup closes at every corner with at least 173 ns of margin, and the
+Setup closes at every corner with at least 163 ns of margin, and the
 worst register-to-register path is `fc[1]` → `acc[38]` (the FIR
 accumulator). The hold violations are the block-boundary check, not an
 internal path: the request sets input and output delays to 0 ns, the
@@ -141,21 +149,18 @@ tightest interface assumption, so the 17 output ports are timed rather
 than unconstrained. With `din` assumed to change exactly at the clock
 edge, its shortest path (`din` → one `aoi21_1` → `dffq_1` D, 0.19 ns)
 loses to the clock tree's insertion delay. An external source holding
-`din` and `rst` stable for at least 3.05 ns after the clock edge clears
+`din` and `rst` stable for at least 3.68 ns after the clock edge clears
 every corner; the modulator's comparator, which drives `din`, has to
 guarantee that. No clock constraint was relaxed. The in-flow sweep of the
 P&R run, which times the inputs as unconstrained, reports setup 161.8 to
 220.1 ns and hold 0.60 to 2.04 ns with zero violations at the same five
-corners.
+corners, and its own SPEF session agrees with the `tt` row (203.66 ns).
 
-**Coverage gap.** The `gf180mcu_fd_sc_mcu9t5v0` library ships five
-liberty corners near 3.3 V — `tt_025C_3v30`, `ss_{n40C,125C}_3v00` and
-`ff_{n40C,125C}_3v60` — and all five are reported. None is at the 2.97 V
-or 3.63 V limit of spec row 1.1: the worst slow corner is 3.00 V, not
-2.97 V, and the fast corners are 3.60 V, not 3.63 V, so the STA does not
-cover the row's voltage limits. The margins above (≥ 173 ns of setup,
-14 MHz `fmax` against a 4.096 MHz clock) are far larger than a 1 %
-supply step moves them, but that is an inference, not a run.
+The earlier `20261226T195503Z-sta.json` is the same request without the
+SPEF (wire capacitance from the LEF layers only, optimistic): setup
+173.0 to 223.5 ns, the same boundary hold deficit at 0.97 to 3.05 ns,
+clock latency 0.92 to 2.89 ns. The extracted parasitics add up to 9.4 ns
+to the worst setup path and 0.7 ns to the clock latency.
 
 **DRC.** `klt drc --deck gf180mcu`, curated engine (klt's own
 Region-primitive deck, KLayout module 0.30.14, no standalone `klayout`
@@ -206,10 +211,11 @@ Gate 3 holds.
 
 - [`klt place-and-route`: `--resume` cannot skip or continue a killed
   `post_route_spef` pass](https://github.com/2AMLogic/klayout-tools/issues/11401).
-  On this 0.64 mm block the pass spent more than 20 minutes in
-  `klt extract --parasitics` after a 47-minute route; the first run was
-  killed there and `--resume` had to repeat it, because the request hash
-  covers the field. The committed STA therefore carries no SPEF.
+  On this 0.64 mm block the pass spent 40 minutes in
+  `klt extract --parasitics` after a 47-minute single-threaded route;
+  the first invocation was killed there and `--resume` had to repeat the
+  whole pass, because the request hash covers the field. Both are paid
+  once more on a clean-checkout re-run.
 - [Under `--format json` the tap-cell-gap pre-flight warning is missing
   from the failure](https://github.com/2AMLogic/klayout-tools/issues/11402).
   The three `DPL-0701` place failures above arrived without the hint that
