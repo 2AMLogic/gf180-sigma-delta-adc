@@ -7,7 +7,7 @@ Testbenches and PVT corner results (ngspice).
 | `behavioral/` | ideal-loop model and its records (`behavioral/README.md`): `python3 -I sim/behavioral/modulator_check.py`, standard library only, no SPICE |
 | `analysis/` | waveform and spectrum reductions with unit tests: non-overlap deadtime, integrator settling, closed-loop DAC step, integrator swing (row 2.9), bitstream to PCM through the DR-0003 chain, coherent SNDR/ENOB/SFDR (DR-0001 §4), analytic 125 C noise budget (DR-0001 §3) |
 | `clkgen/`, `comparator/`, `ota/` | transistor-level benches (`testbench/`) and append-only 45-point records (`records/`), including the loaded OTA linear range that the row 2.9 swing check needs and the comparator trip-region brackets (`comparator_trip`) |
-| `modulator/` | closed-loop benches on the assembled modulator: DAC step sign (`sd_mod`, one nominal point), `sd_mod` against `sd_mod_fast` from reset (`equiv_*`, three anchor points) and the row 2.9 swing record (`swing_tone`, 135 PVT x MIM points) |
+| `modulator/` | closed-loop benches on the assembled modulator: DAC step sign (`sd_mod`, one nominal point), `sd_mod` against `sd_mod_fast` from reset (`equiv_*`, three anchor points), the row 2.9 swing record (`swing_tone`, 135 PVT x MIM points) and the PCM capture decks for the FFT record (`pcm_capture_*`, three anchors, not submitted) |
 | `harness/` | generic sim-harness-core scaffold (`harness/README.md`); not used by the benches above, because multi-corner grids go through `klt sim` |
 
 ## Running a sub-block bench
@@ -418,19 +418,70 @@ opposite to the step and about 7 times its size: 0.85 V differential at u = 0
 for a 0.125 V step. The swing record grades every sample, so these
 excursions, not the settled states, set its fractions.
 
-## The FFT record
+## The FFT record (`pcm_capture_*`)
 
 `analysis/spectrum.py` needs the tone bin more than 4 bins from DC and from
 8 kHz, so at 1 kHz and 32 kS/s the shortest record it grades is 512 words
-(tone bin 16). With the 16 discarded words that is 67624 clocks, 3.1 h at
-0.166 s per clock at the nominal point, over the fleet's longest job ceiling
-(7200 s). No transistor-level FFT record is submitted; it needs a deck twice
-as fast or a transient that can span jobs.
+(tone bin 16). With the 16 discarded words that is 67584 post-reset clocks
+through the DR-0003 chain (CIC4 divide by 32, 53-tap FIR divide by 4), 3.1 h
+at 0.166 s per clock at the nominal point, over the fleet's longest job
+ceiling (7200 s). No transistor-level FFT record is submitted.
+
+**Capture decks.** `python3 sim/modulator/pcm_capture.py` writes
+`testbench/pcm_capture_<anchor>.spice` for `tt/27C/3.30V`, `ss/125C/2.97V`
+and `ff/-40C/3.63V` on `mimcap_typical`, and `pcm_capture.request.json`, a
+deck-list request (`--check` is a unit test). Each deck is `sd_mod_fast`
+under the DR-0001 drive, a 1 kHz differential sine at -3 dBFS (0 dBFS is the
+2.0 V reference span, so 1.4159 V peak) that starts at a rising zero crossing
+when the reset is released, at the `swing_tone` deck's 5 ns largest step. A
+control block runs the transient, resamples the latch `q` once per clock
+period (`linearize`) and writes `bits.txt` (`wrdata`): sample `s` of that
+file is taken at `s` clock periods and reads the decision of strobe `s - 1`,
+which the latch holds until the next strobe. One settled bit per clock leaves
+the simulator, 16.5 ms of circuit in 8 kB. The request is a deck list because
+the corner engine composes its own control block after the netlist's, runs
+the transient there and ends in `quit`: a netlist that runs its own transient
+would be simulated twice, the first time at the deck's nominal supply. A deck
+list ships each deck byte-for-byte with its include closure and brings the
+declared outputs home. The stager refuses a `..`-climbing include, so the
+modulator netlist is reached through the link `testbench/sd_mod.spice`. The
+`.meas` cards (capture end, both integrators' envelopes and the mean VDD
+current, for row 2.8) are in each unit's stdout.
+
+`analysis/pcm_eval.capture_bits` reads the file: one decision per row at
+VDD/2, samples at or before the reset release dropped, a row off the clock
+grid (a dropped or repeated sample) and a read between 0.1 and 0.9 VDD
+refused. `capture_figures` grades it through `figures`. The record still
+needs a reduction of the deck-list report; none is written until a capture
+of the record's length exists.
+
+**Local probe, not a record** (dispatch host, ngspice 47, `num_threads` 1,
+2026-12-26). The three decks over 422 post-reset clocks (116 s at the
+nominal point) through `klt sim` with the `local` backend bring `bits.txt`
+home with 422 resolved reads at each anchor; the unit record carries the
+deck's SHA-256 and those of `sd_mod.spice` and `sd_mod_ideal_clk.spice`. At
+the nominal anchor a run of the same transient that also saved every sample
+of `q` and `phi2` gives the same 422 decisions through `bitstream`, the
+waveform reader of the `equiv_*` reductions; the nominal and fast anchors
+decide alike on all 422 clocks, and the slow anchor opens with the
+complementary idle pattern and holds 257 ones, as both others do.
+A `--dry-run` of the batch request is valid: three units, the include
+closure staged, `$PDK_ROOT` resolved on the worker, a 7200 s job bound at the
+`simlong` ceiling.
+
+**Run time and the step.** The cost is set by the solver's own step control,
+not by the largest step: 0.25 s per clock for 462 clocks at the nominal
+point on the shared host at 5 ns, 0.23 s at 20 ns, with 11 % fewer accepted
+steps. The coarser step is not free: it changes 4 of 422 decisions and the
+`x2` minimum by 0.7 mV, so the step is part of any PCM record and 20 ns is
+not a faster deck. No solver option was found that makes the deck twice as
+fast without changing its decisions. The record waits on a transient that
+can span jobs ([klayout-tools #11347](https://github.com/2AMLogic/klayout-tools/issues/11347)).
 
 ## Reductions that have no bench yet
 
 `analysis/pcm_eval.py` (modulator FFT, with `analysis/noise_budget.py` beside
-it) is unit tested on synthetic data only; see above.
+it) grades synthetic data and the local captures above; no record exists.
 The `sndr_with_noise_budget_db` figure is a simulated quantization+distortion
 residual plus analytic estimates and allocations, not a simulated total.
 The budget added sums five rows of the DR-0001 §3 table: first-integrator
@@ -510,4 +561,5 @@ transistor clock generator. The short overlap with `sd_mod` is characterized abo
   and archived extrema at 16 of 135 `swing_tone` points. All 16 lack endpoint
   measurements and the remaining 119 lack any capture. Full-interval swing
   coverage, other drive cases and the FFT record are pending. The FFT run
-  exceeds the job ceiling (above). Spec rows 1.x and 2.x stay pending.
+  exceeds the job ceiling (above); its capture decks are validated over 422
+  clocks only. Spec rows 1.x and 2.x stay pending.

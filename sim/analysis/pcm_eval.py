@@ -25,6 +25,10 @@ from decimator_selection import F_OUT, decimate  # noqa: E402
 
 GUARD_S = 1e-9
 SETTLE_WORDS = 16  # words discarded while the filter history fills
+PERIOD_S = 244.140625e-9  # spec row 2.1
+# fraction of a period a capture sample may sit off the clock grid: wrdata prints 13 significant
+# digits, 2e-8 of a period at the end of the record, against a full period for a dropped sample
+GRID_TOLERANCE = 1e-6
 
 
 def bitstream(waveform, vdd, start_s):
@@ -39,6 +43,49 @@ def bitstream(waveform, vdd, start_s):
             continue
         bits.append(1 if interpolate(time, q, t) > vdd / 2 else 0)
     return bits
+
+
+def capture_bits(text, vdd, start_s, period_s=PERIOD_S):
+    """One 0/1 decision per clock from a PCM capture file.
+
+    ``text`` is what the capture decks write (``sim/modulator/pcm_capture.py``):
+    ``wrdata`` rows of ``<time> <v(q)>`` where the control block resampled the
+    latch at every multiple of the clock period.  Sample ``s`` reads the
+    decision of strobe ``s - 1``, which the latch holds until the next strobe.
+    Samples at or before ``start_s`` (the reset release) are dropped, as
+    :func:`bitstream` drops them.  A row off the clock grid (a dropped or
+    repeated sample) and a read between 0.1 and 0.9 VDD are errors.
+    """
+    rows = [line.split() for line in text.splitlines() if line.strip()]
+    if not rows or any(len(row) != 2 for row in rows):
+        raise ValueError("capture rows must hold a time and one value")
+    bits = []
+    for s, (t, v) in enumerate(rows):
+        t, v = float(t), float(v)
+        if not abs(t - s * period_s) <= GRID_TOLERANCE * period_s:
+            raise ValueError(f"capture sample {s} is off the clock grid: {t} s")
+        if t <= start_s:
+            continue
+        if not (v <= 0.1 * vdd or v >= 0.9 * vdd):
+            raise ValueError(f"unresolved decision at {t} s: {v} V")
+        bits.append(1 if v > vdd / 2 else 0)
+    if not bits:
+        raise ValueError("capture holds no decision after the reset release")
+    return bits
+
+
+def capture_figures(text, vdd, start_s, record_words, f_tone_hz=1000.0, period_s=PERIOD_S):
+    """Grade a PCM capture file: :func:`figures` on :func:`capture_bits`.
+
+    ``clocks`` counts the post-reset decisions in the file and
+    ``capture_end_s`` is the time of its last sample; a file too short to
+    leave the filter start-up outside the record raises ``ValueError``.
+    """
+    bits = capture_bits(text, vdd, start_s, period_s)
+    last = float(text.split()[-2])
+    out = figures(bits, record_words, f_tone_hz)
+    out.update(clocks=len(bits), capture_end_s=last)
+    return out
 
 
 def figures(bits, record_words, f_tone_hz=1000.0):
