@@ -7,8 +7,8 @@ later check can prove the copy. Decision records under
 [`spec/decision-records/`](spec/decision-records/) say why each item was
 taken; this file only says what.
 
-This issue (#1) adds no RTL, no `reuse.lock.json` and nothing under
-`scripts/`; issue #2 creates the lock that enforces the pins below.
+Issue #2 adds the RTL retargeted below, `reuse.lock.json` and
+`scripts/reuse-check.py`, which enforce the pins in §4.
 
 ## 1. `2AMLogic/sky130-sigma-delta-adc` @ `6185d49a3e84e7877945826710365d2f6a8f8e50`
 
@@ -66,7 +66,24 @@ in its `sim/toolchain.json`.
 
 ## 4. Enforcement (issue #2)
 
-`reuse.lock.json` at the repository root, schema 1: one `imports` entry per
-file taken from `2AMLogic/sky130-sigma-delta-adc` with the `commit` above
-and the `decision` that authorizes it, and a hash check that fails when a
-retargeted file's upstream base no longer matches the blob id in §1.
+`reuse.lock.json` at the repository root, schema 1: the source repository and
+full commit, one `imports` entry per file taken from it with its upstream path,
+git blob id, use (`retargeted`, `reference` or `read-only`), the decision that
+authorizes it and, for the two retargeted RTL files, the local path, the
+SHA-256 of the in-tree file and the exact patch from the pinned base.
+
+- `python3 -I scripts/reuse-check.py` (offline, what CI runs): the lock is well
+  formed, every retargeted file exists with its locked SHA-256, and this file
+  names the commit and each retargeted path. A changed byte or a removed file
+  is reported against its path.
+- `python3 -I scripts/reuse-check.py --upstream <clone or URL>`: recomputes
+  every blob id from the file at the pinned commit (a changed pin or declared
+  base is reported against its path) and applies each declared patch to that
+  base, requiring the result to equal the in-tree file (an undeclared local
+  edit is reported against its path). Reproduce with
+  `git clone https://github.com/2AMLogic/sky130-sigma-delta-adc` and the clone
+  path, or pass the URL and let the script make a temporary blob-less clone.
+
+The retarget changes themselves (parameters, coefficient index, sized `MID`)
+are listed in the lock and in
+[`verification/decimator/README.md`](verification/decimator/README.md).

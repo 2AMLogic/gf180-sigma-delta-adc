@@ -2,6 +2,8 @@
 *.log
 *.vcd
 *.vvp
+# cocotb build directories of verification/decimator
+verification/decimator/sim_build*/
 __pycache__/
 .DS_Store
 

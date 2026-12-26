@@ -5,7 +5,9 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
 
 BEHAVIORAL_DIR="${BEHAVIORAL_DIR:-sim/behavioral}"
 ANALYSIS_DIR="${ANALYSIS_DIR:-sim/analysis}"
+DECIMATOR_DIR="${DECIMATOR_DIR:-verification/decimator}"
 BEHAVIORAL_PINS=("numpy==2.5.5" "scipy==1.18.1" "mpmath==1.4.1")
+RTL_PINS=("cocotb==2.1.0" "numpy==2.5.5" "scipy==1.18.1" "mpmath==1.4.1")
 BEHAVIORAL_README="sim/behavioral/README.md"
 export UV_PYTHON="${UV_PYTHON:-3.12}"
 
@@ -76,9 +78,35 @@ unit_tests() {
   return "$rc"
 }
 
+# rtl_cmd <name> <cmd...>: run a decimator check under the pinned RTL toolchain.
+# cocotb 2.1.0's cp312 Icarus VPI module needs a libvpi_shim.so the wheel does not
+# ship; the cp313 wheel does not, so the RTL steps run on Python 3.13.
+rtl_cmd() {
+  local name="$1"
+  shift
+  if ! command -v iverilog >/dev/null; then
+    echo "iverilog is not installed (apt-get install iverilog)"
+    return 1
+  fi
+  local with=() pin
+  for pin in "${RTL_PINS[@]}"; do
+    with+=(--with "$pin")
+  done
+  UV_PYTHON=3.13 uv run --no-project "${with[@]}" python -B "$@" 2>&1 | tee "$LOG"
+  status="${PIPESTATUS[0]}"
+  grep -E "TESTS=|passed:|failed:|skipped:|regression:" "$LOG" | tail -5 || true
+  if grep -q "^\s*$" /dev/null; then :; fi
+  return "$status"
+}
+
 step "readme-pins" readme_pins
+step "reuse-check" python3 -I scripts/reuse-check.py
 step "behavioral-tests" unit_tests "$BEHAVIORAL_DIR"
 step "analysis-tests" unit_tests "$ANALYSIS_DIR"
+step "decimator-coef-regen" rtl_cmd coef verification/decimator/gen_coef.py --check
+step "decimator-response" rtl_cmd response "$DECIMATOR_DIR/response.py"
+step "decimator-folded" rtl_cmd folded "$DECIMATOR_DIR/folded.py" --quick
+step "decimator-rtl-cocotb" rtl_cmd rtl "$DECIMATOR_DIR/run_tests.py"
 
 if [ -n "$failed" ]; then
   echo "checks failed:$failed" >&2
