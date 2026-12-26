@@ -85,8 +85,8 @@ UV_PYTHON=3.13 uv run --no-project $PIN python -B verification/decimator/run_tes
 The capture export contains the retained RTL codes as signed 16-bit samples.
 Divide `pcm_<words>.npy` by 32768 to reproduce the estimator input. The JSON
 next to it reports the startup discard count and the spectral metrics.
-The [verification record](records/20261226-101800-66f70b0.md) reports both capture sizes
-and the full 2,129-case folded-noise sweep.
+The [capture record](records/20261226-101800-66f70b0.md) reports both capture sizes
+and the [row 3.5 record](records/20261226-104012-ccb1c31.md) the full 2,129-case folded-noise sweep.
 
 The RTL steps run on Python 3.13: cocotb 2.1.0's cp312 Icarus VPI module needs
 a `libvpi_shim.so` the wheel does not ship, the cp313 wheel does not. Icarus
