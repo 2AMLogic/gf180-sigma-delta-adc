@@ -8,11 +8,6 @@ import decimator_selection as ds
 import modulator_check as model
 
 
-def chain_attenuation_db(freq, taps):
-    fa = np.abs((freq + ds.CIC_RATE / 2) % ds.CIC_RATE - ds.CIC_RATE / 2)
-    return -20 * np.log10(np.maximum(ds.cic_gain(freq) * np.abs(ds.fir_zero_phase(fa, taps)), 1e-300))
-
-
 class Response(unittest.TestCase):
     def test_committed_taps_meet_rows_3_3_and_3_4(self):
         self.assertEqual(ds.TAPS, ds.TAPS[::-1])
@@ -27,7 +22,7 @@ class Response(unittest.TestCase):
     def test_committed_taps_meet_the_row_3_4_floor_between_folding_bands(self):
         grid = np.arange(ds.FIRST_FOLD, model.FS_HZ / 2 + 1, 5.0)
         other = grid[~ds.folding_set(grid)]
-        self.assertGreaterEqual(chain_attenuation_db(other, ds.TAPS).min(), 70.0)
+        self.assertGreaterEqual((-ds.chain_db(other, ds.TAPS)).min(), 70.0)
 
     def test_folding_geometry(self):
         f = np.array([24000.0, 32000.0, 39000.0, 120000.0, 136000.0, 56000.0, 64000.0,
@@ -41,9 +36,9 @@ class Response(unittest.TestCase):
     def test_shorter_design_fails_the_stopband_gate(self):
         taps = ds.design_fir(n=33, weight=0.003)
         grid = np.arange(0, model.FS_HZ / 2 + 1, 50.0)
-        att = chain_attenuation_db(grid, taps)
+        att = -ds.chain_db(grid, taps)
         self.assertLess(att[ds.folding_set(grid)].min(), 80.0)
-        self.assertGreaterEqual(chain_attenuation_db(grid, ds.TAPS)[ds.folding_set(grid)].min(), 80.0)
+        self.assertGreaterEqual((-ds.chain_db(grid, ds.TAPS))[ds.folding_set(grid)].min(), 80.0)
 
 
 class Model(unittest.TestCase):

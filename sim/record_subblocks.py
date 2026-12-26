@@ -26,6 +26,7 @@ from __future__ import annotations
 import datetime
 import gzip
 import hashlib
+import io
 import json
 import re
 import subprocess
@@ -127,10 +128,17 @@ VALUES_SWING = {"swing_tone": (None, SWING)}  # reduced in main: it needs vdd an
 REDUCTIONS = {**WAVEFORM, **VALUES, **VALUES_SWING}
 
 
-def includes(deck: Path) -> list:
-    """The committed netlists a bench deck pulls in (not the PDK's ``$PDK_ROOT``)."""
+def text(data: bytes) -> str:
+    """Bytes already read, decoded as ``Path.read_text`` decodes a file: locale
+    encoding and universal newlines, with any BOM left in place."""
+    return io.TextIOWrapper(io.BytesIO(data)).read()
+
+
+def includes(deck: Path, data: bytes) -> list:
+    """The committed netlists a bench deck pulls in (not the PDK's ``$PDK_ROOT``),
+    from the deck's bytes ``data``."""
     return [(deck.parent / m).resolve() for m in
-            re.findall(r'^\.include "([^$"][^"]*)"', deck.read_text(), re.M)]
+            re.findall(r'^\.include "([^$"][^"]*)"', text(data), re.M)]
 
 
 def linear_ranges() -> dict:
@@ -180,8 +188,9 @@ def mim_sections(request: dict) -> list:
     return sorted(found)
 
 
-def sha(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+def sha(data: bytes) -> str:
+    """The digest of bytes already read: a record digests what it used, never a second read."""
+    return hashlib.sha256(data).hexdigest()
 
 
 def scrub(node):
@@ -218,8 +227,9 @@ def main(block: str, report_path: str) -> int:
             try:
                 wf = Path(wf)
                 wf = wf if wf.is_absolute() else Path(report_path).parent / wf
-                values.update(WAVEFORM[block][0](json.loads(wf.read_text()), key[2]))
-                waves[c["corner_id"]] = sha(wf)
+                data = wf.read_bytes()
+                values.update(WAVEFORM[block][0](json.loads(text(data)), key[2]))
+                waves[c["corner_id"]] = sha(data)
             except (TypeError, OSError, ValueError, StopIteration, IndexError) as exc:
                 problems.append(f"{c['corner_id']}: no waveform figures ({type(exc).__name__})")
         elif block in VALUES:
@@ -246,6 +256,9 @@ def main(block: str, report_path: str) -> int:
         points[key] = (values, fails, [d["code"] for d in c.get("diagnostics", [])])
     problems += [f"missing point {k}" for k in grid if k not in points]
 
+    request_path = bench / f"{block}.request.json"
+    request_data = request_path.read_bytes()
+    request = json.loads(text(request_data))
     if block in REDUCTIONS:
         figures = REDUCTIONS[block][1]
         columns = [(n, u, s) for n, u, s, _, _ in figures]
@@ -258,7 +271,6 @@ def main(block: str, report_path: str) -> int:
         for m in report["corners"][0]["measurements"]:
             u, s = units[m["unit"]]
             columns.append((m["name"], u, s))
-        request = json.loads((bench / f"{block}.request.json").read_text())
         for m in request["measurements"]:
             u, s = units[m.get("unit", "V")]
             lim = m.get("limits", {})
@@ -282,11 +294,11 @@ def main(block: str, report_path: str) -> int:
     worker = (env.get("remote") or {}).get("worker_environment") or {}
     pdk_cmp = (worker.get("pdk_stamp_comparison") or {}).get("status")
     build = worker.get("engine_build_comparison") or {}
-    request = json.loads((bench / f"{block}.request.json").read_text())
     deck = bench / request["netlist"]
-    netlists = includes(deck)
-    netlists += [deck, bench / f"{block}.request.json"]
-    mim = any("cap_mim" in p.read_text() for p in netlists[:-1])
+    deck_data = deck.read_bytes()
+    netlists = [(p, p.read_bytes()) for p in includes(deck, deck_data)]
+    netlists += [(deck, deck_data), (request_path, request_data)]
+    mim = any("cap_mim" in text(data) for _, data in netlists[:-1])
     selected = ", ".join(f"`{s}`" for s in mim_sections(request)) if mim else ""
     if grid is SWING_GRID:
         sections = f"{selected}, one section per point (the process name's suffix)"
@@ -326,7 +338,7 @@ def main(block: str, report_path: str) -> int:
               if grid is ANCHORS
               else "- **Grid**: one nominal point (typical/27C/3.30V); this is not PVT evidence",
               ""]
-    lines += [f"- `{p.relative_to(ROOT)}` sha256 `{sha(p)}`" for p in netlists]
+    lines += [f"- `{p.relative_to(ROOT)}` sha256 `{sha(data)}`" for p, data in netlists]
     lines += ["", "## Limits", "", "| Figure | Unit | Min | Max |", "|---|---|---:|---:|"]
     lines += [f"| {n} | {u} | {'' if lo is None else f'{lo:g}'} | {'' if hi is None else f'{hi:g}'} |"
               for n, u, lo, hi in limits if lo is not None or hi is not None]
