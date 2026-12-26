@@ -1,0 +1,3050 @@
+{
+  "schema_version": 2,
+  "engine": "openroad",
+  "engine_version": "26Q3-1510-g6cb3f2b704",
+  "hdl_toplevel": "decimator",
+  "status": "ok",
+  "def_path": {
+    "path": null,
+    "scope": "external"
+  },
+  "verilog_path": null,
+  "geometry_source": "routed",
+  "wire_load_model": null,
+  "wire_load_mode": null,
+  "macros": [],
+  "blackboxed_cells": [],
+  "clock_mode": "propagated",
+  "clock_targets": {
+    "clocks": [
+      {
+        "port": "clk",
+        "period_ns": 244.140625
+      }
+    ],
+    "clock_groups": []
+  },
+  "clock_uncertainty": {
+    "applied": false
+  },
+  "clock_transition": {
+    "applied": false
+  },
+  "timing_derate": {
+    "applied": false
+  },
+  "spef_path": {
+    "path": null,
+    "scope": "external"
+  },
+  "provenance": {
+    "klt_version": "0.10.13.dev232+ge26fc8916324",
+    "klt_git_commit": "e26fc89163247714aaa279aa04b37939e3c2ebf2",
+    "klt_reinstall_spec": "klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@e26fc89163247714aaa279aa04b37939e3c2ebf2",
+    "klayout_version": "0.30.14",
+    "pdk": {
+      "name": "gf180mcuD",
+      "source": "search root: ~/.ciel",
+      "version": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
+      "ambiguous_sources": [
+        "search root: ~/.volare"
+      ],
+      "install": {
+        "sha256": "307fa030469edc6d1f7b3b8fa42d10dc41d19525bad49cb26a8572bf45fa4918",
+        "version": "f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
+        "via": "artifact-broker",
+        "synced": "2026-11-23T06:49:35Z"
+      },
+      "store_layout": "manager_family"
+    },
+    "deck": null,
+    "input": {
+      "content_hash": "sha256:e58c25852ddd65dee0be9726546c4d3a841e907cf342e39ae6ea2199c328d0a2",
+      "role": "layout"
+    }
+  },
+  "corners": [
+    {
+      "corner": "tt_025C_3v30",
+      "engine_log": {
+        "invocation_id": "c6a9f75eb26549feacd626af8c795040",
+        "script_name": "sta_decimator__tt_025C_3v30.tcl",
+        "script_path": {
+          "path": "flow/.klt/sta/sta_decimator__tt_025C_3v30.tcl",
+          "scope": "repo"
+        },
+        "script_sha256": "4cb5fbf4c0de1071506ad6b7f8c2ffc381b4c3277f3f822c83b032b721380252",
+        "metrics_path": {
+          "path": "flow/.klt/sta/decimator__tt_025C_3v30_metrics.json",
+          "scope": "repo"
+        },
+        "argv": [
+          "openroad",
+          "-no_init",
+          "-exit",
+          "-metrics",
+          "flow/.klt/sta/decimator__tt_025C_3v30_metrics.json",
+          "flow/.klt/sta/sta_decimator__tt_025C_3v30.tcl"
+        ],
+        "env_overrides": {
+          "KLT_OPENROAD_INVOCATION_ID": "c6a9f75eb26549feacd626af8c795040",
+          "KLT_OPENROAD_CIDFILE": "flow/.klt/sta/openroad-logs/c6a9f75eb26549feacd626af8c795040/container.cid"
+        },
+        "outcome": "exited",
+        "returncode": 0,
+        "container_id": null,
+        "directory": {
+          "path": "flow/.klt/sta/openroad-logs/c6a9f75eb26549feacd626af8c795040",
+          "scope": "repo"
+        },
+        "stdout_path": {
+          "path": "flow/.klt/sta/openroad-logs/c6a9f75eb26549feacd626af8c795040/stdout.log",
+          "scope": "repo"
+        },
+        "stderr_path": {
+          "path": "flow/.klt/sta/openroad-logs/c6a9f75eb26549feacd626af8c795040/stderr.log",
+          "scope": "repo"
+        },
+        "metadata_path": {
+          "path": "flow/.klt/sta/openroad-logs/c6a9f75eb26549feacd626af8c795040/invocation.json",
+          "scope": "repo"
+        },
+        "retention_errors": []
+      },
+      "worst_slack_ns": 203.661,
+      "total_negative_slack_ns": 0,
+      "worst_hold_slack_ns": -1.92972,
+      "total_negative_hold_slack_ns": -48.1411,
+      "fmax_mhz": 24.7036,
+      "timing_status": "constrained",
+      "constraint_completeness": {
+        "status": "complete",
+        "unconstrained_endpoints": {
+          "status": "ok",
+          "count": 0,
+          "sample": [],
+          "truncated": false,
+          "reason": null
+        },
+        "unclocked_registers": {
+          "status": "ok",
+          "count": 0,
+          "sample": [],
+          "truncated": false,
+          "reason": null
+        },
+        "sample_limit": 20
+      },
+      "liberty_warnings": {
+        "count": 0,
+        "by_code": {
+          "STA-1253": 0,
+          "STA-1311": 0
+        },
+        "sample": [],
+        "sample_limit": 5,
+        "truncated": false
+      },
+      "macro_liberties": [],
+      "setup_violation_count": 0,
+      "hold_violation_count": 62,
+      "worst_setup_path": {
+        "status": "ok",
+        "check_type": "setup",
+        "engine_check_role": "setup",
+        "startpoint": "_16276_/Q",
+        "endpoint": "_16274_/D",
+        "startpoint_register_net": "fc[1]",
+        "endpoint_register_net": "acc[38]",
+        "slack_ns": 203.66072,
+        "consistent_with_aggregate": true,
+        "reason": null,
+        "stages": {
+          "status": "ok",
+          "reason": null,
+          "stages": [
+            {
+              "pin": "_16276_/Q",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__dffq_1",
+              "incr_ns": 3.328055,
+              "path_ns": 5.168481
+            },
+            {
+              "pin": "_08104_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__nor2_1",
+              "incr_ns": 0.564462,
+              "path_ns": 5.732943
+            },
+            {
+              "pin": "_08106_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.755734,
+              "path_ns": 6.488678
+            },
+            {
+              "pin": "_08115_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__nand4_1",
+              "incr_ns": 0.956295,
+              "path_ns": 7.444973
+            },
+            {
+              "pin": "_08130_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__xnor2_1",
+              "incr_ns": 1.531753,
+              "path_ns": 8.976726
+            },
+            {
+              "pin": "place156/Z",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__buf_4",
+              "incr_ns": 1.033773,
+              "path_ns": 10.010498
+            },
+            {
+              "pin": "_08196_/Z",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__and3_1",
+              "incr_ns": 2.536594,
+              "path_ns": 12.547092
+            },
+            {
+              "pin": "_08198_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__nor4_1",
+              "incr_ns": 0.509141,
+              "path_ns": 13.056233
+            },
+            {
+              "pin": "_08199_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__nand4_1",
+              "incr_ns": 1.288519,
+              "path_ns": 14.344752
+            },
+            {
+              "pin": "_10216_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__nor4_1",
+              "incr_ns": 0.621804,
+              "path_ns": 14.966557
+            },
+            {
+              "pin": "_10466_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__nor2_1",
+              "incr_ns": 2.140952,
+              "path_ns": 17.10751
+            },
+            {
+              "pin": "_11125_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__nor2_1",
+              "incr_ns": 0.408365,
+              "path_ns": 17.515873
+            },
+            {
+              "pin": "_11131_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__xnor3_1",
+              "incr_ns": 1.477897,
+              "path_ns": 18.993771
+            },
+            {
+              "pin": "_11136_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__nor2_1",
+              "incr_ns": 0.592877,
+              "path_ns": 19.586647
+            },
+            {
+              "pin": "_11149_/Z",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__xor3_1",
+              "incr_ns": 1.501917,
+              "path_ns": 21.088564
+            },
+            {
+              "pin": "_11150_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__clkinv_1",
+              "incr_ns": 0.388027,
+              "path_ns": 21.476591
+            },
+            {
+              "pin": "_11216_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__xnor3_1",
+              "incr_ns": 1.462446,
+              "path_ns": 22.939037
+            },
+            {
+              "pin": "_11240_/Z",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__xor3_1",
+              "incr_ns": 1.477689,
+              "path_ns": 24.416727
+            },
+            {
+              "pin": "_11241_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__nor2_1",
+              "incr_ns": 0.253646,
+              "path_ns": 24.670374
+            },
+            {
+              "pin": "_11243_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.577534,
+              "path_ns": 25.247908
+            },
+            {
+              "pin": "_11248_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi22_1",
+              "incr_ns": 0.441759,
+              "path_ns": 25.689667
+            },
+            {
+              "pin": "_11292_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.608779,
+              "path_ns": 26.298445
+            },
+            {
+              "pin": "_11339_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.333351,
+              "path_ns": 26.631796
+            },
+            {
+              "pin": "_11397_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.58955,
+              "path_ns": 27.221346
+            },
+            {
+              "pin": "_11464_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.354534,
+              "path_ns": 27.57588
+            },
+            {
+              "pin": "_11532_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.578909,
+              "path_ns": 28.154789
+            },
+            {
+              "pin": "_11605_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.351037,
+              "path_ns": 28.505827
+            },
+            {
+              "pin": "_11667_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.677828,
+              "path_ns": 29.183653
+            },
+            {
+              "pin": "_11708_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.384469,
+              "path_ns": 29.568123
+            },
+            {
+              "pin": "_11738_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.644119,
+              "path_ns": 30.212242
+            },
+            {
+              "pin": "_11757_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.338019,
+              "path_ns": 30.550262
+            },
+            {
+              "pin": "_11767_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.711204,
+              "path_ns": 31.261465
+            },
+            {
+              "pin": "_11774_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi221_1",
+              "incr_ns": 0.495369,
+              "path_ns": 31.756834
+            },
+            {
+              "pin": "_11776_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai31_1",
+              "incr_ns": 1.163684,
+              "path_ns": 32.920517
+            },
+            {
+              "pin": "_11780_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai211_1",
+              "incr_ns": 0.616666,
+              "path_ns": 33.537186
+            },
+            {
+              "pin": "_11784_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.537963,
+              "path_ns": 34.075146
+            },
+            {
+              "pin": "_11788_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.380119,
+              "path_ns": 34.455265
+            },
+            {
+              "pin": "_11791_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.550376,
+              "path_ns": 35.005642
+            },
+            {
+              "pin": "_11793_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.391363,
+              "path_ns": 35.397007
+            },
+            {
+              "pin": "_11795_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.519609,
+              "path_ns": 35.916615
+            },
+            {
+              "pin": "_11797_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.381064,
+              "path_ns": 36.29768
+            },
+            {
+              "pin": "_11799_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.488225,
+              "path_ns": 36.785904
+            },
+            {
+              "pin": "_11801_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.429008,
+              "path_ns": 37.214912
+            },
+            {
+              "pin": "_11803_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.453476,
+              "path_ns": 37.668388
+            },
+            {
+              "pin": "_11806_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.368232,
+              "path_ns": 38.036617
+            },
+            {
+              "pin": "_11808_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.518021,
+              "path_ns": 38.554638
+            },
+            {
+              "pin": "_11810_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.372207,
+              "path_ns": 38.926846
+            },
+            {
+              "pin": "_11811_/Z",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__and3_1",
+              "incr_ns": 0.638142,
+              "path_ns": 39.564987
+            },
+            {
+              "pin": "_11813_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai31_1",
+              "incr_ns": 0.900609,
+              "path_ns": 40.465599
+            },
+            {
+              "pin": "_14898_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.294371,
+              "path_ns": 40.759968
+            },
+            {
+              "pin": "_14922_/Z",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__or2_1",
+              "incr_ns": 0.59234,
+              "path_ns": 41.35231
+            },
+            {
+              "pin": "_14924_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi221_1",
+              "incr_ns": 0.655103,
+              "path_ns": 42.007412
+            },
+            {
+              "pin": "_16274_/D",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__dffq_1",
+              "incr_ns": 0.0,
+              "path_ns": 42.007412
+            }
+          ]
+        }
+      },
+      "worst_hold_path": {
+        "status": "ok",
+        "check_type": "hold",
+        "engine_check_role": "hold",
+        "startpoint": "din",
+        "endpoint": "_16429_/D",
+        "startpoint_register_net": null,
+        "endpoint_register_net": "i1[0]",
+        "slack_ns": -1.92972,
+        "consistent_with_aggregate": true,
+        "reason": null,
+        "stages": {
+          "status": "ok",
+          "reason": null,
+          "stages": [
+            {
+              "pin": "din",
+              "cell": "in",
+              "incr_ns": 0.0,
+              "path_ns": 0.0
+            },
+            {
+              "pin": "_15071_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.127151,
+              "path_ns": 0.127151
+            },
+            {
+              "pin": "_16429_/D",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__dffq_1",
+              "incr_ns": 0.0,
+              "path_ns": 0.127151
+            }
+          ]
+        }
+      },
+      "worst_paths_by_group": {
+        "status": "ok",
+        "reason": null,
+        "setup": [
+          {
+            "check_type": "setup",
+            "engine_check_role": "setup",
+            "startpoint": "_16276_/Q",
+            "endpoint": "_16274_/D",
+            "startpoint_register_net": "fc[1]",
+            "endpoint_register_net": "acc[38]",
+            "slack_ns": 203.66072
+          }
+        ],
+        "hold": [
+          {
+            "check_type": "hold",
+            "engine_check_role": "hold",
+            "startpoint": "din",
+            "endpoint": "_16429_/D",
+            "startpoint_register_net": null,
+            "endpoint_register_net": "i1[0]",
+            "slack_ns": -1.92972
+          }
+        ]
+      },
+      "clock_skew_ns": 0.05531,
+      "estimated_power_mw": 3.3225,
+      "power_basis": {
+        "activity_source": "engine_default",
+        "activity": null,
+        "duty": null,
+        "parasitics": "spef_annotated"
+      },
+      "spef_annotation": {
+        "nets_annotated": 8880,
+        "nets_total": 8880,
+        "design_nets_annotated": 8880,
+        "design_nets_total": 8880,
+        "design_nets_missing_sample": [],
+        "reader_warning_count": 0,
+        "reader_warning_sample": [],
+        "unannotated_driver_count": 88,
+        "partially_unannotated_driver_count": 0,
+        "floating_driver_count": 88,
+        "floating_driver_sample": [
+          "clkload0/ZN",
+          "clkload1/Z",
+          "clkload10/ZN",
+          "clkload11/ZN",
+          "clkload12/ZN",
+          "clkload13/ZN",
+          "clkload14/ZN",
+          "clkload15/Z",
+          "clkload16/ZN",
+          "clkload17/Z",
+          "clkload18/ZN",
+          "clkload19/ZN",
+          "clkload2/ZN",
+          "clkload20/ZN",
+          "clkload21/ZN",
+          "clkload22/ZN",
+          "clkload23/ZN",
+          "clkload24/ZN",
+          "clkload25/Z",
+          "clkload26/ZN"
+        ],
+        "unannotated_driver_sample": [],
+        "unannotated_driver_detail": [],
+        "partially_unannotated_driver_sample": [],
+        "delay_changed": true,
+        "annotation_complete": true,
+        "annotation_warning": null
+      },
+      "electrical_checks": {
+        "parasitics_source": "spef",
+        "max_transition": {
+          "coverage": "checked",
+          "limit_source": "liberty",
+          "unit": "ns",
+          "violation_count": 0,
+          "net_count": 0,
+          "worst_excess": null,
+          "worst_pin": null
+        },
+        "max_capacitance": {
+          "coverage": "checked",
+          "limit_source": "liberty",
+          "unit": "pF",
+          "violation_count": 0,
+          "net_count": 0,
+          "worst_excess": null,
+          "worst_pin": null
+        },
+        "min_pulse_width": {
+          "coverage": "checked",
+          "limit_source": "liberty",
+          "unit": "ns",
+          "violation_count": 0,
+          "worst_slack_ns": null,
+          "worst_pin": null
+        },
+        "min_period": {
+          "coverage": "checked",
+          "limit_source": "liberty",
+          "unit": "ns",
+          "violation_count": 0,
+          "worst_slack_ns": null,
+          "worst_pin": null
+        }
+      },
+      "clock_propagation": {
+        "clock": "clk",
+        "clock_sinks": 1365,
+        "max_network_latency_ns": 1.886055,
+        "clock_sinks_sample": [
+          "_15236_/CLK",
+          "_15547_/CLK",
+          "_16317_/CLK"
+        ],
+        "by_clock": {
+          "clk": {
+            "clock_sinks": 1365,
+            "max_network_latency_ns": 1.886055,
+            "clock_sinks_sample": [
+              "_15236_/CLK",
+              "_15547_/CLK",
+              "_16317_/CLK"
+            ]
+          }
+        }
+      },
+      "sdf": null,
+      "deck": {
+        "name": "gf180mcu_fd_sc_mcu9t5v0__tt_025C_3v30",
+        "content_hash": "sha256:1157d0aa147dba75a214708197d7a046f970175d723cdec108025f6f06727c12",
+        "released": false,
+        "path": {
+          "path": null,
+          "scope": "external"
+        }
+      }
+    },
+    {
+      "corner": "ss_n40C_3v00",
+      "engine_log": {
+        "invocation_id": "736d5be515ce4218a1bca4718a10fb51",
+        "script_name": "sta_decimator__ss_n40C_3v00.tcl",
+        "script_path": {
+          "path": "flow/.klt/sta/sta_decimator__ss_n40C_3v00.tcl",
+          "scope": "repo"
+        },
+        "script_sha256": "5b45893797babd9e81d2def74acf5ce6be6e886d0bc6a1a32e6b44c3b5b78a6f",
+        "metrics_path": {
+          "path": "flow/.klt/sta/decimator__ss_n40C_3v00_metrics.json",
+          "scope": "repo"
+        },
+        "argv": [
+          "openroad",
+          "-no_init",
+          "-exit",
+          "-metrics",
+          "flow/.klt/sta/decimator__ss_n40C_3v00_metrics.json",
+          "flow/.klt/sta/sta_decimator__ss_n40C_3v00.tcl"
+        ],
+        "env_overrides": {
+          "KLT_OPENROAD_INVOCATION_ID": "736d5be515ce4218a1bca4718a10fb51",
+          "KLT_OPENROAD_CIDFILE": "flow/.klt/sta/openroad-logs/736d5be515ce4218a1bca4718a10fb51/container.cid"
+        },
+        "outcome": "exited",
+        "returncode": 0,
+        "container_id": null,
+        "directory": {
+          "path": "flow/.klt/sta/openroad-logs/736d5be515ce4218a1bca4718a10fb51",
+          "scope": "repo"
+        },
+        "stdout_path": {
+          "path": "flow/.klt/sta/openroad-logs/736d5be515ce4218a1bca4718a10fb51/stdout.log",
+          "scope": "repo"
+        },
+        "stderr_path": {
+          "path": "flow/.klt/sta/openroad-logs/736d5be515ce4218a1bca4718a10fb51/stderr.log",
+          "scope": "repo"
+        },
+        "metadata_path": {
+          "path": "flow/.klt/sta/openroad-logs/736d5be515ce4218a1bca4718a10fb51/invocation.json",
+          "scope": "repo"
+        },
+        "retention_errors": []
+      },
+      "worst_slack_ns": 189.048,
+      "total_negative_slack_ns": 0,
+      "worst_hold_slack_ns": -2.67679,
+      "total_negative_hold_slack_ns": -70.0556,
+      "fmax_mhz": 18.1512,
+      "timing_status": "constrained",
+      "constraint_completeness": {
+        "status": "complete",
+        "unconstrained_endpoints": {
+          "status": "ok",
+          "count": 0,
+          "sample": [],
+          "truncated": false,
+          "reason": null
+        },
+        "unclocked_registers": {
+          "status": "ok",
+          "count": 0,
+          "sample": [],
+          "truncated": false,
+          "reason": null
+        },
+        "sample_limit": 20
+      },
+      "liberty_warnings": {
+        "count": 0,
+        "by_code": {
+          "STA-1253": 0,
+          "STA-1311": 0
+        },
+        "sample": [],
+        "sample_limit": 5,
+        "truncated": false
+      },
+      "macro_liberties": [],
+      "setup_violation_count": 0,
+      "hold_violation_count": 127,
+      "worst_setup_path": {
+        "status": "ok",
+        "check_type": "setup",
+        "engine_check_role": "setup",
+        "startpoint": "_16276_/Q",
+        "endpoint": "_16274_/D",
+        "startpoint_register_net": "fc[1]",
+        "endpoint_register_net": "acc[38]",
+        "slack_ns": 189.04798,
+        "consistent_with_aggregate": true,
+        "reason": null,
+        "stages": {
+          "status": "ok",
+          "reason": null,
+          "stages": [
+            {
+              "pin": "_16276_/Q",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__dffq_1",
+              "incr_ns": 4.370445,
+              "path_ns": 6.883081
+            },
+            {
+              "pin": "_08099_/Z",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__xor2_1",
+              "incr_ns": 1.601399,
+              "path_ns": 8.48448
+            },
+            {
+              "pin": "_08101_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.856141,
+              "path_ns": 9.340621
+            },
+            {
+              "pin": "_08117_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai31_1",
+              "incr_ns": 1.713603,
+              "path_ns": 11.054225
+            },
+            {
+              "pin": "_08200_/Z",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__and3_1",
+              "incr_ns": 3.701904,
+              "path_ns": 14.756128
+            },
+            {
+              "pin": "_08267_/Z",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__and2_1",
+              "incr_ns": 3.513386,
+              "path_ns": 18.269514
+            },
+            {
+              "pin": "_09754_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi222_1",
+              "incr_ns": 0.28264,
+              "path_ns": 18.552155
+            },
+            {
+              "pin": "_09766_/Z",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__and4_1",
+              "incr_ns": 0.941295,
+              "path_ns": 19.493448
+            },
+            {
+              "pin": "_09767_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__nand4_1",
+              "incr_ns": 0.74478,
+              "path_ns": 20.23823
+            },
+            {
+              "pin": "_09768_/Z",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__or2_1",
+              "incr_ns": 2.301492,
+              "path_ns": 22.539722
+            },
+            {
+              "pin": "_11165_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__nand2_1",
+              "incr_ns": 0.499613,
+              "path_ns": 23.039335
+            },
+            {
+              "pin": "_11167_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__xnor3_1",
+              "incr_ns": 1.950587,
+              "path_ns": 24.989922
+            },
+            {
+              "pin": "_11168_/Z",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__xor2_1",
+              "incr_ns": 1.084523,
+              "path_ns": 26.074444
+            },
+            {
+              "pin": "_11171_/Z",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__xor3_1",
+              "incr_ns": 2.134218,
+              "path_ns": 28.208662
+            },
+            {
+              "pin": "_11255_/Z",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__and3_1",
+              "incr_ns": 0.799716,
+              "path_ns": 29.008379
+            },
+            {
+              "pin": "_11256_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.972362,
+              "path_ns": 29.98074
+            },
+            {
+              "pin": "_11286_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__xnor3_1",
+              "incr_ns": 2.200977,
+              "path_ns": 32.181717
+            },
+            {
+              "pin": "_11287_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__xnor2_1",
+              "incr_ns": 0.471243,
+              "path_ns": 32.652962
+            },
+            {
+              "pin": "_11289_/Z",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__xor3_1",
+              "incr_ns": 2.072927,
+              "path_ns": 34.725887
+            },
+            {
+              "pin": "_11291_/Z",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__or2_1",
+              "incr_ns": 0.879869,
+              "path_ns": 35.605755
+            },
+            {
+              "pin": "_11292_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.569095,
+              "path_ns": 36.17485
+            },
+            {
+              "pin": "_11339_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.473655,
+              "path_ns": 36.648506
+            },
+            {
+              "pin": "_11397_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.777408,
+              "path_ns": 37.425915
+            },
+            {
+              "pin": "_11464_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.507065,
+              "path_ns": 37.93298
+            },
+            {
+              "pin": "_11532_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.760846,
+              "path_ns": 38.693825
+            },
+            {
+              "pin": "_11605_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.499053,
+              "path_ns": 39.192879
+            },
+            {
+              "pin": "_11667_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.889035,
+              "path_ns": 40.081913
+            },
+            {
+              "pin": "_11708_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.543626,
+              "path_ns": 40.625538
+            },
+            {
+              "pin": "_11738_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.845883,
+              "path_ns": 41.47142
+            },
+            {
+              "pin": "_11757_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.479293,
+              "path_ns": 41.950714
+            },
+            {
+              "pin": "_11767_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.93495,
+              "path_ns": 42.885666
+            },
+            {
+              "pin": "_11774_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi221_1",
+              "incr_ns": 0.678778,
+              "path_ns": 43.564442
+            },
+            {
+              "pin": "_11776_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai31_1",
+              "incr_ns": 1.515144,
+              "path_ns": 45.079586
+            },
+            {
+              "pin": "_11780_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai211_1",
+              "incr_ns": 0.863185,
+              "path_ns": 45.942772
+            },
+            {
+              "pin": "_11784_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.691568,
+              "path_ns": 46.634338
+            },
+            {
+              "pin": "_11788_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.504382,
+              "path_ns": 47.138721
+            },
+            {
+              "pin": "_11791_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.716334,
+              "path_ns": 47.855053
+            },
+            {
+              "pin": "_11793_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.539416,
+              "path_ns": 48.39447
+            },
+            {
+              "pin": "_11795_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.671264,
+              "path_ns": 49.065735
+            },
+            {
+              "pin": "_11797_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.522228,
+              "path_ns": 49.587963
+            },
+            {
+              "pin": "_11799_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.631577,
+              "path_ns": 50.21954
+            },
+            {
+              "pin": "_11801_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.571454,
+              "path_ns": 50.790993
+            },
+            {
+              "pin": "_11803_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.5885,
+              "path_ns": 51.379494
+            },
+            {
+              "pin": "_11806_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.488924,
+              "path_ns": 51.868416
+            },
+            {
+              "pin": "_11808_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.673655,
+              "path_ns": 52.542072
+            },
+            {
+              "pin": "_11810_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.508951,
+              "path_ns": 53.051022
+            },
+            {
+              "pin": "_11811_/Z",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__and3_1",
+              "incr_ns": 0.878135,
+              "path_ns": 53.929157
+            },
+            {
+              "pin": "_11813_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai31_1",
+              "incr_ns": 1.163716,
+              "path_ns": 55.092873
+            },
+            {
+              "pin": "_14898_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.447681,
+              "path_ns": 55.540554
+            },
+            {
+              "pin": "_14922_/Z",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__or2_1",
+              "incr_ns": 0.823199,
+              "path_ns": 56.363754
+            },
+            {
+              "pin": "_14924_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi221_1",
+              "incr_ns": 0.840384,
+              "path_ns": 57.20414
+            },
+            {
+              "pin": "_16274_/D",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__dffq_1",
+              "incr_ns": 0.0,
+              "path_ns": 57.20414
+            }
+          ]
+        }
+      },
+      "worst_hold_path": {
+        "status": "ok",
+        "check_type": "hold",
+        "engine_check_role": "hold",
+        "startpoint": "din",
+        "endpoint": "_16429_/D",
+        "startpoint_register_net": null,
+        "endpoint_register_net": "i1[0]",
+        "slack_ns": -2.67679,
+        "consistent_with_aggregate": true,
+        "reason": null,
+        "stages": {
+          "status": "ok",
+          "reason": null,
+          "stages": [
+            {
+              "pin": "din",
+              "cell": "in",
+              "incr_ns": 0.0,
+              "path_ns": 0.0
+            },
+            {
+              "pin": "_15071_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.159403,
+              "path_ns": 0.159403
+            },
+            {
+              "pin": "_16429_/D",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__dffq_1",
+              "incr_ns": 0.0,
+              "path_ns": 0.159403
+            }
+          ]
+        }
+      },
+      "worst_paths_by_group": {
+        "status": "ok",
+        "reason": null,
+        "setup": [
+          {
+            "check_type": "setup",
+            "engine_check_role": "setup",
+            "startpoint": "_16276_/Q",
+            "endpoint": "_16274_/D",
+            "startpoint_register_net": "fc[1]",
+            "endpoint_register_net": "acc[38]",
+            "slack_ns": 189.04798
+          }
+        ],
+        "hold": [
+          {
+            "check_type": "hold",
+            "engine_check_role": "hold",
+            "startpoint": "din",
+            "endpoint": "_16429_/D",
+            "startpoint_register_net": null,
+            "endpoint_register_net": "i1[0]",
+            "slack_ns": -2.67679
+          }
+        ]
+      },
+      "clock_skew_ns": 0.07303,
+      "estimated_power_mw": 2.6158,
+      "power_basis": {
+        "activity_source": "engine_default",
+        "activity": null,
+        "duty": null,
+        "parasitics": "spef_annotated"
+      },
+      "spef_annotation": {
+        "nets_annotated": 8880,
+        "nets_total": 8880,
+        "design_nets_annotated": 8880,
+        "design_nets_total": 8880,
+        "design_nets_missing_sample": [],
+        "reader_warning_count": 0,
+        "reader_warning_sample": [],
+        "unannotated_driver_count": 88,
+        "partially_unannotated_driver_count": 0,
+        "floating_driver_count": 88,
+        "floating_driver_sample": [
+          "clkload0/ZN",
+          "clkload1/Z",
+          "clkload10/ZN",
+          "clkload11/ZN",
+          "clkload12/ZN",
+          "clkload13/ZN",
+          "clkload14/ZN",
+          "clkload15/Z",
+          "clkload16/ZN",
+          "clkload17/Z",
+          "clkload18/ZN",
+          "clkload19/ZN",
+          "clkload2/ZN",
+          "clkload20/ZN",
+          "clkload21/ZN",
+          "clkload22/ZN",
+          "clkload23/ZN",
+          "clkload24/ZN",
+          "clkload25/Z",
+          "clkload26/ZN"
+        ],
+        "unannotated_driver_sample": [],
+        "unannotated_driver_detail": [],
+        "partially_unannotated_driver_sample": [],
+        "delay_changed": true,
+        "annotation_complete": true,
+        "annotation_warning": null
+      },
+      "electrical_checks": {
+        "parasitics_source": "spef",
+        "max_transition": {
+          "coverage": "checked",
+          "limit_source": "liberty",
+          "unit": "ns",
+          "violation_count": 0,
+          "net_count": 0,
+          "worst_excess": null,
+          "worst_pin": null
+        },
+        "max_capacitance": {
+          "coverage": "checked",
+          "limit_source": "liberty",
+          "unit": "pF",
+          "violation_count": 0,
+          "net_count": 0,
+          "worst_excess": null,
+          "worst_pin": null
+        },
+        "min_pulse_width": {
+          "coverage": "checked",
+          "limit_source": "liberty",
+          "unit": "ns",
+          "violation_count": 0,
+          "worst_slack_ns": null,
+          "worst_pin": null
+        },
+        "min_period": {
+          "coverage": "checked",
+          "limit_source": "liberty",
+          "unit": "ns",
+          "violation_count": 0,
+          "worst_slack_ns": null,
+          "worst_pin": null
+        }
+      },
+      "clock_propagation": {
+        "clock": "clk",
+        "clock_sinks": 1365,
+        "max_network_latency_ns": 2.574582,
+        "clock_sinks_sample": [
+          "_15236_/CLK",
+          "_16317_/CLK"
+        ],
+        "by_clock": {
+          "clk": {
+            "clock_sinks": 1365,
+            "max_network_latency_ns": 2.574582,
+            "clock_sinks_sample": [
+              "_15236_/CLK",
+              "_16317_/CLK"
+            ]
+          }
+        }
+      },
+      "sdf": null,
+      "deck": {
+        "name": "gf180mcu_fd_sc_mcu9t5v0__ss_n40C_3v00",
+        "content_hash": "sha256:03238cd7c39382b10bd1ff526c37c9ac3c73cc92c01cd2c249cb86978bda9de3",
+        "released": false,
+        "path": {
+          "path": null,
+          "scope": "external"
+        }
+      }
+    },
+    {
+      "corner": "ss_125C_3v00",
+      "engine_log": {
+        "invocation_id": "45b36095123544a99112a575ee0760c7",
+        "script_name": "sta_decimator__ss_125C_3v00.tcl",
+        "script_path": {
+          "path": "flow/.klt/sta/sta_decimator__ss_125C_3v00.tcl",
+          "scope": "repo"
+        },
+        "script_sha256": "e4acf108ae4379f641f78f0c1f693e4efdb4b7527e9d73576f23fa6a057e0aa1",
+        "metrics_path": {
+          "path": "flow/.klt/sta/decimator__ss_125C_3v00_metrics.json",
+          "scope": "repo"
+        },
+        "argv": [
+          "openroad",
+          "-no_init",
+          "-exit",
+          "-metrics",
+          "flow/.klt/sta/decimator__ss_125C_3v00_metrics.json",
+          "flow/.klt/sta/sta_decimator__ss_125C_3v00.tcl"
+        ],
+        "env_overrides": {
+          "KLT_OPENROAD_INVOCATION_ID": "45b36095123544a99112a575ee0760c7",
+          "KLT_OPENROAD_CIDFILE": "flow/.klt/sta/openroad-logs/45b36095123544a99112a575ee0760c7/container.cid"
+        },
+        "outcome": "exited",
+        "returncode": 0,
+        "container_id": null,
+        "directory": {
+          "path": "flow/.klt/sta/openroad-logs/45b36095123544a99112a575ee0760c7",
+          "scope": "repo"
+        },
+        "stdout_path": {
+          "path": "flow/.klt/sta/openroad-logs/45b36095123544a99112a575ee0760c7/stdout.log",
+          "scope": "repo"
+        },
+        "stderr_path": {
+          "path": "flow/.klt/sta/openroad-logs/45b36095123544a99112a575ee0760c7/stderr.log",
+          "scope": "repo"
+        },
+        "metadata_path": {
+          "path": "flow/.klt/sta/openroad-logs/45b36095123544a99112a575ee0760c7/invocation.json",
+          "scope": "repo"
+        },
+        "retention_errors": []
+      },
+      "worst_slack_ns": 163.63,
+      "total_negative_slack_ns": 0,
+      "worst_hold_slack_ns": -3.67861,
+      "total_negative_hold_slack_ns": -97.1986,
+      "fmax_mhz": 12.4207,
+      "timing_status": "constrained",
+      "constraint_completeness": {
+        "status": "complete",
+        "unconstrained_endpoints": {
+          "status": "ok",
+          "count": 0,
+          "sample": [],
+          "truncated": false,
+          "reason": null
+        },
+        "unclocked_registers": {
+          "status": "ok",
+          "count": 0,
+          "sample": [],
+          "truncated": false,
+          "reason": null
+        },
+        "sample_limit": 20
+      },
+      "liberty_warnings": {
+        "count": 0,
+        "by_code": {
+          "STA-1253": 0,
+          "STA-1311": 0
+        },
+        "sample": [],
+        "sample_limit": 5,
+        "truncated": false
+      },
+      "macro_liberties": [],
+      "setup_violation_count": 0,
+      "hold_violation_count": 128,
+      "worst_setup_path": {
+        "status": "ok",
+        "check_type": "setup",
+        "engine_check_role": "setup",
+        "startpoint": "_16276_/Q",
+        "endpoint": "_16274_/D",
+        "startpoint_register_net": "fc[1]",
+        "endpoint_register_net": "acc[38]",
+        "slack_ns": 163.62966,
+        "consistent_with_aggregate": true,
+        "reason": null,
+        "stages": {
+          "status": "ok",
+          "reason": null,
+          "stages": [
+            {
+              "pin": "_16276_/Q",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__dffq_1",
+              "incr_ns": 6.269755,
+              "path_ns": 9.771212
+            },
+            {
+              "pin": "_08104_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__nor2_1",
+              "incr_ns": 1.168301,
+              "path_ns": 10.939512
+            },
+            {
+              "pin": "_08106_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 1.483955,
+              "path_ns": 12.423468
+            },
+            {
+              "pin": "_08115_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__nand4_1",
+              "incr_ns": 1.931805,
+              "path_ns": 14.355273
+            },
+            {
+              "pin": "_08130_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__xnor2_1",
+              "incr_ns": 3.039821,
+              "path_ns": 17.395094
+            },
+            {
+              "pin": "place156/Z",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__buf_4",
+              "incr_ns": 1.983075,
+              "path_ns": 19.378168
+            },
+            {
+              "pin": "_08196_/Z",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__and3_1",
+              "incr_ns": 4.85475,
+              "path_ns": 24.232918
+            },
+            {
+              "pin": "_08198_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__nor4_1",
+              "incr_ns": 1.081798,
+              "path_ns": 25.314716
+            },
+            {
+              "pin": "_08199_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__nand4_1",
+              "incr_ns": 2.409092,
+              "path_ns": 27.723808
+            },
+            {
+              "pin": "_10216_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__nor4_1",
+              "incr_ns": 1.216939,
+              "path_ns": 28.940748
+            },
+            {
+              "pin": "_10466_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__nor2_1",
+              "incr_ns": 4.197709,
+              "path_ns": 33.138458
+            },
+            {
+              "pin": "_11125_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__nor2_1",
+              "incr_ns": 0.852417,
+              "path_ns": 33.990871
+            },
+            {
+              "pin": "_11131_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__xnor3_1",
+              "incr_ns": 2.961752,
+              "path_ns": 36.952625
+            },
+            {
+              "pin": "_11136_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__nor2_1",
+              "incr_ns": 1.187217,
+              "path_ns": 38.139843
+            },
+            {
+              "pin": "_11149_/Z",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__xor3_1",
+              "incr_ns": 3.097746,
+              "path_ns": 41.237587
+            },
+            {
+              "pin": "_11150_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__clkinv_1",
+              "incr_ns": 0.759758,
+              "path_ns": 41.997349
+            },
+            {
+              "pin": "_11216_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__xnor3_1",
+              "incr_ns": 2.983718,
+              "path_ns": 44.981064
+            },
+            {
+              "pin": "_11240_/Z",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__xor3_1",
+              "incr_ns": 3.05144,
+              "path_ns": 48.032505
+            },
+            {
+              "pin": "_11241_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__nor2_1",
+              "incr_ns": 0.50747,
+              "path_ns": 48.539974
+            },
+            {
+              "pin": "_11243_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 1.153964,
+              "path_ns": 49.693939
+            },
+            {
+              "pin": "_11248_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi22_1",
+              "incr_ns": 0.880895,
+              "path_ns": 50.574833
+            },
+            {
+              "pin": "_11292_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 1.209809,
+              "path_ns": 51.784645
+            },
+            {
+              "pin": "_11339_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.672117,
+              "path_ns": 52.45676
+            },
+            {
+              "pin": "_11397_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 1.182652,
+              "path_ns": 53.639412
+            },
+            {
+              "pin": "_11464_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.716071,
+              "path_ns": 54.355484
+            },
+            {
+              "pin": "_11532_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 1.158927,
+              "path_ns": 55.514412
+            },
+            {
+              "pin": "_11605_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.704596,
+              "path_ns": 56.219006
+            },
+            {
+              "pin": "_11667_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 1.348358,
+              "path_ns": 57.567364
+            },
+            {
+              "pin": "_11708_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.76799,
+              "path_ns": 58.335354
+            },
+            {
+              "pin": "_11738_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 1.2827,
+              "path_ns": 59.618053
+            },
+            {
+              "pin": "_11757_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.682704,
+              "path_ns": 60.300758
+            },
+            {
+              "pin": "_11767_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 1.423608,
+              "path_ns": 61.724365
+            },
+            {
+              "pin": "_11774_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi221_1",
+              "incr_ns": 1.007031,
+              "path_ns": 62.731396
+            },
+            {
+              "pin": "_11776_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai31_1",
+              "incr_ns": 2.381881,
+              "path_ns": 65.113281
+            },
+            {
+              "pin": "_11780_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai211_1",
+              "incr_ns": 1.270557,
+              "path_ns": 66.383835
+            },
+            {
+              "pin": "_11784_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 1.077396,
+              "path_ns": 67.461235
+            },
+            {
+              "pin": "_11788_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.751264,
+              "path_ns": 68.212494
+            },
+            {
+              "pin": "_11791_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 1.089447,
+              "path_ns": 69.301941
+            },
+            {
+              "pin": "_11793_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.775074,
+              "path_ns": 70.077019
+            },
+            {
+              "pin": "_11795_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 1.029093,
+              "path_ns": 71.10611
+            },
+            {
+              "pin": "_11797_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.758916,
+              "path_ns": 71.865028
+            },
+            {
+              "pin": "_11799_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.976094,
+              "path_ns": 72.841118
+            },
+            {
+              "pin": "_11801_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.841418,
+              "path_ns": 73.682541
+            },
+            {
+              "pin": "_11803_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.898744,
+              "path_ns": 74.581284
+            },
+            {
+              "pin": "_11806_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.724278,
+              "path_ns": 75.305557
+            },
+            {
+              "pin": "_11808_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 1.027225,
+              "path_ns": 76.332787
+            },
+            {
+              "pin": "_11810_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.742638,
+              "path_ns": 77.075424
+            },
+            {
+              "pin": "_11811_/Z",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__and3_1",
+              "incr_ns": 1.257696,
+              "path_ns": 78.333115
+            },
+            {
+              "pin": "_11813_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai31_1",
+              "incr_ns": 1.843205,
+              "path_ns": 80.176323
+            },
+            {
+              "pin": "_14898_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.610868,
+              "path_ns": 80.787193
+            },
+            {
+              "pin": "_14922_/Z",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__or2_1",
+              "incr_ns": 1.210125,
+              "path_ns": 81.997314
+            },
+            {
+              "pin": "_14924_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi221_1",
+              "incr_ns": 1.352163,
+              "path_ns": 83.34948
+            },
+            {
+              "pin": "_16274_/D",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__dffq_1",
+              "incr_ns": 0.0,
+              "path_ns": 83.34948
+            }
+          ]
+        }
+      },
+      "worst_hold_path": {
+        "status": "ok",
+        "check_type": "hold",
+        "engine_check_role": "hold",
+        "startpoint": "din",
+        "endpoint": "_16429_/D",
+        "startpoint_register_net": null,
+        "endpoint_register_net": "i1[0]",
+        "slack_ns": -3.67861,
+        "consistent_with_aggregate": true,
+        "reason": null,
+        "stages": {
+          "status": "ok",
+          "reason": null,
+          "stages": [
+            {
+              "pin": "din",
+              "cell": "in",
+              "incr_ns": 0.0,
+              "path_ns": 0.0
+            },
+            {
+              "pin": "_15071_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.236441,
+              "path_ns": 0.236441
+            },
+            {
+              "pin": "_16429_/D",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__dffq_1",
+              "incr_ns": 0.0,
+              "path_ns": 0.236441
+            }
+          ]
+        }
+      },
+      "worst_paths_by_group": {
+        "status": "ok",
+        "reason": null,
+        "setup": [
+          {
+            "check_type": "setup",
+            "engine_check_role": "setup",
+            "startpoint": "_16276_/Q",
+            "endpoint": "_16274_/D",
+            "startpoint_register_net": "fc[1]",
+            "endpoint_register_net": "acc[38]",
+            "slack_ns": 163.62966
+          }
+        ],
+        "hold": [
+          {
+            "check_type": "hold",
+            "engine_check_role": "hold",
+            "startpoint": "din",
+            "endpoint": "_16429_/D",
+            "startpoint_register_net": null,
+            "endpoint_register_net": "i1[0]",
+            "slack_ns": -3.67861
+          }
+        ]
+      },
+      "clock_skew_ns": 0.10383,
+      "estimated_power_mw": 2.7801,
+      "power_basis": {
+        "activity_source": "engine_default",
+        "activity": null,
+        "duty": null,
+        "parasitics": "spef_annotated"
+      },
+      "spef_annotation": {
+        "nets_annotated": 8880,
+        "nets_total": 8880,
+        "design_nets_annotated": 8880,
+        "design_nets_total": 8880,
+        "design_nets_missing_sample": [],
+        "reader_warning_count": 0,
+        "reader_warning_sample": [],
+        "unannotated_driver_count": 88,
+        "partially_unannotated_driver_count": 0,
+        "floating_driver_count": 88,
+        "floating_driver_sample": [
+          "clkload0/ZN",
+          "clkload1/Z",
+          "clkload10/ZN",
+          "clkload11/ZN",
+          "clkload12/ZN",
+          "clkload13/ZN",
+          "clkload14/ZN",
+          "clkload15/Z",
+          "clkload16/ZN",
+          "clkload17/Z",
+          "clkload18/ZN",
+          "clkload19/ZN",
+          "clkload2/ZN",
+          "clkload20/ZN",
+          "clkload21/ZN",
+          "clkload22/ZN",
+          "clkload23/ZN",
+          "clkload24/ZN",
+          "clkload25/Z",
+          "clkload26/ZN"
+        ],
+        "unannotated_driver_sample": [],
+        "unannotated_driver_detail": [],
+        "partially_unannotated_driver_sample": [],
+        "delay_changed": true,
+        "annotation_complete": true,
+        "annotation_warning": null
+      },
+      "electrical_checks": {
+        "parasitics_source": "spef",
+        "max_transition": {
+          "coverage": "checked",
+          "limit_source": "liberty",
+          "unit": "ns",
+          "violation_count": 0,
+          "net_count": 0,
+          "worst_excess": null,
+          "worst_pin": null
+        },
+        "max_capacitance": {
+          "coverage": "checked",
+          "limit_source": "liberty",
+          "unit": "pF",
+          "violation_count": 0,
+          "net_count": 0,
+          "worst_excess": null,
+          "worst_pin": null
+        },
+        "min_pulse_width": {
+          "coverage": "checked",
+          "limit_source": "liberty",
+          "unit": "ns",
+          "violation_count": 0,
+          "worst_slack_ns": null,
+          "worst_pin": null
+        },
+        "min_period": {
+          "coverage": "checked",
+          "limit_source": "liberty",
+          "unit": "ns",
+          "violation_count": 0,
+          "worst_slack_ns": null,
+          "worst_pin": null
+        }
+      },
+      "clock_propagation": {
+        "clock": "clk",
+        "clock_sinks": 1365,
+        "max_network_latency_ns": 3.588012,
+        "clock_sinks_sample": [
+          "_15236_/CLK",
+          "_16317_/CLK"
+        ],
+        "by_clock": {
+          "clk": {
+            "clock_sinks": 1365,
+            "max_network_latency_ns": 3.588012,
+            "clock_sinks_sample": [
+              "_15236_/CLK",
+              "_16317_/CLK"
+            ]
+          }
+        }
+      },
+      "sdf": null,
+      "deck": {
+        "name": "gf180mcu_fd_sc_mcu9t5v0__ss_125C_3v00",
+        "content_hash": "sha256:d83917f827021eadb159f6011905bf20de632533b2953abba89266a88c2b24af",
+        "released": false,
+        "path": {
+          "path": null,
+          "scope": "external"
+        }
+      }
+    },
+    {
+      "corner": "ff_n40C_3v60",
+      "engine_log": {
+        "invocation_id": "26ed19f1849f4a7b89847437e21afc9d",
+        "script_name": "sta_decimator__ff_n40C_3v60.tcl",
+        "script_path": {
+          "path": "flow/.klt/sta/sta_decimator__ff_n40C_3v60.tcl",
+          "scope": "repo"
+        },
+        "script_sha256": "0777c252bfbf2bc4fa6b909bcd305a23c0786b74b05c1553f3a5e1acb14f2205",
+        "metrics_path": {
+          "path": "flow/.klt/sta/decimator__ff_n40C_3v60_metrics.json",
+          "scope": "repo"
+        },
+        "argv": [
+          "openroad",
+          "-no_init",
+          "-exit",
+          "-metrics",
+          "flow/.klt/sta/decimator__ff_n40C_3v60_metrics.json",
+          "flow/.klt/sta/sta_decimator__ff_n40C_3v60.tcl"
+        ],
+        "env_overrides": {
+          "KLT_OPENROAD_INVOCATION_ID": "26ed19f1849f4a7b89847437e21afc9d",
+          "KLT_OPENROAD_CIDFILE": "flow/.klt/sta/openroad-logs/26ed19f1849f4a7b89847437e21afc9d/container.cid"
+        },
+        "outcome": "exited",
+        "returncode": 0,
+        "container_id": null,
+        "directory": {
+          "path": "flow/.klt/sta/openroad-logs/26ed19f1849f4a7b89847437e21afc9d",
+          "scope": "repo"
+        },
+        "stdout_path": {
+          "path": "flow/.klt/sta/openroad-logs/26ed19f1849f4a7b89847437e21afc9d/stdout.log",
+          "scope": "repo"
+        },
+        "stderr_path": {
+          "path": "flow/.klt/sta/openroad-logs/26ed19f1849f4a7b89847437e21afc9d/stderr.log",
+          "scope": "repo"
+        },
+        "metadata_path": {
+          "path": "flow/.klt/sta/openroad-logs/26ed19f1849f4a7b89847437e21afc9d/invocation.json",
+          "scope": "repo"
+        },
+        "retention_errors": []
+      },
+      "worst_slack_ns": 220.622,
+      "total_negative_slack_ns": 0,
+      "worst_hold_slack_ns": -1.17053,
+      "total_negative_hold_slack_ns": -29.2347,
+      "fmax_mhz": 42.519,
+      "timing_status": "constrained",
+      "constraint_completeness": {
+        "status": "complete",
+        "unconstrained_endpoints": {
+          "status": "ok",
+          "count": 0,
+          "sample": [],
+          "truncated": false,
+          "reason": null
+        },
+        "unclocked_registers": {
+          "status": "ok",
+          "count": 0,
+          "sample": [],
+          "truncated": false,
+          "reason": null
+        },
+        "sample_limit": 20
+      },
+      "liberty_warnings": {
+        "count": 0,
+        "by_code": {
+          "STA-1253": 0,
+          "STA-1311": 0
+        },
+        "sample": [],
+        "sample_limit": 5,
+        "truncated": false
+      },
+      "macro_liberties": [],
+      "setup_violation_count": 0,
+      "hold_violation_count": 62,
+      "worst_setup_path": {
+        "status": "ok",
+        "check_type": "setup",
+        "engine_check_role": "setup",
+        "startpoint": "_16276_/Q",
+        "endpoint": "_16274_/D",
+        "startpoint_register_net": "fc[1]",
+        "endpoint_register_net": "acc[38]",
+        "slack_ns": 220.62173,
+        "consistent_with_aggregate": true,
+        "reason": null,
+        "stages": {
+          "status": "ok",
+          "reason": null,
+          "stages": [
+            {
+              "pin": "_16276_/Q",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__dffq_1",
+              "incr_ns": 2.041074,
+              "path_ns": 3.158994
+            },
+            {
+              "pin": "_08104_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__nor2_1",
+              "incr_ns": 0.3198,
+              "path_ns": 3.478794
+            },
+            {
+              "pin": "_08106_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.448025,
+              "path_ns": 3.926819
+            },
+            {
+              "pin": "_08115_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__nand4_1",
+              "incr_ns": 0.553344,
+              "path_ns": 4.480163
+            },
+            {
+              "pin": "_08130_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__xnor2_1",
+              "incr_ns": 0.889734,
+              "path_ns": 5.369897
+            },
+            {
+              "pin": "place156/Z",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__buf_4",
+              "incr_ns": 0.630514,
+              "path_ns": 6.000411
+            },
+            {
+              "pin": "_08196_/Z",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__and3_1",
+              "incr_ns": 1.533356,
+              "path_ns": 7.533767
+            },
+            {
+              "pin": "_08198_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__nor4_1",
+              "incr_ns": 0.272842,
+              "path_ns": 7.806609
+            },
+            {
+              "pin": "_08199_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__nand4_1",
+              "incr_ns": 0.796888,
+              "path_ns": 8.603497
+            },
+            {
+              "pin": "_09691_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__nor4_1",
+              "incr_ns": 0.292566,
+              "path_ns": 8.896063
+            },
+            {
+              "pin": "_09768_/Z",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__or2_1",
+              "incr_ns": 0.912955,
+              "path_ns": 9.809018
+            },
+            {
+              "pin": "_11165_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__nand2_1",
+              "incr_ns": 0.398219,
+              "path_ns": 10.207237
+            },
+            {
+              "pin": "_11167_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__xnor3_1",
+              "incr_ns": 0.67454,
+              "path_ns": 10.881778
+            },
+            {
+              "pin": "_11168_/Z",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__xor2_1",
+              "incr_ns": 0.462057,
+              "path_ns": 11.343835
+            },
+            {
+              "pin": "_11171_/Z",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__xor3_1",
+              "incr_ns": 0.860826,
+              "path_ns": 12.20466
+            },
+            {
+              "pin": "_11255_/Z",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__and3_1",
+              "incr_ns": 0.32917,
+              "path_ns": 12.533831
+            },
+            {
+              "pin": "_11256_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.429305,
+              "path_ns": 12.963136
+            },
+            {
+              "pin": "_11286_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__xnor3_1",
+              "incr_ns": 0.869121,
+              "path_ns": 13.832256
+            },
+            {
+              "pin": "_11287_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__xnor2_1",
+              "incr_ns": 0.18577,
+              "path_ns": 14.018026
+            },
+            {
+              "pin": "_11289_/Z",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__xor3_1",
+              "incr_ns": 0.831305,
+              "path_ns": 14.849331
+            },
+            {
+              "pin": "_11291_/Z",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__or2_1",
+              "incr_ns": 0.357272,
+              "path_ns": 15.206603
+            },
+            {
+              "pin": "_11292_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.254714,
+              "path_ns": 15.461316
+            },
+            {
+              "pin": "_11339_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.192301,
+              "path_ns": 15.653618
+            },
+            {
+              "pin": "_11397_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.336865,
+              "path_ns": 15.990482
+            },
+            {
+              "pin": "_11464_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.205999,
+              "path_ns": 16.196482
+            },
+            {
+              "pin": "_11532_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.332278,
+              "path_ns": 16.528759
+            },
+            {
+              "pin": "_11605_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.203256,
+              "path_ns": 16.732016
+            },
+            {
+              "pin": "_11667_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.388692,
+              "path_ns": 17.120707
+            },
+            {
+              "pin": "_11708_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.219702,
+              "path_ns": 17.340408
+            },
+            {
+              "pin": "_11738_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.369893,
+              "path_ns": 17.7103
+            },
+            {
+              "pin": "_11757_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.194404,
+              "path_ns": 17.904705
+            },
+            {
+              "pin": "_11767_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.408056,
+              "path_ns": 18.312761
+            },
+            {
+              "pin": "_11774_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi221_1",
+              "incr_ns": 0.285036,
+              "path_ns": 18.597797
+            },
+            {
+              "pin": "_11776_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai31_1",
+              "incr_ns": 0.645157,
+              "path_ns": 19.242954
+            },
+            {
+              "pin": "_11780_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai211_1",
+              "incr_ns": 0.351632,
+              "path_ns": 19.594585
+            },
+            {
+              "pin": "_11784_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.310283,
+              "path_ns": 19.904869
+            },
+            {
+              "pin": "_11788_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.22389,
+              "path_ns": 20.128759
+            },
+            {
+              "pin": "_11791_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.319698,
+              "path_ns": 20.448458
+            },
+            {
+              "pin": "_11793_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.230569,
+              "path_ns": 20.679028
+            },
+            {
+              "pin": "_11795_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.301602,
+              "path_ns": 20.980629
+            },
+            {
+              "pin": "_11797_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.225935,
+              "path_ns": 21.206564
+            },
+            {
+              "pin": "_11799_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.283423,
+              "path_ns": 21.489986
+            },
+            {
+              "pin": "_11801_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.254904,
+              "path_ns": 21.74489
+            },
+            {
+              "pin": "_11803_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.263634,
+              "path_ns": 22.008526
+            },
+            {
+              "pin": "_11806_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.216639,
+              "path_ns": 22.225164
+            },
+            {
+              "pin": "_11808_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.301219,
+              "path_ns": 22.526382
+            },
+            {
+              "pin": "_11810_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.220636,
+              "path_ns": 22.747019
+            },
+            {
+              "pin": "_11811_/Z",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__and3_1",
+              "incr_ns": 0.374111,
+              "path_ns": 23.12113
+            },
+            {
+              "pin": "_11813_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai31_1",
+              "incr_ns": 0.49757,
+              "path_ns": 23.6187
+            },
+            {
+              "pin": "_14898_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.165779,
+              "path_ns": 23.784479
+            },
+            {
+              "pin": "_14922_/Z",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__or2_1",
+              "incr_ns": 0.334699,
+              "path_ns": 24.119179
+            },
+            {
+              "pin": "_14924_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi221_1",
+              "incr_ns": 0.360041,
+              "path_ns": 24.479219
+            },
+            {
+              "pin": "_16274_/D",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__dffq_1",
+              "incr_ns": 0.0,
+              "path_ns": 24.479219
+            }
+          ]
+        }
+      },
+      "worst_hold_path": {
+        "status": "ok",
+        "check_type": "hold",
+        "engine_check_role": "hold",
+        "startpoint": "din",
+        "endpoint": "_16429_/D",
+        "startpoint_register_net": null,
+        "endpoint_register_net": "i1[0]",
+        "slack_ns": -1.17053,
+        "consistent_with_aggregate": true,
+        "reason": null,
+        "stages": {
+          "status": "ok",
+          "reason": null,
+          "stages": [
+            {
+              "pin": "din",
+              "cell": "in",
+              "incr_ns": 0.0,
+              "path_ns": 0.0
+            },
+            {
+              "pin": "_15071_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.079409,
+              "path_ns": 0.079409
+            },
+            {
+              "pin": "_16429_/D",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__dffq_1",
+              "incr_ns": 0.0,
+              "path_ns": 0.079409
+            }
+          ]
+        }
+      },
+      "worst_paths_by_group": {
+        "status": "ok",
+        "reason": null,
+        "setup": [
+          {
+            "check_type": "setup",
+            "engine_check_role": "setup",
+            "startpoint": "_16276_/Q",
+            "endpoint": "_16274_/D",
+            "startpoint_register_net": "fc[1]",
+            "endpoint_register_net": "acc[38]",
+            "slack_ns": 220.62173
+          }
+        ],
+        "hold": [
+          {
+            "check_type": "hold",
+            "engine_check_role": "hold",
+            "startpoint": "din",
+            "endpoint": "_16429_/D",
+            "startpoint_register_net": null,
+            "endpoint_register_net": "i1[0]",
+            "slack_ns": -1.17053
+          }
+        ]
+      },
+      "clock_skew_ns": 0.03472,
+      "estimated_power_mw": 4.0363,
+      "power_basis": {
+        "activity_source": "engine_default",
+        "activity": null,
+        "duty": null,
+        "parasitics": "spef_annotated"
+      },
+      "spef_annotation": {
+        "nets_annotated": 8880,
+        "nets_total": 8880,
+        "design_nets_annotated": 8880,
+        "design_nets_total": 8880,
+        "design_nets_missing_sample": [],
+        "reader_warning_count": 0,
+        "reader_warning_sample": [],
+        "unannotated_driver_count": 88,
+        "partially_unannotated_driver_count": 0,
+        "floating_driver_count": 88,
+        "floating_driver_sample": [
+          "clkload0/ZN",
+          "clkload1/Z",
+          "clkload10/ZN",
+          "clkload11/ZN",
+          "clkload12/ZN",
+          "clkload13/ZN",
+          "clkload14/ZN",
+          "clkload15/Z",
+          "clkload16/ZN",
+          "clkload17/Z",
+          "clkload18/ZN",
+          "clkload19/ZN",
+          "clkload2/ZN",
+          "clkload20/ZN",
+          "clkload21/ZN",
+          "clkload22/ZN",
+          "clkload23/ZN",
+          "clkload24/ZN",
+          "clkload25/Z",
+          "clkload26/ZN"
+        ],
+        "unannotated_driver_sample": [],
+        "unannotated_driver_detail": [],
+        "partially_unannotated_driver_sample": [],
+        "delay_changed": true,
+        "annotation_complete": true,
+        "annotation_warning": null
+      },
+      "electrical_checks": {
+        "parasitics_source": "spef",
+        "max_transition": {
+          "coverage": "checked",
+          "limit_source": "liberty",
+          "unit": "ns",
+          "violation_count": 0,
+          "net_count": 0,
+          "worst_excess": null,
+          "worst_pin": null
+        },
+        "max_capacitance": {
+          "coverage": "checked",
+          "limit_source": "liberty",
+          "unit": "pF",
+          "violation_count": 0,
+          "net_count": 0,
+          "worst_excess": null,
+          "worst_pin": null
+        },
+        "min_pulse_width": {
+          "coverage": "checked",
+          "limit_source": "liberty",
+          "unit": "ns",
+          "violation_count": 0,
+          "worst_slack_ns": null,
+          "worst_pin": null
+        },
+        "min_period": {
+          "coverage": "checked",
+          "limit_source": "liberty",
+          "unit": "ns",
+          "violation_count": 0,
+          "worst_slack_ns": null,
+          "worst_pin": null
+        }
+      },
+      "clock_propagation": {
+        "clock": "clk",
+        "clock_sinks": 1365,
+        "max_network_latency_ns": 1.146739,
+        "clock_sinks_sample": [
+          "_15236_/CLK",
+          "_15547_/CLK"
+        ],
+        "by_clock": {
+          "clk": {
+            "clock_sinks": 1365,
+            "max_network_latency_ns": 1.146739,
+            "clock_sinks_sample": [
+              "_15236_/CLK",
+              "_15547_/CLK"
+            ]
+          }
+        }
+      },
+      "sdf": null,
+      "deck": {
+        "name": "gf180mcu_fd_sc_mcu9t5v0__ff_n40C_3v60",
+        "content_hash": "sha256:0b48b93d6800da325a2613ff6c0b998b230a1bbd28031f6da592e9ff30066602",
+        "released": false,
+        "path": {
+          "path": null,
+          "scope": "external"
+        }
+      }
+    },
+    {
+      "corner": "ff_125C_3v60",
+      "engine_log": {
+        "invocation_id": "0a44e16d33dd464a92e21f05feba3ae6",
+        "script_name": "sta_decimator__ff_125C_3v60.tcl",
+        "script_path": {
+          "path": "flow/.klt/sta/sta_decimator__ff_125C_3v60.tcl",
+          "scope": "repo"
+        },
+        "script_sha256": "1b579d910381bcac6864c9d7f645616786e32c67c74c05bad99d8fe4595291d3",
+        "metrics_path": {
+          "path": "flow/.klt/sta/decimator__ff_125C_3v60_metrics.json",
+          "scope": "repo"
+        },
+        "argv": [
+          "openroad",
+          "-no_init",
+          "-exit",
+          "-metrics",
+          "flow/.klt/sta/decimator__ff_125C_3v60_metrics.json",
+          "flow/.klt/sta/sta_decimator__ff_125C_3v60.tcl"
+        ],
+        "env_overrides": {
+          "KLT_OPENROAD_INVOCATION_ID": "0a44e16d33dd464a92e21f05feba3ae6",
+          "KLT_OPENROAD_CIDFILE": "flow/.klt/sta/openroad-logs/0a44e16d33dd464a92e21f05feba3ae6/container.cid"
+        },
+        "outcome": "exited",
+        "returncode": 0,
+        "container_id": null,
+        "directory": {
+          "path": "flow/.klt/sta/openroad-logs/0a44e16d33dd464a92e21f05feba3ae6",
+          "scope": "repo"
+        },
+        "stdout_path": {
+          "path": "flow/.klt/sta/openroad-logs/0a44e16d33dd464a92e21f05feba3ae6/stdout.log",
+          "scope": "repo"
+        },
+        "stderr_path": {
+          "path": "flow/.klt/sta/openroad-logs/0a44e16d33dd464a92e21f05feba3ae6/stderr.log",
+          "scope": "repo"
+        },
+        "metadata_path": {
+          "path": "flow/.klt/sta/openroad-logs/0a44e16d33dd464a92e21f05feba3ae6/invocation.json",
+          "scope": "repo"
+        },
+        "retention_errors": []
+      },
+      "worst_slack_ns": 209.906,
+      "total_negative_slack_ns": 0,
+      "worst_hold_slack_ns": -1.58431,
+      "total_negative_hold_slack_ns": -40.2111,
+      "fmax_mhz": 29.2105,
+      "timing_status": "constrained",
+      "constraint_completeness": {
+        "status": "complete",
+        "unconstrained_endpoints": {
+          "status": "ok",
+          "count": 0,
+          "sample": [],
+          "truncated": false,
+          "reason": null
+        },
+        "unclocked_registers": {
+          "status": "ok",
+          "count": 0,
+          "sample": [],
+          "truncated": false,
+          "reason": null
+        },
+        "sample_limit": 20
+      },
+      "liberty_warnings": {
+        "count": 0,
+        "by_code": {
+          "STA-1253": 0,
+          "STA-1311": 0
+        },
+        "sample": [],
+        "sample_limit": 5,
+        "truncated": false
+      },
+      "macro_liberties": [],
+      "setup_violation_count": 0,
+      "hold_violation_count": 59,
+      "worst_setup_path": {
+        "status": "ok",
+        "check_type": "setup",
+        "engine_check_role": "setup",
+        "startpoint": "_16276_/Q",
+        "endpoint": "_16274_/D",
+        "startpoint_register_net": "fc[1]",
+        "endpoint_register_net": "acc[38]",
+        "slack_ns": 209.9063,
+        "consistent_with_aggregate": true,
+        "reason": null,
+        "stages": {
+          "status": "ok",
+          "reason": null,
+          "stages": [
+            {
+              "pin": "_16276_/Q",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__dffq_1",
+              "incr_ns": 2.790569,
+              "path_ns": 4.31291
+            },
+            {
+              "pin": "_08104_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__nor2_1",
+              "incr_ns": 0.36166,
+              "path_ns": 4.67457
+            },
+            {
+              "pin": "_08106_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.693994,
+              "path_ns": 5.368564
+            },
+            {
+              "pin": "_08115_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__nand4_1",
+              "incr_ns": 0.841812,
+              "path_ns": 6.210376
+            },
+            {
+              "pin": "_08130_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__xnor2_1",
+              "incr_ns": 1.349137,
+              "path_ns": 7.559513
+            },
+            {
+              "pin": "place156/Z",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__buf_4",
+              "incr_ns": 0.834807,
+              "path_ns": 8.39432
+            },
+            {
+              "pin": "_08196_/Z",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__and3_1",
+              "incr_ns": 2.115423,
+              "path_ns": 10.509744
+            },
+            {
+              "pin": "_08198_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__nor4_1",
+              "incr_ns": 0.270908,
+              "path_ns": 10.780651
+            },
+            {
+              "pin": "_08199_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__nand4_1",
+              "incr_ns": 1.128978,
+              "path_ns": 11.909629
+            },
+            {
+              "pin": "_10216_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__nor4_1",
+              "incr_ns": 0.479165,
+              "path_ns": 12.388794
+            },
+            {
+              "pin": "_10466_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__nor2_1",
+              "incr_ns": 1.850125,
+              "path_ns": 14.23892
+            },
+            {
+              "pin": "_11121_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__nor2_1",
+              "incr_ns": 0.256486,
+              "path_ns": 14.495406
+            },
+            {
+              "pin": "_11123_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__xnor3_1",
+              "incr_ns": 1.295792,
+              "path_ns": 15.791198
+            },
+            {
+              "pin": "_11200_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__xnor3_1",
+              "incr_ns": 1.140888,
+              "path_ns": 16.932087
+            },
+            {
+              "pin": "_11202_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__xnor3_1",
+              "incr_ns": 1.124638,
+              "path_ns": 18.056725
+            },
+            {
+              "pin": "_11203_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai33_1",
+              "incr_ns": 0.951484,
+              "path_ns": 19.008209
+            },
+            {
+              "pin": "_11236_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__xnor2_1",
+              "incr_ns": 0.51949,
+              "path_ns": 19.527699
+            },
+            {
+              "pin": "_11237_/Z",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__xor2_1",
+              "incr_ns": 0.573092,
+              "path_ns": 20.10079
+            },
+            {
+              "pin": "_11238_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__nand3_1",
+              "incr_ns": 0.325075,
+              "path_ns": 20.425865
+            },
+            {
+              "pin": "_11243_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.575417,
+              "path_ns": 21.001284
+            },
+            {
+              "pin": "_11248_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi22_1",
+              "incr_ns": 0.379664,
+              "path_ns": 21.380947
+            },
+            {
+              "pin": "_11292_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.541123,
+              "path_ns": 21.92207
+            },
+            {
+              "pin": "_11339_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.276957,
+              "path_ns": 22.199028
+            },
+            {
+              "pin": "_11397_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.510935,
+              "path_ns": 22.709963
+            },
+            {
+              "pin": "_11464_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.297147,
+              "path_ns": 23.007111
+            },
+            {
+              "pin": "_11532_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.503357,
+              "path_ns": 23.510468
+            },
+            {
+              "pin": "_11605_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.293717,
+              "path_ns": 23.804184
+            },
+            {
+              "pin": "_11667_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.585544,
+              "path_ns": 24.389729
+            },
+            {
+              "pin": "_11708_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.317367,
+              "path_ns": 24.707096
+            },
+            {
+              "pin": "_11738_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.559956,
+              "path_ns": 25.267052
+            },
+            {
+              "pin": "_11757_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.2801,
+              "path_ns": 25.547152
+            },
+            {
+              "pin": "_11767_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.614033,
+              "path_ns": 26.161184
+            },
+            {
+              "pin": "_11774_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi221_1",
+              "incr_ns": 0.414873,
+              "path_ns": 26.576057
+            },
+            {
+              "pin": "_11776_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai31_1",
+              "incr_ns": 1.011047,
+              "path_ns": 27.587105
+            },
+            {
+              "pin": "_11780_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai211_1",
+              "incr_ns": 0.528461,
+              "path_ns": 28.115566
+            },
+            {
+              "pin": "_11784_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.504725,
+              "path_ns": 28.620291
+            },
+            {
+              "pin": "_11788_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.329813,
+              "path_ns": 28.950104
+            },
+            {
+              "pin": "_11791_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.487159,
+              "path_ns": 29.437262
+            },
+            {
+              "pin": "_11793_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.334861,
+              "path_ns": 29.772123
+            },
+            {
+              "pin": "_11795_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.463059,
+              "path_ns": 30.235182
+            },
+            {
+              "pin": "_11797_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.327397,
+              "path_ns": 30.562578
+            },
+            {
+              "pin": "_11799_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.435957,
+              "path_ns": 30.998537
+            },
+            {
+              "pin": "_11801_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.373127,
+              "path_ns": 31.371664
+            },
+            {
+              "pin": "_11803_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.409305,
+              "path_ns": 31.780968
+            },
+            {
+              "pin": "_11806_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.319865,
+              "path_ns": 32.100834
+            },
+            {
+              "pin": "_11808_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.459213,
+              "path_ns": 32.560047
+            },
+            {
+              "pin": "_11810_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai21_1",
+              "incr_ns": 0.318483,
+              "path_ns": 32.878529
+            },
+            {
+              "pin": "_11811_/Z",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__and3_1",
+              "incr_ns": 0.529308,
+              "path_ns": 33.407837
+            },
+            {
+              "pin": "_11813_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__oai31_1",
+              "incr_ns": 0.780549,
+              "path_ns": 34.188385
+            },
+            {
+              "pin": "_14898_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.226247,
+              "path_ns": 34.414635
+            },
+            {
+              "pin": "_14922_/Z",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__or2_1",
+              "incr_ns": 0.510155,
+              "path_ns": 34.924789
+            },
+            {
+              "pin": "_14924_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi221_1",
+              "incr_ns": 0.574399,
+              "path_ns": 35.499187
+            },
+            {
+              "pin": "_16274_/D",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__dffq_1",
+              "incr_ns": 0.0,
+              "path_ns": 35.499187
+            }
+          ]
+        }
+      },
+      "worst_hold_path": {
+        "status": "ok",
+        "check_type": "hold",
+        "engine_check_role": "hold",
+        "startpoint": "din",
+        "endpoint": "_16429_/D",
+        "startpoint_register_net": null,
+        "endpoint_register_net": "i1[0]",
+        "slack_ns": -1.58431,
+        "consistent_with_aggregate": true,
+        "reason": null,
+        "stages": {
+          "status": "ok",
+          "reason": null,
+          "stages": [
+            {
+              "pin": "din",
+              "cell": "in",
+              "incr_ns": 0.0,
+              "path_ns": 0.0
+            },
+            {
+              "pin": "_15071_/ZN",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__aoi21_1",
+              "incr_ns": 0.118757,
+              "path_ns": 0.118757
+            },
+            {
+              "pin": "_16429_/D",
+              "cell": "gf180mcu_fd_sc_mcu9t5v0__dffq_1",
+              "incr_ns": 0.0,
+              "path_ns": 0.118757
+            }
+          ]
+        }
+      },
+      "worst_paths_by_group": {
+        "status": "ok",
+        "reason": null,
+        "setup": [
+          {
+            "check_type": "setup",
+            "engine_check_role": "setup",
+            "startpoint": "_16276_/Q",
+            "endpoint": "_16274_/D",
+            "startpoint_register_net": "fc[1]",
+            "endpoint_register_net": "acc[38]",
+            "slack_ns": 209.9063
+          }
+        ],
+        "hold": [
+          {
+            "check_type": "hold",
+            "engine_check_role": "hold",
+            "startpoint": "din",
+            "endpoint": "_16429_/D",
+            "startpoint_register_net": null,
+            "endpoint_register_net": "i1[0]",
+            "slack_ns": -1.58431
+          }
+        ]
+      },
+      "clock_skew_ns": 0.04671,
+      "estimated_power_mw": 4.3463,
+      "power_basis": {
+        "activity_source": "engine_default",
+        "activity": null,
+        "duty": null,
+        "parasitics": "spef_annotated"
+      },
+      "spef_annotation": {
+        "nets_annotated": 8880,
+        "nets_total": 8880,
+        "design_nets_annotated": 8880,
+        "design_nets_total": 8880,
+        "design_nets_missing_sample": [],
+        "reader_warning_count": 0,
+        "reader_warning_sample": [],
+        "unannotated_driver_count": 88,
+        "partially_unannotated_driver_count": 0,
+        "floating_driver_count": 88,
+        "floating_driver_sample": [
+          "clkload0/ZN",
+          "clkload1/Z",
+          "clkload10/ZN",
+          "clkload11/ZN",
+          "clkload12/ZN",
+          "clkload13/ZN",
+          "clkload14/ZN",
+          "clkload15/Z",
+          "clkload16/ZN",
+          "clkload17/Z",
+          "clkload18/ZN",
+          "clkload19/ZN",
+          "clkload2/ZN",
+          "clkload20/ZN",
+          "clkload21/ZN",
+          "clkload22/ZN",
+          "clkload23/ZN",
+          "clkload24/ZN",
+          "clkload25/Z",
+          "clkload26/ZN"
+        ],
+        "unannotated_driver_sample": [],
+        "unannotated_driver_detail": [],
+        "partially_unannotated_driver_sample": [],
+        "delay_changed": true,
+        "annotation_complete": true,
+        "annotation_warning": null
+      },
+      "electrical_checks": {
+        "parasitics_source": "spef",
+        "max_transition": {
+          "coverage": "checked",
+          "limit_source": "liberty",
+          "unit": "ns",
+          "violation_count": 0,
+          "net_count": 0,
+          "worst_excess": null,
+          "worst_pin": null
+        },
+        "max_capacitance": {
+          "coverage": "checked",
+          "limit_source": "liberty",
+          "unit": "pF",
+          "violation_count": 0,
+          "net_count": 0,
+          "worst_excess": null,
+          "worst_pin": null
+        },
+        "min_pulse_width": {
+          "coverage": "checked",
+          "limit_source": "liberty",
+          "unit": "ns",
+          "violation_count": 0,
+          "worst_slack_ns": null,
+          "worst_pin": null
+        },
+        "min_period": {
+          "coverage": "checked",
+          "limit_source": "liberty",
+          "unit": "ns",
+          "violation_count": 0,
+          "worst_slack_ns": null,
+          "worst_pin": null
+        }
+      },
+      "clock_propagation": {
+        "clock": "clk",
+        "clock_sinks": 1365,
+        "max_network_latency_ns": 1.561065,
+        "clock_sinks_sample": [
+          "_15236_/CLK",
+          "_15547_/CLK"
+        ],
+        "by_clock": {
+          "clk": {
+            "clock_sinks": 1365,
+            "max_network_latency_ns": 1.561065,
+            "clock_sinks_sample": [
+              "_15236_/CLK",
+              "_15547_/CLK"
+            ]
+          }
+        }
+      },
+      "sdf": null,
+      "deck": {
+        "name": "gf180mcu_fd_sc_mcu9t5v0__ff_125C_3v60",
+        "content_hash": "sha256:b64f32b397097f2046e66ce7f9a4aaffc9a80c4c0bfd3c77385727268e81a016",
+        "released": false,
+        "path": {
+          "path": null,
+          "scope": "external"
+        }
+      }
+    }
+  ],
+  "spef_content_hash": "sha256:a44bd70ccc18b248eb9eeba3ac7ca3a5b6122682ff2de4b8128d376d6680ba25"
+}

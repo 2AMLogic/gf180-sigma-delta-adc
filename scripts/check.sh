@@ -101,6 +101,7 @@ rtl_cmd() {
 
 step "readme-pins" readme_pins
 step "reuse-check" python3 -I scripts/reuse-check.py
+step "erc-rerun-command" python3 -IB flow/test_erc_command.py
 step "behavioral-tests" unit_tests "$BEHAVIORAL_DIR"
 step "analysis-tests" unit_tests "$ANALYSIS_DIR"
 step "decimator-coef-regen" rtl_cmd coef verification/decimator/gen_coef.py --check
