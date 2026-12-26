@@ -8,22 +8,30 @@ Usage (from the repository root, numpy not needed):
     python3 sim/record_subblocks.py <bench> <scratch>/report.json
 
 ``<bench>`` is ``clkgen``, ``comparator``, ``ota_ac``, ``ota_slew``,
-``ota_range``, ``ota_settle``, ``ota_settle_mimff``, ``ota_settle_mimss`` or
-``dac_sign``; the ``ota_*`` benches live under ``sim/ota``.  The two ``_mim*``
-requests run the ``ota_settle`` deck at the other two MIM corners.
-``dac_sign`` (``sim/modulator``) is a single nominal point, not a PVT grid.  Writes,
-without overwriting, ``sim/<dir>/records/<id>-<bench>.md`` and
-``<id>-<bench>.report.json.gz``.  A grid with a missing point, an errored
+``ota_range``, ``ota_settle``, ``ota_settle_mimff``, ``ota_settle_mimss``,
+``dac_sign``, ``equiv_dc``, ``equiv_tone``, ``equiv_dc_fine`` or
+``swing_tone``; the ``ota_*`` benches live under ``sim/ota`` and the last
+five under ``sim/modulator``.  The two ``_mim*`` requests run the
+``ota_settle`` deck at the other two MIM corners.  ``dac_sign`` is a single
+nominal point and the ``equiv_*`` benches three anchor points, not a PVT
+grid; ``swing_tone`` is the 45 PVT points at each of the three MIM sections.
+``swing_tone`` uses the newest ``ota_range.report.json.gz`` by default;
+pass ``--range-report PATH`` to replay a specific range characterization.
+Use ``--supersedes NOTE`` to name a prior record and explain a correction.
+Writes, without overwriting, ``sim/<dir>/records/<id>-<bench>.md``
+and ``<id>-<bench>.report.json.gz``.  A grid with a missing point, an errored
 point or a missed limit is recorded as such and the script exits 1.
 """
 
 from __future__ import annotations
 
+import argparse
 import datetime
 import gzip
 import hashlib
 import io
 import json
+import math
 import re
 import subprocess
 import sys
@@ -33,11 +41,19 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "sim" / "analysis"))
 import clkgen_eval  # noqa: E402
 import dac_sign_eval  # noqa: E402
+import equiv_eval  # noqa: E402
 import range_eval  # noqa: E402
 import settling_eval  # noqa: E402
+import swing_eval  # noqa: E402
 
 GRID = [(p, t, v) for p in ("typical", "ff", "ss", "fs", "sf")
         for t in (-40, 27, 125) for v in (2.97, 3.3, 3.63)]
+ANCHORS = [("typical", 27, 3.3), ("ss", 125, 2.97), ("ff", -40, 3.63)]
+MIM = (("mimcap_typical", ""), ("mimcap_ff", "_mimff"), ("mimcap_ss", "_mimss"))
+SWING_GRID = [(p + suffix, t, v) for p in ("typical", "ff", "ss", "fs", "sf")
+              for _, suffix in MIM for t in (-40, 27, 125) for v in (2.97, 3.3, 3.63)]
+GRIDS = {"dac_sign": [("typical", 27, 3.3)], "equiv_dc": ANCHORS, "equiv_tone": ANCHORS,
+         "equiv_dc_fine": ANCHORS, "swing_tone": SWING_GRID}
 
 # (name, unit, scale, lower limit, upper limit) in SI units.  Deadtime is the
 # issue #3 requirement; the others are design targets of this bench, not
@@ -82,15 +98,39 @@ RANGE = [
     ("edge6_n_v", "V", 1, None, None),
     ("node_range_v", "V", 1, None, None),
 ]
+# the ideal-phase deck against sd_mod from reset (sim/analysis/equiv_eval.py):
+# the settled-state limit is 1 mV (0.14 % of the smallest per-node range on the
+# grid). The first split may occur within the trip region. Every decision on
+# each deck must agree with its own x2 outside that region. Both per-node and
+# differential envelopes may differ by 5 % of the reference.
+EQUIV = [("clocks", "", 1, equiv_eval.BENCH_CLOCKS, equiv_eval.BENCH_CLOCKS),
+         ("matched_clocks", "", 1, None, None),
+         ("x1_diff_max_v", "mV", 1e3, None, 1e-3), ("x2_diff_max_v", "mV", 1e3, None, 1e-3),
+         ("decision_mismatches", "", 1, None, None),
+         ("ref_decision_errors", "", 1, None, 0), ("fast_decision_errors", "", 1, None, 0),
+         ("first_mismatch_abs_x2_v", "mV", 1e3, None, equiv_eval.TRIP_V)] + [
+    (f"{n}_envelope_diff_v", "mV", 1e3, None, None) for n in equiv_eval.ENVELOPES] + [
+    (f"{n}_envelope_diff_frac", "", 1, None, 0.05) for n in equiv_eval.ENVELOPES]
+# spec row 2.9: both fractions are 70 %; the range comes from the ota_range record
+SWING = [(f"{n}_{k}_v", "V", 1, None, None) for n in swing_eval.NODES for k in ("min", "max")] + [
+    (f"{n}_range_frac", "", 1, None, swing_eval.LIMIT) for n in swing_eval.NODES] + [
+    (f"{k}_min_v", "V", 1, None, None) for k in swing_eval.INTEGRATORS] + [
+    (f"{k}_max_v", "V", 1, None, None) for k in swing_eval.INTEGRATORS] + [
+    (f"{k}_vdd_frac", "", 1, None, swing_eval.LIMIT) for k in swing_eval.INTEGRATORS] + [
+    ("idd_avg", "mA", 1e3, None, None), ("capture_end_s", "ms", 1e3, None, None)]
 # benches whose figures come from the waveform: (reduction, figures)
 WAVEFORM = {"clkgen": (clkgen_eval.evaluate, CLKGEN),
             "ota_settle": (settling_eval.evaluate, SETTLE),
             "ota_settle_mimff": (settling_eval.evaluate, SETTLE),
             "ota_settle_mimss": (settling_eval.evaluate, SETTLE),
-            "dac_sign": (dac_sign_eval.evaluate, DAC_SIGN)}
+            "dac_sign": (dac_sign_eval.evaluate, DAC_SIGN),
+            "equiv_dc": (equiv_eval.evaluate, EQUIV),
+            "equiv_tone": (equiv_eval.evaluate, EQUIV),
+            "equiv_dc_fine": (equiv_eval.evaluate, EQUIV)}
 # benches reduced from their own per-corner measurement values
 VALUES = {"ota_range": (range_eval.evaluate, RANGE)}
-REDUCTIONS = {**WAVEFORM, **VALUES}
+VALUES_SWING = {"swing_tone": (None, SWING)}  # reduced in main: it needs vdd and the linear range too
+REDUCTIONS = {**WAVEFORM, **VALUES, **VALUES_SWING}
 
 
 def text(data: bytes) -> str:
@@ -100,19 +140,119 @@ def text(data: bytes) -> str:
 
 
 def includes(deck: Path, data: bytes) -> list:
-    """The committed netlists a bench deck pulls in, from the deck's bytes ``data``."""
+    """The committed netlists a bench deck pulls in (not the PDK's ``$PDK_ROOT``),
+    from the deck's bytes ``data``."""
     return [(deck.parent / m).resolve() for m in
-            re.findall(r'^\.include "(\.\./[^"]+)"', text(data), re.M)]
+            re.findall(r'^\.include "([^$"][^"]*)"', text(data), re.M)]
+
+
+def bench_inputs(request_path, report):
+    """Read the grading request and verify the deck and local includes against klt's hashes."""
+    request_data = request_path.read_bytes()
+    request = json.loads(text(request_data))
+    deck = request_path.parent / request["netlist"]
+    relative = deck.relative_to(ROOT).as_posix()
+    reported = report.get("netlist") or {}
+    if reported.get("scope") != "repo" or reported.get("path") != relative:
+        raise SystemExit(f"report netlist {reported} does not identify {relative}")
+
+    netlists = {}
+    pending = [deck]
+    while pending:
+        path = pending.pop()
+        if path not in netlists:
+            data = path.read_bytes()
+            netlists[path] = data
+            pending.extend(includes(path, data))
+    env = report.get("environment", {})
+    closure = {entry["path"]: entry.get("sha256") for entry in env.get("netlist_closure", [])
+               if entry.get("scope") == "repo"}
+    actual = {path.relative_to(ROOT).as_posix(): sha(data) for path, data in netlists.items()}
+    source = report.get("provenance", {}).get("input", {}).get("content_hash")
+    if (env.get("netlist_sha256", actual[relative]) != actual[relative]
+            or (source is not None and source != "sha256:" + actual[relative])):
+        raise SystemExit(f"reported netlist hash differs from {relative}")
+    if actual != closure:
+        different = sorted({name for name, _ in actual.items() ^ closure.items()})
+        raise SystemExit("reported netlist closure differs from checkout: " + ", ".join(different))
+    return request, request_data, netlists
+
+
+def measurement_specs(request):
+    """klt names step-local measurements as <step>.<name> in each corner."""
+    specs = {m["name"]: m for m in request["measurements"]}
+    for step in request.get("analysis_steps", []):
+        specs.update({f"{step['name']}.{m['name']}": m for m in step["measurements"]})
+    return specs
+
+
+def corner_measurements(corner, specs):
+    """Read required measurements in their declared units and apply the grading limits."""
+    rows = corner.get("measurements", [])
+    measured = {m["name"]: m for m in rows}
+    if len(rows) != len(measured):
+        raise ValueError("duplicate measurement")
+    values, fails = {}, []
+    for name, spec in specs.items():
+        m = measured.get(name)
+        if m is None or m.get("unit") != spec["unit"]:
+            raise ValueError(f"expected {name} in {spec['unit']}")
+        value = m.get("value")
+        if value is not None and (type(value) not in (float, int) or not math.isfinite(value)):
+            raise ValueError(f"invalid {name} value")
+        values[name] = value
+        limits = spec.get("limits", {})
+        if (m.get("status") != "pass" or value is None
+                or ("min" in limits and value < limits["min"]) or ("max" in limits and value > limits["max"])):
+            fails.append(name)
+    return values, fails
+
+
+def linear_ranges(path: Path | None) -> tuple[dict, str, str]:
+    """Per-point node ranges, filename and digest from the same compressed OTA report.
+
+    The range bench instantiates no MIM capacitor, so one range per PVT point
+    serves every MIM section; both integrators use the same ``sd_ota``.
+    """
+    if path is None:
+        records = (ROOT / "sim" / "ota" / "records").glob("*-ota_range.report.json.gz")
+        path = max(records, default=None)
+        if path is None:
+            raise SystemExit("no ota_range record: the swing fractions need the linear range")
+    data = path.read_bytes()
+    report = json.loads(gzip.decompress(data))
+    request_path = ROOT / "sim" / "ota" / "testbench" / "ota_range.request.json"
+    request, _, _ = bench_inputs(request_path, report)
+    specs = measurement_specs(request)
+    out = {}
+    for c in report["corners"]:
+        values, _ = corner_measurements(c, specs)
+        node_range = range_eval.evaluate(values)["node_range_v"]
+        out[(c["process"], c["temperature_c"], c["supply_v"]["vdd"])] = dict.fromkeys(swing_eval.NODES, node_range)
+    return out, path.name, sha(data)
+
+
+def swing_figures(values, vdd, linear_range_v):
+    """``swing_eval.from_extrema`` over one corner's ``.meas`` extrema."""
+    extrema = {s: (values.get(f"{s}_min"), values.get(f"{s}_max"))
+               for s in swing_eval.NODES + swing_eval.INTEGRATORS}
+    out = swing_eval.from_extrema(extrema, vdd, linear_range_v)
+    out["idd_avg"] = values.get("idd_avg")
+    return out
 
 
 def mim_sections(request: dict) -> list:
     """The MIM library sections a request selects, over all its process corners.
 
-    Raises ``ValueError`` if any corner selects none, where the library default
-    would apply silently; call it only for a bench that instantiates a MIM.
+    Both corner forms are read: ``corners.process`` and the explicit
+    ``corners.units`` list.  Raises ``ValueError`` if any corner selects none,
+    where the library default would apply silently; call it only for a bench
+    that instantiates a MIM.
     """
     found = set()
-    for p in request["corners"]["process"]:
+    corners = list(request["corners"].get("process", [])) + [
+        u["process"] for u in request["corners"].get("units", [])]
+    for p in corners:
         sections = p.get("sections", []) if isinstance(p, dict) else []
         mim = [s for s in sections if s.startswith("mimcap_")]
         if not mim:
@@ -137,23 +277,37 @@ def scrub(node):
     return node
 
 
-def main(block: str, report_path: str) -> int:
-    folder = "ota" if block.startswith("ota_") else block
-    grid = GRID
-    if block == "dac_sign":
-        folder, grid = "modulator", [("typical", 27, 3.3)]
+def main(block: str, report_path: str, range_report: Path | None = None, supersedes: str | None = None) -> int:
+    folder = {"dac_sign": "modulator", "equiv_dc": "modulator", "equiv_tone": "modulator",
+              "equiv_dc_fine": "modulator", "swing_tone": "modulator"}.get(
+                  block, "ota" if block.startswith("ota_") else block)
+    grid = GRIDS.get(block, GRID)
     bench = ROOT / "sim" / folder / "testbench"
-    report = json.loads(Path(report_path).read_text())
+    if block in VALUES_SWING:
+        ranges, range_name, range_digest = linear_ranges(range_report)
+    elif range_report is not None:
+        raise SystemExit("--range-report applies only to a swing bench")
+    payload = Path(report_path)
+    report = json.loads(gzip.decompress(payload.read_bytes()) if payload.suffix == ".gz" else payload.read_text())
     if report.get("error"):
         raise SystemExit(f"report is an error envelope: {report['error']}")
-    points, problems, waves = {}, [], {}
+    request_path = bench / f"{block}.request.json"
+    request, request_data, netlists = bench_inputs(request_path, report)
+    specs = measurement_specs(request)
+    points, problems, waves, incomplete = {}, [], {}, {}
     for c in report["corners"]:
         key = (c["process"], c["temperature_c"], c["supply_v"]["vdd"])
-        if key in points:
+        if key in points or key in incomplete:
             problems.append(f"duplicate point {c['corner_id']}")
-        meas = {m["name"]: m for m in c["measurements"]}
-        values = {n: m.get("value") for n, m in meas.items()}
-        fails = [n for n, m in meas.items() if m.get("status") != "pass"]
+        try:
+            values, fails = corner_measurements(c, specs)
+            if block in VALUES_SWING and "capture_end_s" in fails:
+                required = specs["capture_end_s"]["limits"]["min"]
+                raise ValueError(f"capture_end_s={values['capture_end_s']} (requires {required} s)")
+        except ValueError as exc:
+            incomplete[key] = str(exc)
+            problems.append(f"{c['corner_id']}: incomplete: {exc}")
+            continue
         if block in WAVEFORM:
             wf = (c.get("artifacts") or {}).get("waveform")
             try:
@@ -169,6 +323,12 @@ def main(block: str, report_path: str) -> int:
                 values.update(VALUES[block][0](values))
             except ValueError as exc:
                 problems.append(f"{c['corner_id']}: no {block} figures ({exc})")
+        elif block in VALUES_SWING:
+            # a swing point's process name carries its MIM section (typical_mimff)
+            try:
+                values.update(swing_figures(values, key[2], ranges[(key[0].split("_")[0], key[1], key[2])]))
+            except (ValueError, KeyError) as exc:
+                problems.append(f"{c['corner_id']}: no {block} figures ({exc})")
         if block in REDUCTIONS:
             for name, _, _, lo, hi in REDUCTIONS[block][1]:
                 v = values.get(name)
@@ -180,25 +340,22 @@ def main(block: str, report_path: str) -> int:
         if any(v is None for v in values.values()):
             problems.append(f"{c['corner_id']}: unmeasured value")
         points[key] = (values, fails, [d["code"] for d in c.get("diagnostics", [])])
-    problems += [f"missing point {k}" for k in grid if k not in points]
+    problems += [f"missing point {k}" for k in grid if k not in points and k not in incomplete]
 
-    request_path = bench / f"{block}.request.json"
-    request_data = request_path.read_bytes()
-    request = json.loads(text(request_data))
     if block in REDUCTIONS:
         figures = REDUCTIONS[block][1]
         columns = [(n, u, s) for n, u, s, _, _ in figures]
         limits = [(n, u, None if lo is None else lo * s, None if hi is None else hi * s)
                   for n, u, s, lo, hi in figures]
+        if block in VALUES_SWING:
+            limits.append(("capture_end_s", "ms", specs["capture_end_s"]["limits"]["min"] * 1e3, None))
     else:
         units = {"dB": ("dB", 1), "Hz": ("MHz", 1e-6), "deg": ("deg", 1), "rad": ("rad", 1),
                  "V/us": ("V/us", 1), "s": ("ns", 1e9), "V": ("mV", 1e3), "A": ("uA", 1e6), "ratio": ("", 1)}
         columns, limits = [], []
-        for m in report["corners"][0]["measurements"]:
+        for m in request["measurements"]:
             u, s = units[m["unit"]]
             columns.append((m["name"], u, s))
-        for m in request["measurements"]:
-            u, s = units[m.get("unit", "V")]
             lim = m.get("limits", {})
             limits.append((m["name"], u,
                            lim["min"] * s if "min" in lim else None,
@@ -220,16 +377,32 @@ def main(block: str, report_path: str) -> int:
     worker = (env.get("remote") or {}).get("worker_environment") or {}
     pdk_cmp = (worker.get("pdk_stamp_comparison") or {}).get("status")
     build = worker.get("engine_build_comparison") or {}
-    deck = bench / request["netlist"]
-    deck_data = deck.read_bytes()
-    netlists = [(p, p.read_bytes()) for p in includes(deck, deck_data)]
-    netlists += [(deck, deck_data), (request_path, request_data)]
-    mim = any("cap_mim" in text(data) for _, data in netlists[:-1])
+    mim = any("cap_mim" in text(data) for data in netlists.values())
     selected = ", ".join(f"`{s}`" for s in mim_sections(request)) if mim else ""
-    sections = (f"{selected} only, at every point of this record"
-                if mim else "none (no capacitor model instantiated; bench loads are ideal)")
-    lines = [f"# {block} {'PVT' if grid is GRID else 'single-point'} record {rid}", "",
-             f"- **Verdict**: {status} ({len(points)}/{len(grid)} points, {missed} with a missed limit, "
+    if grid is SWING_GRID:
+        sections = f"{selected}, one section per point (the process name's suffix)"
+    else:
+        sections = (f"{selected} only, at every point of this record"
+                    if mim else "none (no capacitor model instantiated; bench loads are ideal)")
+    kind = ("PVT" if grid is GRID else "PVT x MIM" if grid is SWING_GRID
+            else "anchor-points" if grid is ANCHORS else "single-point")
+    head = [f"# {block} {kind} record {rid}", ""]
+    if supersedes:
+        head.append(f"- **Supersedes** {supersedes}")
+    if block in VALUES_SWING:
+        head += ["- **Deck**: `sd_mod_fast` uses ideal phases. The comparison with `sd_mod` covers"
+                 " 120 post-reset clocks (29.30 µs) at three typical-MIM anchors, at DC and on the"
+                 " rising tone up to 0.293 V differential. In those captures the nominal anchor passes,"
+                 " the slow anchor has a 13 % differential x1 envelope error,"
+                 " and the fast anchor's x2 node envelopes differ by up to 33 %."
+                 " Equivalence at the 1.6 V peak and at other MIM sections"
+                 " remains unverified.",
+                 f"- **OTA range input**: `{range_name}` sha256 `{range_digest}`"]
+    coverage = f"{len(points)}/{len(grid)} points"
+    if incomplete:
+        coverage += f" graded, {len(incomplete)} incomplete"
+    lines = [*head,
+             f"- **Verdict**: {status} ({coverage}, {missed} with a missed limit, "
              f"{len(problems)} run problems)",
              "- **Evidence class**: transistor-level ngspice, pre-layout schematic netlist",
              f"- **PDK**: gf180mcuD, `{json.dumps(prov.get('pdk', {}).get('version'))}`"
@@ -240,14 +413,20 @@ def main(block: str, report_path: str) -> int:
              + f"; klt `{prov.get('klt_version') or prov.get('tool', {}).get('version')}`",
              f"- **Batch job**: `{env.get('remote', {}).get('job_id')}`" if env.get("remote")
              else "- **Batch job**: none (run locally)",
-             "- **Model sections**: MOS "
-             + ("`typical` (tt) / `ff` / `ss` / `fs` / `sf`" if grid is GRID else "`typical` (tt)")
-             + " from `libs.tech/ngspice/sm141064.ngspice` with `design.ngspice`; MIM: "
-             + (sections if grid is GRID or not mim else selected),
-             "- **Grid**: process x (-40, 27, 125) C x (2.97, 3.30, 3.63) V" if grid is GRID
-             else "- **Grid**: one nominal point (typical/27C/3.30V); this is not PVT evidence",
-             ""]
-    lines += [f"- `{p.relative_to(ROOT)}` sha256 `{sha(data)}`" for p, data in netlists]
+             "- **Requested model sections**: MOS "
+              + ("`typical` (tt) / `ff` / `ss` / `fs` / `sf`" if grid is GRID or grid is SWING_GRID
+                 else "`typical` (tt) / `ss` / `ff`" if grid is ANCHORS else "`typical` (tt)")
+              + " from `libs.tech/ngspice/sm141064.ngspice` with `design.ngspice`; MIM: "
+              + (sections if grid is GRID or not mim else selected),
+              "- **Grid**: process x (-40, 27, 125) C x (2.97, 3.30, 3.63) V" if grid is GRID
+              else "- **Grid**: process x (-40, 27, 125) C x (2.97, 3.30, 3.63) V x MIM (typical, ff, ss)"
+              if grid is SWING_GRID
+              else "- **Grid**: three anchor points (typical/27C/3.30V, ss/125C/2.97V, ff/-40C/3.63V); not the 45-point grid"
+              if grid is ANCHORS
+              else "- **Grid**: one nominal point (typical/27C/3.30V); this is not PVT evidence",
+              ""]
+    lines += [f"- `{p.relative_to(ROOT)}` sha256 `{sha(data)}`" for p, data in netlists.items()]
+    lines += [f"- Grading request `{request_path.relative_to(ROOT)}` sha256 `{sha(request_data)}`"]
     lines += ["", "## Limits", "", "| Figure | Unit | Min | Max |", "|---|---|---:|---:|"]
     lines += [f"| {n} | {u} | {'' if lo is None else f'{lo:g}'} | {'' if hi is None else f'{hi:g}'} |"
               for n, u, lo, hi in limits if lo is not None or hi is not None]
@@ -267,6 +446,9 @@ def main(block: str, report_path: str) -> int:
               + " | Missed | Diagnostics |",
               "|---|" + "---:|" * len(columns) + "---|---|"]
     for k in grid:
+        if k in incomplete:
+            lines.append(f"| {label(k)} | INCOMPLETE ({incomplete[k]}) |")
+            continue
         if k not in points:
             lines.append(f"| {label(k)} | MISSING |")
             continue
@@ -289,4 +471,10 @@ def main(block: str, report_path: str) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(*sys.argv[1:]))
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("bench")
+    parser.add_argument("report", help="klt report JSON or archived .report.json.gz")
+    parser.add_argument("--range-report", type=Path, help="specific ota_range.report.json.gz for swing")
+    parser.add_argument("--supersedes", metavar="NOTE", help="prior record and reason for this correction")
+    args = parser.parse_args()
+    sys.exit(main(args.bench, args.report, args.range_report, args.supersedes))

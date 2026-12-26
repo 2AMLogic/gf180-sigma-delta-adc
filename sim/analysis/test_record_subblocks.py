@@ -10,6 +10,7 @@ import gzip
 import hashlib
 import io
 import json
+import math
 import shutil
 import subprocess
 import sys
@@ -21,6 +22,7 @@ from unittest import mock
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "sim"))
 import record_subblocks  # noqa: E402
+from test_equiv import waveform as equiv_waveform  # noqa: E402
 
 PHASES = ("phi1", "phi1b", "phi1d", "phi1db", "phi2", "phi2b", "phi2d", "phi2db")
 SLEW_PAYLOAD = "20261226-063448-bd63c20-ota_slew.report.json.gz"
@@ -48,7 +50,25 @@ class RecorderFixture(unittest.TestCase):
     def mirror(self, bench):
         """Copy a testbench directory and the committed netlists under the temporary ROOT."""
         for d in (bench, REPO / "design" / "netlist"):
-            shutil.copytree(d, self.root / d.relative_to(REPO))
+            shutil.copytree(d, self.root / d.relative_to(REPO), dirs_exist_ok=True)
+
+    def waveform_report(self, block, corners):
+        """Give synthetic waveforms the same report schema as klt, for the fixture deck."""
+        folder = "clkgen" if block == "clkgen" else "modulator"
+        source = min((REPO / "sim" / folder / "records").glob(f"*-{block}.report.json.gz"))
+        report = json.loads(gzip.decompress(source.read_bytes()))
+        for c in corners:
+            c["measurements"] = report["corners"][0]["measurements"]
+        report["corners"] = corners
+        env = report["environment"]
+        for entry in env["netlist_closure"]:
+            if entry.get("scope") == "repo":
+                entry["sha256"] = hashlib.sha256((self.root / entry["path"]).read_bytes()).hexdigest()
+        env["netlist_sha256"] = env["netlist_closure"][0]["sha256"]
+        report["provenance"]["input"]["content_hash"] = "sha256:" + env["netlist_sha256"]
+        path = self.root / "report.json"
+        path.write_text(json.dumps(report))
+        return path
 
     def record(self, block, folder):
         """The one Markdown record the recorder wrote."""
@@ -100,7 +120,7 @@ class RecorderReadsOnceTest(RecorderFixture):
         self.assertEqual(seen, [request], "the recorder never read the request")
         self.assertEqual(rc, 0)
         self.assertIn("| slew_v_per_us | V/us | 20 |  |", text)
-        self.assertIn(f"- `sim/ota/testbench/ota_slew.request.json` sha256 "
+        self.assertIn(f"- Grading request `sim/ota/testbench/ota_slew.request.json` sha256 "
                       f"`{hashlib.sha256(original).hexdigest()}`", text)
 
     def test_a_waveform_replaced_after_its_first_read_cannot_split_figures_from_digest(self):
@@ -114,8 +134,7 @@ class RecorderReadsOnceTest(RecorderFixture):
         corner = {"corner_id": "typical/3.300V/27C", "process": "typical", "temperature_c": 27,
                   "supply_v": {"vdd": 3.3}, "measurements": [], "status": "pass",
                   "artifacts": {"waveform": str(wave)}}
-        report = self.root / "report.json"
-        report.write_text(json.dumps({"corners": [corner]}))
+        report = self.waveform_report("clkgen", [corner])
         reduced = []
 
         def stub(w, vdd):
@@ -134,6 +153,149 @@ class RecorderReadsOnceTest(RecorderFixture):
         self.assertEqual(reduced, [json.loads(original)])
         self.assertIn(f"- {corner['corner_id']}: `{hashlib.sha256(original).hexdigest()}`", text)
 
+    def test_swing_replays_the_selected_range_and_digests_the_bytes_used(self):
+        self.mirror(REPO / "sim" / "modulator" / "testbench")
+        self.mirror(REPO / "sim" / "ota" / "testbench")
+        records = self.root / "sim" / "ota" / "records"
+        records.mkdir(parents=True)
+        name = "20261226-065003-bd63c20-ota_range.report.json.gz"
+        original = (REPO / "sim" / "ota" / "records" / name).read_bytes()
+        selected = records / name
+        selected.write_bytes(original)
+        (records / "later-ota_range.report.json.gz").write_bytes(b"unrelated newer report")
+        seen = self.replace_after_first_read(selected, b"replacement")
+        shard = REPO / "sim/modulator/records/20261226-134136-c85b1f8-swing_tone.report.json.gz"
+        report = json.loads(gzip.decompress(shard.read_bytes()))
+        # The archived extrema predate the endpoint measurement. Add synthetic timing
+        # to one corner only; the seven siblings must remain incomplete.
+        endpoint = {"name": "capture_end_s", "unit": "s", "status": "pass", "value": 0.004009785625}
+        report["corners"][0]["measurements"].append(endpoint)
+        report["corners"][1]["measurements"].append(dict(endpoint, value=11.73875e-6))
+        payload = self.root / "report.json"
+        payload.write_text(json.dumps(report))
+        with contextlib.redirect_stdout(io.StringIO()):
+            rc = record_subblocks.main("swing_tone", str(payload), selected)
+
+        text = self.record("swing_tone", "modulator")
+        self.assertEqual(seen, [selected])
+        self.assertEqual(rc, 1)
+        self.assertIn(f"`{name}` sha256 `{hashlib.sha256(original).hexdigest()}`", text)
+        self.assertIn("1/135 points graded, 7 incomplete, 1 with a missed limit", text)
+        self.assertEqual(text.count("| INCOMPLETE"), 7)
+        self.assertIn("INCOMPLETE (capture_end_s=1.173875e-05", text)
+        self.assertIn("INCOMPLETE (expected capture_end_s in s)", text)
+        # The endpoint-complete corner must retain the archived fractions from
+        # the selected range characterization.
+        prior = shard.with_name(shard.name.removesuffix(".report.json.gz") + ".md").read_text()
+        label = "| typical_mimss/-40C/3.63V |"
+        old_row = next(line for line in prior.splitlines() if line.startswith(label)).split("|")
+        new_row = next(line for line in text.splitlines() if line.startswith(label)).split("|")
+        self.assertEqual(new_row[:-4], old_row[:-3])  # endpoint column follows idd_avg
+        self.assertEqual(new_row[-3:], old_row[-3:])
+        self.assertIn("x1p_range_frac, x1n_range_frac", text)
+
+
+class EquivalenceVerdictTest(RecorderFixture):
+    def grade(self, **overrides):
+        self.mirror(REPO / "sim" / "modulator" / "testbench")
+        # Isolate the recorder's SI-unit verdict from the waveform reduction.
+        values = {name: 0 for name, *_ in record_subblocks.EQUIV}
+        values.update(clocks=120, x1_diff_max_v=0.001, x2_diff_max_v=0.001,
+                      first_mismatch_abs_x2_v=0.005, x1_envelope_diff_frac=0.05, x2_envelope_diff_frac=0.05)
+        values.update(overrides)
+        wave = self.root / "wave.json"
+        wave.write_text("{}")
+        corners = [{"corner_id": p, "process": p, "temperature_c": t, "supply_v": {"vdd": v},
+                    "measurements": [], "status": "pass", "artifacts": {"waveform": str(wave)}}
+                   for p, t, v in record_subblocks.ANCHORS]
+        report = self.waveform_report("equiv_dc", corners)
+        with mock.patch.dict(record_subblocks.WAVEFORM, {"equiv_dc": (lambda w, vdd: values, record_subblocks.EQUIV)}):
+            with contextlib.redirect_stdout(io.StringIO()):
+                rc = record_subblocks.main("equiv_dc", str(report))
+        return rc, self.record("equiv_dc", "modulator")
+
+    def test_exact_state_decision_and_envelope_limits_pass(self):
+        rc, text = self.grade()
+        self.assertEqual(rc, 0)
+        self.assertIn("| x1_diff_max_v | mV |  | 1 |", text)
+        self.assertIn("| x2_diff_max_v | mV |  | 1 |", text)
+        self.assertIn("| first_mismatch_abs_x2_v | mV |  | 5 |", text)
+
+    def test_values_just_above_the_limits_are_misses(self):
+        def above(v):
+            return math.nextafter(v, math.inf)
+
+        rc, text = self.grade(x1_diff_max_v=above(0.001), x2_diff_max_v=above(0.001),
+                              first_mismatch_abs_x2_v=above(0.005),
+                              x1_envelope_diff_frac=above(0.05), x2_envelope_diff_frac=above(0.05))
+        self.assertEqual(rc, 1)
+        self.assertIn("| x1_diff_max_v, x2_diff_max_v, first_mismatch_abs_x2_v, "
+                      "x1_envelope_diff_frac, x2_envelope_diff_frac |", text)
+
+    def test_own_state_decision_errors_fail_after_an_ambiguous_split(self):
+        self.mirror(REPO / "sim" / "modulator" / "testbench")
+        x1 = [0.0] * 120
+        x2 = [0.0, -0.02, 0.02, -0.02] * 30
+        reference = [1, -1, 1, -1] * 30
+        time, nodes = equiv_waveform(x1, x2, reference, x1, x2, [-1] * 120)
+        wave = self.root / "wave.json"
+        wave.write_text(json.dumps({
+            "variables": [{"name": "time"}, *[{"name": f"v({n})"} for n in nodes]],
+            "points": list(zip(time, *nodes.values())),
+        }))
+        corners = [{"corner_id": p, "process": p, "temperature_c": t, "supply_v": {"vdd": v},
+                    "status": "pass", "artifacts": {"waveform": str(wave)}}
+                   for p, t, v in record_subblocks.ANCHORS]
+        report = self.waveform_report("equiv_dc", corners)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(record_subblocks.main("equiv_dc", str(report)), 1)
+        text = self.record("equiv_dc", "modulator")
+        self.assertIn("3/3 points, 3 with a missed limit, 0 run problems", text)
+        self.assertEqual(text.split("## Every point")[1].count("| fast_decision_errors |  |"), 3)
+
+    def test_equal_but_short_clock_counts_fail_at_the_bench_entry_point(self):
+        rc, text = self.grade(clocks=119)
+        self.assertEqual(rc, 1)
+        self.assertIn("| clocks |  | 120 | 120 |", text)
+        self.assertIn("| clocks |  |", text.split("## Every point")[1])
+
+
+class ArchiveReplayTest(RecorderFixture):
+    def setUp(self):
+        super().setUp()
+        self.mirror(REPO / "sim" / "ota" / "testbench")
+        self.payload = REPO / "sim" / "ota" / "records" / SLEW_PAYLOAD
+
+    def test_wrong_bench_rejected_before_writing(self):
+        with self.assertRaisesRegex(SystemExit, "does not identify .*ota_ac.spice"):
+            record_subblocks.main("ota_ac", str(self.payload))
+        self.assertFalse((self.root / "sim/ota/records").exists())
+
+    def test_changed_deck_or_include_rejected(self):
+        for name in ("sim/ota/testbench/ota_slew.spice", "design/netlist/sd_ota.spice"):
+            path = self.root / name
+            original = path.read_bytes()
+            path.write_bytes(original + b"\n* changed after execution\n")
+            with self.subTest(name=name), self.assertRaisesRegex(SystemExit, name):
+                record_subblocks.main("ota_slew", str(self.payload))
+            path.write_bytes(original)
+        self.assertFalse((self.root / "sim/ota/records").exists())
+
+    def test_each_corner_requires_the_bench_measurements_in_the_declared_units(self):
+        report = json.loads(gzip.decompress(self.payload.read_bytes()))
+        report["corners"][1]["measurements"].pop()
+        report["corners"][2]["measurements"][0]["unit"] = "ms"
+        # An archive's old verdict must also respect the limits printed in the new record.
+        report["corners"][3]["measurements"][-1]["value"] = 19
+        path = self.root / "report.json"
+        path.write_text(json.dumps(report))
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(record_subblocks.main("ota_slew", str(path)), 1)
+        text = self.record("ota_slew", "ota")
+        self.assertIn("43/45 points graded, 2 incomplete, 1 with a missed limit", text)
+        self.assertIn("INCOMPLETE (expected slew_v_per_us in V/us)", text)
+        self.assertIn("INCOMPLETE (expected t_lo in s)", text)
+
 
 class RecorderTextSemanticsTest(RecorderFixture):
     """The captured bytes are decoded as a text read of the file would decode them."""
@@ -145,8 +307,7 @@ class RecorderTextSemanticsTest(RecorderFixture):
         corner = {"corner_id": "typical/3.300V/27C", "process": "typical", "temperature_c": 27,
                   "supply_v": {"vdd": 3.3}, "measurements": [], "status": "pass",
                   "artifacts": {"waveform": str(wave)}}
-        report = self.root / "report.json"
-        report.write_text(json.dumps({"corners": [corner]}))
+        report = self.waveform_report("dac_sign", [corner])
         passing = {n: (lo if lo is not None else hi)
                    for n, _, _, lo, hi in record_subblocks.DAC_SIGN}
         stub = (lambda w, vdd: passing, record_subblocks.DAC_SIGN)

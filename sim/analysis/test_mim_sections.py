@@ -21,6 +21,14 @@ class MimSectionsTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 mim_sections(request({"sections": ["mimcap_ss"]}, bad))
 
+    def test_explicit_units_are_read_too(self):
+        r = {"corners": {"units": [
+            {"process": {"name": "typical", "sections": ["typical", "mimcap_typical"]}},
+            {"process": "ss", "sections": None}]}}
+        del r["corners"]["units"][1]["sections"]
+        r["corners"]["units"][1]["process"] = {"name": "ss", "sections": ["ss", "mimcap_ss"]}
+        self.assertEqual(mim_sections(r), ["mimcap_ss", "mimcap_typical"])
+
 
 if __name__ == "__main__":
     unittest.main()
