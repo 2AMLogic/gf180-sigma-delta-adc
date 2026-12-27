@@ -861,8 +861,26 @@ Spot `m6i.4xlarge` `i-0367f86a3c217dba3`, launched 12:36 UTC on 2026-12-27
 after five `shared_vcpu_budget` refusals from 12:21) was cancelled from
 outside this step at 13:03 UTC, 27 minutes into its run (`klt sim
 --cancel`; this step cancelled nothing), and brought nothing home. The
-second submission, `klt-sim-befe9ed1880a`, on demand, went in at 13:05 UTC
-with `--wait-for-capacity 7200`; its outcome is recorded below.
+second submission, `klt-sim-befe9ed1880a`, on demand (`m6i.4xlarge`
+`i-03632aed9172714f2`), went in at 13:05 UTC and launched at once: six
+units in a pool of six, 4,812 to 5,079 s each, all passed, collected at
+14:31 UTC. Every head's `capture_end_s` is the splice
+(8.260009765625 ms) and every state file holds 90 node voltages there.
+Over the first 33,793 strobes of each anchor the fast deck decides
+against its own `x2` by more than 5 mV **nowhere**: 0 at
+`tt/27C/3.30V`, `ss/125C/2.97V` and `ff/-40C/3.63V`, where the real-clock
+`sd_mod` deck misdecided 55 of 120 at the slow anchor (`equiv_dc`). The
+heads' envelopes to the splice: `x1` from -1.2193 to 1.2156 V (nominal),
+-1.1324 to 1.1359 V (slow), -1.2596 to 1.2609 V (fast); `x2` within
+±0.361, ±0.333 and ±0.376 V; `idd_avg` -0.650, -0.643 and -0.661 mA.
+This is half a record: round B (`pcm_capture_b.request.json`, written by
+`--tail` from these states; `klt-sim-712b8cf9b5d1`, on demand) holds the
+other 33,791 strobes, and the 512-word spectrum is graded only when both
+are home. Round A's report and artifacts were collected under
+`/tmp/gf180-sdadc-issue3-pcm/a` on the dispatch host; without them,
+`klt sim sim/modulator/testbench/pcm_capture_a.request.json --attach
+klt-sim-befe9ed1880a -o <empty dir>` (with `$PDK_ROOT` set) collects
+them again.
 
 **Local end-to-end probe of the two-job flow on real `klt sim` reports, not
 a record** (dispatch host, ngspice 47, 2026-12-27; the generator's decks at
