@@ -604,7 +604,12 @@ units**, where the real-clock deck misdecided 55 of 120 at the slow anchor
 at a 5 ns step (`equiv_dc`). That is the whole-capture decision accounting
 of the 16,384-clock swing run at the three anchors, for all three start
 phases; the other 42 PVT points and the other MIM sections remain
-unmeasured for it. The peak starts enlarge the envelope at every anchor:
+unmeasured for it. The records (each 3/135 points, FAIL on the row 2.9
+limits, 0 flagged decisions):
+[rising zero crossing](modulator/records/20261227-195213-e7a9ad5-swing_decision.md),
+[positive peak](modulator/records/20261227-195213-e7a9ad5-swing_peak_pos.md),
+[negative peak](modulator/records/20261227-195213-e7a9ad5-swing_peak_neg.md).
+The peak starts enlarge the envelope at every anchor:
 
 | Anchor | Start phase | `x1` differential (V) | `x1` of VDD | `x1p` (V) | `x1n` (V) |
 |---|---|---|---:|---|---|
@@ -628,9 +633,12 @@ and fast anchors the two differ by up to 25 mV (`x1` +1.2815 against
 replace the second run. The worst start phase is the positive peak at the
 slow anchor (87.9 % of VDD differential) and the negative peak at the fast
 one (75.6 %), against 79.2 % and 71.7 % from the rising zero crossing; the
-per-node extrema move with them (the records carry the fractions against
-the `ota_range` ranges). Every one of the nine units misses the row 2.9
-limits, as the 135-point record does.
+per-node extrema move with them: the `x1` node fractions against the
+`ota_range` ranges are 0.84 and 0.84 (nominal), 1.64 and 1.65 (slow) and
+0.80 and 0.81 (fast) from the rising zero crossing, 0.88 and 0.89, 1.86 and
+1.79, and 0.83 and 0.84 from the positive peak, and 0.89 and 0.88, 1.76 and
+1.82, and 0.86 and 0.84 from the negative peak. Every one of the nine units
+misses the row 2.9 limits, as the 135-point record does.
 
 Both archived shards predate the endpoint measurement. Their observed
 extrema already exceed the 70 % limit on each `x1` node at all 16 points.
