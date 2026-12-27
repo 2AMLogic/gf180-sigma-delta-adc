@@ -20,6 +20,11 @@ first 2048 clocks of the row 2.9 drive from a decimated waveform and refuses
 a capture the worker did not decimate as its request asks.
 ``swing_tone`` uses the newest ``ota_range.report.json.gz`` by default;
 pass ``--range-report PATH`` to replay a specific range characterization.
+A grid whose remaining points ran from a reduced copy of the bench's request
+(``swing_tone_rest.request.json`` holds the points an earlier client left
+unmeasured) is recorded with ``--request PATH``: the run request may differ
+from the bench's in ``corners`` and ``batch`` only, so the deck, measurements
+and limits that grade it are the bench's, and the record names both files.
 Use ``--supersedes NOTE`` to name a prior record and explain a correction.
 Writes, without overwriting, ``sim/<dir>/records/<id>-<bench>.md``
 and ``<id>-<bench>.report.json.gz``.  A grid with a missing point, an errored
@@ -206,9 +211,9 @@ def includes(deck: Path, data: bytes) -> list:
             re.findall(r'^\.include "([^$"][^"]*)"', text(data), re.M)]
 
 
-def bench_inputs(request_path, report):
-    """Read the grading request and verify the deck and local includes against klt's hashes."""
-    request_data = request_path.read_bytes()
+def bench_inputs(request_path, request_data, report):
+    """Verify the deck and local includes of the request whose bytes are ``request_data``
+    against klt's hashes and return the request with them."""
     request = json.loads(text(request_data))
     deck = request_path.parent / request["netlist"]
     relative = deck.relative_to(ROOT).as_posix()
@@ -236,6 +241,33 @@ def bench_inputs(request_path, report):
         different = sorted({name for name, _ in actual.items() ^ closure.items()})
         raise SystemExit("reported netlist closure differs from checkout: " + ", ".join(different))
     return request, request_data, netlists
+
+
+# the keys a reduced copy of a bench's request may change: which points run and how they are sharded
+RUN_KEYS = frozenset(["corners", "batch"])
+
+
+def graded_request(run_request: Path | None, grading_path: Path) -> tuple[Path, bytes, bytes]:
+    """``(request path, its bytes, grading request bytes)`` for a run from ``run_request``.
+
+    A run request sits beside the bench's grading request and may differ from it in
+    ``corners`` and ``batch`` only: every other key must be equal, so the deck, the
+    measurements and the limits that grade its report are the bench's.  The grading
+    bytes are empty when the run request is the bench's own.  Each file is read once.
+    """
+    run_request = run_request.resolve() if run_request is not None else None
+    if run_request is None or run_request == grading_path.resolve():
+        return grading_path, grading_path.read_bytes(), b""
+
+    def strip(request):
+        return {k: v for k, v in request.items() if k not in RUN_KEYS}
+
+    if run_request.parent != grading_path.resolve().parent:
+        raise SystemExit(f"run request {run_request} is not beside {grading_path}")
+    request_data, grading_data = run_request.read_bytes(), grading_path.read_bytes()
+    if strip(json.loads(text(request_data))) != strip(json.loads(text(grading_data))):
+        raise SystemExit(f"run request {run_request} differs from {grading_path} beyond {sorted(RUN_KEYS)}")
+    return run_request, request_data, grading_data
 
 
 def measurement_specs(request):
@@ -283,7 +315,7 @@ def linear_ranges(path: Path | None) -> tuple[dict, str, str]:
     data = path.read_bytes()
     report = json.loads(gzip.decompress(data))
     request_path = ROOT / "sim" / "ota" / "testbench" / "ota_range.request.json"
-    request, _, _ = bench_inputs(request_path, report)
+    request, _, _ = bench_inputs(request_path, request_path.read_bytes(), report)
     specs = measurement_specs(request)
     out = {}
     for c in report["corners"]:
@@ -428,7 +460,8 @@ def write_record(out: Path, rid: str, lines: list, report) -> None:
         fh.write("\n".join(lines) + "\n")
 
 
-def main(block: str, report_path: str, range_report: Path | None = None, supersedes: str | None = None) -> int:
+def main(block: str, report_path: str, range_report: Path | None = None, supersedes: str | None = None,
+          run_request: Path | None = None) -> int:
     folder = {"dac_sign": "modulator", "equiv_dc": "modulator", "equiv_tone": "modulator",
               "equiv_dc_fine": "modulator", "equiv_tone_half": "modulator", "swing_tone": "modulator",
               "comparator_trip": "comparator"}.get(
@@ -440,8 +473,8 @@ def main(block: str, report_path: str, range_report: Path | None = None, superse
     elif range_report is not None:
         raise SystemExit("--range-report applies only to a swing bench")
     payload, report = read_report(report_path)
-    request_path = bench / f"{block}.request.json"
-    request, request_data, netlists = bench_inputs(request_path, report)
+    request_path, request_data, grading_data = graded_request(run_request, bench / f"{block}.request.json")
+    request, _, netlists = bench_inputs(request_path, request_data, report)
     specs = measurement_specs(request)
     trip = block == "comparator_trip"
     if trip:
@@ -620,7 +653,12 @@ def main(block: str, report_path: str, range_report: Path | None = None, superse
               else "- **Grid**: one nominal point (typical/27C/3.30V); this is not PVT evidence",
               ""]
     lines += [f"- `{p.relative_to(ROOT)}` sha256 `{sha(data)}`" for p, data in netlists.items()]
-    lines += [f"- Grading request `{request_path.relative_to(ROOT)}` sha256 `{sha(request_data)}`"]
+    if grading_data:
+        lines += [f"- Grading request `{(bench / f'{block}.request.json').relative_to(ROOT)}` sha256 "
+                  f"`{sha(grading_data)}`; run request `{request_path.relative_to(ROOT)}` sha256 "
+                  f"`{sha(request_data)}` ({' and '.join(sorted(RUN_KEYS))} differ only)"]
+    else:
+        lines += [f"- Grading request `{request_path.relative_to(ROOT)}` sha256 `{sha(request_data)}`"]
     lines += ["", "## Limits", "", "| Figure | Unit | Min | Max |", "|---|---|---:|---:|"]
     lines += [f"| {n} | {u} | {'' if lo is None else f'{lo:g}'} | {'' if hi is None else f'{hi:g}'} |"
               for n, u, lo, hi in limits if lo is not None or hi is not None]
@@ -666,5 +704,7 @@ if __name__ == "__main__":
     parser.add_argument("report", help="klt report JSON or archived .report.json.gz")
     parser.add_argument("--range-report", type=Path, help="specific ota_range.report.json.gz for swing")
     parser.add_argument("--supersedes", metavar="NOTE", help="prior record and reason for this correction")
+    parser.add_argument("--request", type=Path, metavar="PATH",
+                        help="reduced copy of the bench's request the fleet ran (corners and batch differ only)")
     args = parser.parse_args()
-    sys.exit(main(args.bench, args.report, args.range_report, args.supersedes))
+    sys.exit(main(args.bench, args.report, args.range_report, args.supersedes, args.request))

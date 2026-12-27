@@ -8,7 +8,8 @@ import range_eval
 import swing_eval
 
 RANGE = {n: 1.4 for n in swing_eval.NODES}
-WORDS = ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
+WORDS = ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
+         "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty")
 
 
 def report_corners(record):
@@ -36,7 +37,7 @@ def waveform(x1p_peak, x2p_peak=1.75):
 class SwingTest(unittest.TestCase):
     def test_first_endpoint_summary_matches_its_shard_reports(self):
         sim = Path(__file__).resolve().parents[1]
-        section = (sim / "README.md").read_text().split("**First captures through their endpoint", 1)[1]
+        section = (sim / "README.md").read_text().split("**Captures through their endpoint", 1)[1]
         sources, table = section.split("| Batch job |", 1)
         cells = [cell.strip() for cell in table.splitlines()[2].strip("|").split("|")]
         node_swings = []
@@ -88,15 +89,14 @@ class SwingTest(unittest.TestCase):
 
         prose = " ".join(section.split())
         # the per-family point tally
-        stated = re.search(rf"The {len(points)} points are all (\w+) each of (.+?) and one `(\w+)`\.", prose)
-        each, listed, last = stated.groups()
-        full, *rest = re.split(r", (?=(?:%s) `)" % "|".join(WORDS), listed)
-        claimed = dict.fromkeys(names(full), WORDS.index(each))
-        for item in rest:
-            count, name = item.split()
-            claimed[name.strip("`")] = WORDS.index(count)
-        claimed[last] = 1
+        stated = re.search(rf"The {len(points)} points are: (.+?)\.", prose)
+        claimed = {name: int(count) for name, count in re.findall(r"`(\w+)` (\d+)", stated.group(1))}
         self.assertEqual(claimed, tally)
+        if len(points) < 135:
+            unmeasured = re.search(rf"(\d+) of the 135 points remain unmeasured", prose).group(1)
+            self.assertEqual(int(unmeasured), 135 - len(points))
+        else:
+            self.assertIn("every point of the grid is measured", prose)
 
         # the points whose differential x1 swing is within the limit
         count, listed = re.search(r"under 70 % only at (\w+) 3\.63 V points \(([^;]+);", prose).groups()
@@ -106,12 +106,11 @@ class SwingTest(unittest.TestCase):
         self.assertEqual(sorted(claimed), sorted(under_vdd_limit))
         self.assertEqual(count, WORDS[len(under_vdd_limit)])
 
-        # the x2 node misses
-        count, both, alone, corner_id = re.search(
-            r"miss at (\w+) hot 2\.97 V points: both nodes at (.+?) at 125C .*?"
-            r"and `(x2[pn])` alone at `([^`]+)`", prose).groups()
+        # the x2 node misses: both nodes at some hot points, one node alone at others
+        count, both = re.search(r"miss at (\w+) hot 2\.97 V points: both nodes at (.+?) at 125C", prose).groups()
         claimed = {f"{name}/2.970V/125C": {"x2p", "x2n"} for name in names(both)}
-        claimed[corner_id.replace("/125C/2.97V", "/2.970V/125C")] = {alone}
+        for node, corner_id in re.findall(r"`(x2[pn])` alone at `([^`]+)`", prose):
+            claimed[corner_id.replace("/125C/2.97V", "/2.970V/125C")] = {node}
         self.assertEqual(claimed, x2_misses)
         self.assertEqual(count, WORDS[len(x2_misses)])
 
