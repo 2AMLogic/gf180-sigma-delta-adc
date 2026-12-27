@@ -509,7 +509,15 @@ launches took their place). The job is one instance of up to 32 vCPU, so it
 needs the slice below 32. `swing_tone` was not submitted again: its first
 shard (`klt-sim-646502800201`) is still `pending`, and four shards would hold
 the whole slice. Nothing ran on the shared worker beyond the single-corner
-probes above.
+probes above. From 03:39 UTC `pcm_capture` cleared a `--wait-for-capacity
+3600` client on its sixth attempt (`batch_no_capacity` on the first five:
+224 vCPU running against `BATCH_MAX_VCPU=224`, image profile `simlong`) and
+launched at 03:58:49 UTC as `klt-sim-8de406ee5919` on an `m6i.4xlarge`
+("The FFT record"). The 0.05 ns `comparator_trip` request (`sim` profile,
+three jobs of 15 over the same wait) launched two shards at once
+(`klt-sim-1e58568b3f93`, `klt-sim-fa3a0ff4c536`) and its third
+(`klt-sim-39ab3937aad1`) at 05:01 UTC, after an hour of `shared_vcpu_budget`
+refusals.
 
 ## Row 2.9 swing record (`swing_tone`)
 
