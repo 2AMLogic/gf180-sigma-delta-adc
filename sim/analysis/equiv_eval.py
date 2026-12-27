@@ -49,7 +49,12 @@ RESET_S = 9785.625e-9  # the modulator benches release the integrator reset here
 GUARD_S = 1e-9
 PERIOD_S = 244.140625e-9
 TRIP_V = 5e-3  # inside +/- 5 mV either comparator decision is admissible
-BENCH_CLOCKS = 120  # all three equiv requests capture this many clocks after reset
+BENCH_CLOCKS = 120  # the equiv_dc, equiv_tone and equiv_dc_fine requests capture this many clocks after reset
+# The row 2.9 tone is 1 kHz: its first half-wave, from the reset release through the 1.6 V
+# peak to the next zero crossing, is 2048 clocks (equiv_tone_half).
+HALF_WAVE_CLOCKS = 2048
+# every second solver sample leaves the fleet: the half-wave capture holds 2 million of them
+WAVEFORM_DECIMATE = 2
 ENVELOPES = NODES + INTEGRATORS
 # ``x2`` is read this long after the strobe's half-supply crossing: before it,
 # at it, and over the regeneration time of the latch at the slow anchors
@@ -57,6 +62,11 @@ STROBE_OFFSETS_S = (-4e-9, -2e-9, -1e-9, 0.0, 1e-9, 2e-9, 4e-9, 8e-9)
 # each deck's comparator tail node: the charge it keeps between strobes is the
 # comparator's memory of its previous input (``comparator_trip``)
 TAIL = {"a": "xref.xxcmp.tail", "b": "xfast.xxcmp.tail"}
+# the vectors the half-wave request exports: everything the comparison reads.  The
+# comparators' input-pair drains, saved for the trip-region probes, are not exported.
+WAVEFORM_VECTORS = [f"v({side}_{name})" for side in ("a", "b")
+                    for name in ("p1", "p2", "q", "x1", "x2", "x1p", "x1n", "x2p", "x2n")] + [
+    f"v({node})" for node in TAIL.values()]
 
 
 def _rises(time, values, level):
@@ -195,12 +205,16 @@ def figures(time, col, vdd, start_s=RESET_S):
     return out
 
 
-def evaluate(waveform, vdd):
-    """Figures of one klt sim waveform covering the full equivalence bench interval."""
+def evaluate(waveform, vdd, clocks=BENCH_CLOCKS):
+    """Figures of one klt sim waveform covering the full equivalence bench interval.
+
+    ``clocks`` is the window the bench captures after reset; the waveform may
+    hold every solver sample or every k-th one (``options.waveform_decimate``).
+    """
     names = [v["name"] for v in waveform["variables"]]
     cols = list(zip(*waveform["points"]))
     time = cols[0]
-    if time[0] > RESET_S or time[-1] + 1e-15 < RESET_S + BENCH_CLOCKS * PERIOD_S:
-        raise ValueError("waveform does not cover the full 120-clock interval from reset")
+    if time[0] > RESET_S or time[-1] + 1e-15 < RESET_S + clocks * PERIOD_S:
+        raise ValueError(f"waveform does not cover the full {clocks}-clock interval from reset")
     col = {n[2:-1]: cols[i] for i, n in enumerate(names) if n.startswith("v(")}
     return figures(time, col, vdd)

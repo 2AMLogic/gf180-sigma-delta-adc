@@ -25,11 +25,12 @@ Brstb rstb 0 V=v(vdd)*(1-v(rstu))
 Xmod clk vinp vinn refp refn vcm ib1 ib2 rst rstb q qb x1p x1n x2p x2n p1 p2 vdd 0 sd_mod_fast
 Ex1 x1 0 x1p x1n 1
 Ex2 x2 0 x2p x2n 1
-.save v(q) v(qb) v(x1) v(x2) v(x1p) v(x1n) v(x2p) v(x2n) i(vdd)
+.save v(q) v(x1) v(x2) i(vdd)
 .control
 run
 linearize v(q)
 wrdata bits.txt v(q)
+quit
 .endc
 .tran 244.1406250n 16509765.6250000n 0 5.0000000n
 .temp 125

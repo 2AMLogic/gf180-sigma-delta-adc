@@ -16,17 +16,28 @@ periods and reads the decision of strobe ``s - 1``, which the latch holds from
 its regeneration until the next strobe.  The request is a deck list, so each
 deck runs verbatim with ``ngspice -b`` and brings ``bits.txt`` home; the corner
 engine cannot run it, because its own control block runs the transient after
-this one and ends in ``quit``.
+this one.  The control block ends in ``quit``: under ``ngspice -b`` a deck
+whose control block says ``run`` and that also carries a ``.tran`` card
+simulates the transient twice, the second time for nothing (measured: 30.4 s
+against 15.9 s for 64 clocks).  Only ``q``, both differential integrator
+outputs and the supply current are saved, the vectors the ``.meas`` cards and
+the capture read: the record holds about 82 million solver samples, and the
+four node voltages beside them would need another 5 GB of the worker.
 
 The transient's largest step is ``MAX_STEP_S``, the 5 ns of the ``swing_tone``
 deck.  A coarser step changes decisions (4 of 422 in a local probe), so the
 step is part of the record.
 
-Run time: 0.17 to 0.25 s of CPU per clock, so 16.51 ms is 3.1 to 4.7 h per
-anchor, over the fleet's longest whole-job ceiling (7200 s).  The request is
-written for the day a transient can span jobs (klayout-tools #11347); it is
-not submitted.  A local run of the three decks over a few hundred clocks is the
-probe that validates the capture path against the waveform reduction.
+Run time: the double transient cost 0.17 to 0.25 s of CPU per clock on the
+shared host, which put 16.51 ms at 3.1 to 4.7 h per anchor, over the fleet's
+longest whole-job ceiling (7200 s).  Run once, the 422-clock probe (116 s for
+462 clocks at the nominal anchor) halves to about 58 s, and the 64-clock
+decks take 17.7 to 18.1 s where the double ones took 30.4 to 32.1 s: 0.12
+to 0.14 s per clock here.  The fleet's workers ran the 120-clock ``equiv``
+units 1.6 times faster than this host, so the record is about 5,100 to
+5,900 s (1.4 to 1.6 h) per anchor there, inside the ceiling by 16 to 29 %.
+That is an estimate from two short probes of two decks, not a timed run of
+the record; each deck's ``timeout_s`` states the bound it is held to.
 
 Usage (from the repository root; ``--check`` exits 1 when the committed decks
 and request are not what this script writes):
@@ -112,11 +123,12 @@ Brstb rstb 0 V=v(vdd)*(1-v(rstu))
 Xmod clk vinp vinn refp refn vcm ib1 ib2 rst rstb q qb x1p x1n x2p x2n p1 p2 vdd 0 sd_mod_fast
 Ex1 x1 0 x1p x1n 1
 Ex2 x2 0 x2p x2n 1
-.save v(q) v(qb) v(x1) v(x2) v(x1p) v(x1n) v(x2p) v(x2n) i(vdd)
+.save v(q) v(x1) v(x2) i(vdd)
 .control
 run
 linearize v(q)
 wrdata bits.txt v(q)
+quit
 .endc
 .tran {ns(PERIOD_S)} {ns(t_stop)} 0 {ns(MAX_STEP_S)}
 .temp {temperature_c}

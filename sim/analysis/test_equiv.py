@@ -12,23 +12,26 @@ X2 = [0.0, -0.03125, -0.01172, 0.01953, 0.0, -0.03125, -0.01172, 0.01953, 0.0, -
 Y = [1, -1, -1, 1, -1, -1, -1, 1, 1, -1]
 
 
-def waveform(x1a=X1, x2a=X2, ya=Y, x1b=X1, x2b=X2, yb=Y, lag_b=0.0, clocks_b=None):
+def waveform(x1a=X1, x2a=X2, ya=Y, x1b=X1, x2b=X2, yb=Y, lag_b=0.0, clocks_b=None, dense=False):
     """Both sides of one ``equiv`` transient, from per-clock states and decisions.
 
     ``lag_b`` delays the fast deck's phases; ``clocks_b`` stops its clock
     after that many clocks.  Each clock ``k`` strobes at ``RST + k*T + lag``
     (``phi1`` rises), reads the state set by clock ``k - 1``, and shows the
     next state from 125 ns on, after ``phi2`` has risen at 122 ns.
+    ``dense`` samples every edge from both sides within 0.1 ns, as a solver
+    does, so that keeping every second sample keeps each edge a step.
     """
     n = len(x1a)
     sides = (("a", x1a, x2a, ya, 0.0, n), ("b", x1b, x2b, yb, lag_b, n if clocks_b is None else clocks_b))
     t = {RST - 3e-9, RST - 1e-9}
+    fine = tuple(e + d for e in (0.0, 1e-9, 114e-9, 117e-9, 231e-9) for d in (-0.1e-9, -0.05e-9, 0.05e-9, 0.1e-9))
     for _, _, _, _, lag, count in sides:
         for k in range(count):
             t0 = RST + k * T + lag + 8e-9  # the strobe follows the reset release
             t.update(t0 + d for d in (-2e-9, -1e-9, -0.05e-9, 0.0, 0.05e-9, 1e-9, 2e-9, 116.9e-9, 117e-9,
                                       121.9e-9, 122e-9, 122.1e-9, 124.9e-9, 125e-9, 125.1e-9,
-                                      238.9e-9, 239e-9, T - 1e-9))
+                                      238.9e-9, 239e-9, T - 1e-9, *((fine if dense else ()))))
     t = sorted(t)
     cols = {}
     for side, x1, x2, y, lag, count in sides:
@@ -322,6 +325,57 @@ class EquivTest(unittest.TestCase):
         wf["points"] = [row for row in wf["points"] if row[0] < RST + 120 * T - 10e-9]
         with self.assertRaisesRegex(ValueError, "full 120-clock interval"):
             equiv_eval.evaluate(wf, VDD)
+
+    def half_wave(self):
+        """Identical decks over the tone's first half-wave as a klt waveform, with a
+        differential and common-mode excursion on the fast deck between two strobes."""
+        clocks = equiv_eval.HALF_WAVE_CLOCKS
+        x1, x2, y = [(seq * (clocks // len(seq) + 1))[:clocks] for seq in (X1, X2, Y)]
+        t, c = waveform(x1, x2, y, x1, x2, y, dense=True)
+        for i, instant in enumerate(t):
+            if RST + 2 * T + 8e-9 + 121e-9 <= instant < RST + 2 * T + 8e-9 + 125.5e-9:
+                c["b_x1p"][i], c["b_x1n"][i], c["b_x1"][i] = 2.15, 1.35, 0.8
+        return {"variables": [{"name": "time"}] + [{"name": f"v({n})"} for n in c],
+                "points": [[t[i]] + [c[n][i] for n in c] for i in range(len(t))]}
+
+    def test_half_wave_is_one_half_of_the_1khz_tone(self):
+        self.assertAlmostEqual(equiv_eval.HALF_WAVE_CLOCKS * equiv_eval.PERIOD_S, 500e-6, places=12)
+        # every vector the comparison reads leaves the fleet, and nothing else does: the
+        # input-pair drains beside each tail node stay on the worker
+        needed = {f"{side}_{n}" for side in "ab" for n in ("p1", "p2", "q", "x1", "x2", "x1p", "x1n", "x2p", "x2n")}
+        self.assertEqual({v[2:-1] for v in equiv_eval.WAVEFORM_VECTORS}, needed | set(equiv_eval.TAIL.values()))
+        self.assertEqual(len(equiv_eval.WAVEFORM_VECTORS), len(needed) + len(equiv_eval.TAIL))
+        for drain in ("mn", "mp", "on", "op"):
+            self.assertNotIn(f"v(xref.xxcmp.{drain})", equiv_eval.WAVEFORM_VECTORS)
+
+    def test_the_half_wave_window_is_required_when_asked_for(self):
+        wf = self.half_wave()
+        full = equiv_eval.evaluate(wf, VDD, clocks=equiv_eval.HALF_WAVE_CLOCKS)
+        self.assertEqual((full["clocks"], full["matched_clocks"]), (2048, 2048))
+        self.assertEqual(equiv_eval.evaluate(wf, VDD)["clocks"], 2048)
+        x1, x2, y = X1 * 12, X2 * 12, Y * 12
+        t, c = waveform(x1, x2, y, x1, x2, y)
+        bench = {"variables": [{"name": "time"}] + [{"name": f"v({n})"} for n in c],
+                 "points": [[t[i]] + [c[n][i] for n in c] for i in range(len(t))]}
+        with self.assertRaisesRegex(ValueError, "full 2048-clock interval"):
+            equiv_eval.evaluate(bench, VDD, clocks=equiv_eval.HALF_WAVE_CLOCKS)
+
+    def test_a_capture_decimated_by_two_compares_the_same_states_and_envelopes(self):
+        wf = self.half_wave()
+        full = equiv_eval.evaluate(wf, VDD, clocks=equiv_eval.HALF_WAVE_CLOCKS)
+        self.assertGreater(full["x1_envelope_diff_frac"], 0.1)
+        keep = list(range(0, len(wf["points"]), equiv_eval.WAVEFORM_DECIMATE))
+        if keep[-1] != len(wf["points"]) - 1:
+            keep.append(len(wf["points"]) - 1)
+        thin = equiv_eval.evaluate(dict(wf, points=[wf["points"][i] for i in keep]), VDD,
+                                   clocks=equiv_eval.HALF_WAVE_CLOCKS)
+        for k in ("clocks", "matched_clocks", "decision_mismatches", "x1_diff_max_v", "x2_diff_max_v",
+                  "first_mismatch_abs_x2_v", "ref_decision_errors", "fast_decision_errors",
+                  "strobe_lag_min_s", "strobe_lag_max_s"):
+            self.assertEqual(thin[k], full[k], k)
+        for name in equiv_eval.ENVELOPES:
+            self.assertEqual(thin[f"{name}_envelope_diff_v"], full[f"{name}_envelope_diff_v"], name)
+            self.assertEqual(thin[f"{name}_envelope_diff_frac"], full[f"{name}_envelope_diff_frac"], name)
 
 
 if __name__ == "__main__":
