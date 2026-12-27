@@ -1,6 +1,7 @@
 """``sim/record_pcm.py``: the ``pcm_capture`` deck-list report to a record."""
 
 import contextlib
+import gzip
 import io
 import json
 import re
@@ -18,6 +19,7 @@ import pcm_eval  # noqa: E402
 import record_pcm  # noqa: E402
 from test_pcm import sigma_delta  # noqa: E402
 from test_pcm_capture import capture_text, consistent_x2  # noqa: E402
+from test_record_subblocks import STAMP, stamped  # noqa: E402
 
 VDD = {"tt_27C_3v30": 3.3, "ss_125C_2v97": 2.97, "ff_-40C_3v63": 3.63}
 STDOUT = """Doing analysis at TEMP = 27.000000 and TNOM = 27.000000
@@ -86,14 +88,18 @@ class RecordPcmTest(unittest.TestCase):
         self.units[anchor_id] = unit
         return bits, capture
 
-    def record(self):
-        report = self.root / "report.json"
-        report.write_text(json.dumps({
+    def report(self):
+        """The deck-list report of the units built so far."""
+        return {
             "schema_version": 4, "mode": "decks", "backend": "batch", "engine": "ngspice", "status": "pass",
             "unit_count": len(self.units), "units": list(self.units.values()),
             "outdir": {"path": None, "scope": "external"},
             "environment": {"engine": "ngspice", "engine_version": "47", "engine_host": "worker", "klt_version": "0.10.14.dev18",
-                            "remote": {"job_id": "klt-sim-0123456789ab", "worker_environment": {"pdk_stamp_comparison": {"status": "match"}}}}}))
+                            "remote": {"job_id": "klt-sim-0123456789ab", "worker_environment": {"pdk_stamp_comparison": {"status": "match"}}}}}
+
+    def record(self):
+        report = self.root / "report.json"
+        report.write_text(json.dumps(self.report()))
         with contextlib.redirect_stdout(io.StringIO()) as out:
             rc = record_pcm.main(str(report), str(self.artifacts), self.records)
         text = out.getvalue().strip()
@@ -178,6 +184,33 @@ class RecordPcmTest(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertIn(f"INCOMPLETE ({longer_clocks} post-reset clocks (requires {pcm_capture.CLOCKS}))", text)
 
+    def test_the_raw_and_archived_forms_of_a_report_give_one_record(self):
+        """``report.json`` and its archive give one verdict and one pair of files, for a full
+        capture and for a short one; the raw form keeps the report's own key order, the
+        archive's are sorted, and each pair goes to its own directory."""
+        self.unit("tt_27C_3v30", pcm_capture.CLOCKS)
+        self.unit("ss_125C_2v97", 422)
+        report = self.root / "report.json"
+        report.write_text(json.dumps(self.report()))
+        archived = self.root / "pcm_capture.report.json.gz"
+        archived.write_bytes(gzip.compress(json.dumps(self.report(), sort_keys=True).encode(), mtime=0))
+        pairs = []
+        for path in (report, archived):
+            records = self.root / f"records-{path.suffix.strip('.')}"
+            with stamped(record_pcm), contextlib.redirect_stdout(io.StringIO()) as out:
+                rc = record_pcm.main(str(path), str(self.artifacts), records)
+            markdown, = records.glob("*.md")
+            archive = markdown.with_name(markdown.name.removesuffix(".md") + ".report.json.gz")
+            pairs.append((rc, out.getvalue(), sorted(p.name for p in records.iterdir()),
+                          markdown.read_text(), archive.read_bytes()))
+        rc, printed, files, text, archived_bytes = pairs[0]
+        self.assertEqual(pairs[0], pairs[1])
+        rid = f"{STAMP}-abc1234-pcm_capture"
+        self.assertEqual((rc, printed, files), (1, f"FAIL: sim/modulator/records/{rid}.md\n", [f"{rid}.md", f"{rid}.report.json.gz"]))
+        self.assertIn("FAIL (1/3 anchors graded, 1 incomplete, 2 run problems)", text)
+        self.assertIn(f"| tt_27C_3v30 | {pcm_capture.CLOCKS} |", text)
+        self.assertEqual(json.loads(gzip.decompress(archived_bytes))["unit_count"], 2)
+
     def test_a_capture_or_deck_that_is_not_what_was_committed_is_refused(self):
         self.unit("tt_27C_3v30", pcm_capture.CLOCKS)
         self.unit("ss_125C_2v97", pcm_capture.CLOCKS, output_sha256={"bits.txt": "0" * 64})
@@ -201,6 +234,29 @@ class RecordPcmTest(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "is not what sim/modulator/pcm_capture.py writes"):
                 self.record()
         self.assertFalse(self.records.exists() and list(self.records.glob("*.md")))
+
+    def test_a_taken_record_id_keeps_the_first_pair(self):
+        """A second record of the same id, from a later report, changes neither file of the
+        first, and a Markdown whose archive is gone is taken too."""
+        self.unit("tt_27C_3v30", 422)
+        report = self.root / "report.json"
+        report.write_text(json.dumps(self.report()))
+        with stamped(record_pcm), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(record_pcm.main(str(report), str(self.artifacts), self.records), 1)
+        first = {p.name: p.read_bytes() for p in self.records.iterdir()}
+        rid = f"{STAMP}-abc1234-pcm_capture"
+        self.assertEqual(sorted(first), [f"{rid}.md", f"{rid}.report.json.gz"])
+        self.unit("ss_125C_2v97", 422)
+        report.write_text(json.dumps(self.report()))
+        with (stamped(record_pcm), contextlib.redirect_stdout(io.StringIO()),
+              self.assertRaises(FileExistsError)):
+            record_pcm.main(str(report), str(self.artifacts), self.records)
+        self.assertEqual({p.name: p.read_bytes() for p in self.records.iterdir()}, first)
+        (self.records / f"{rid}.report.json.gz").unlink()
+        with (stamped(record_pcm), contextlib.redirect_stdout(io.StringIO()),
+              self.assertRaises(FileExistsError)):
+            record_pcm.main(str(report), str(self.artifacts), self.records)
+        self.assertEqual((self.records / f"{rid}.md").read_bytes(), first[f"{rid}.md"])
 
     def test_only_a_deck_list_report_is_recorded(self):
         with self.assertRaisesRegex(SystemExit, "not a deck-list report"):
