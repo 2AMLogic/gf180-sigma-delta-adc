@@ -1,4 +1,6 @@
+import gzip
 import json
+import re
 import unittest
 from pathlib import Path
 
@@ -17,6 +19,30 @@ def waveform(x1p_peak, x2p_peak=1.75):
 
 
 class SwingTest(unittest.TestCase):
+    def test_first_endpoint_summary_matches_its_shard_reports(self):
+        sim = Path(__file__).resolve().parents[1]
+        section = (sim / "README.md").read_text().split("**First captures through their endpoint", 1)[1]
+        sources, table = section.split("| Batch job |", 1)
+        cells = [cell.strip() for cell in table.splitlines()[2].strip("|").split("|")]
+        node_swings = []
+        currents_ua = []
+        points = set()
+        for record in re.findall(r"\((modulator/records/[^)]+-swing_tone\.md)\)", sources):
+            with gzip.open((sim / record).with_suffix(".report.json.gz"), "rt") as stream:
+                corners = json.load(stream)["corners"]
+            for corner in corners:
+                self.assertNotIn(corner["corner_id"], points)
+                points.add(corner["corner_id"])
+                values = {m["name"]: m["value"] for m in corner["measurements"]}
+                for node in ("x1p", "x1n"):
+                    lo, hi = values[f"{node}_min"], values[f"{node}_max"]
+                    node_swings.append(2 * max(abs(lo - swing_eval.VCM_V), abs(hi - swing_eval.VCM_V)))
+                currents_ua.append(-1e6 * values["idd_avg"])
+
+        self.assertEqual(cells[1], str(len(points)))
+        self.assertEqual(cells[2], f"{min(node_swings):.3f}–{max(node_swings):.3f}")
+        self.assertEqual(cells[-1], f"{min(currents_ua):.1f}–{max(currents_ua):.1f}")
+
     def test_endpoint_measures_elapsed_time_through_the_last_requested_clock(self):
         path = Path(__file__).resolve().parents[1] / "modulator/testbench/swing_tone.request.json"
         request = json.loads(path.read_text())
