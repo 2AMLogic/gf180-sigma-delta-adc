@@ -5,12 +5,14 @@ import contextlib
 import gzip
 import io
 import json
+import math
 import re
 import struct
 import subprocess
 import sys
 import tempfile
 import unittest
+from decimal import Decimal
 from pathlib import Path
 from unittest import mock
 
@@ -61,6 +63,21 @@ class MeasurementsTest(unittest.TestCase):
         self.assertIsNone(m["x2_max"])
         self.assertEqual(m["x2_min"], -0.3)
         self.assertIsNone(record_pcm.measurements("")["capture_end_s"])
+
+    def test_a_reached_end_is_the_exact_instant_ngspice_prints(self):
+        # the 64-clock local probe of the two-job decks: the tail reached its end and printed it exactly
+        # (measureprec 12, 13 significant digits), while the binary difference of the deck's instants sat an ulp above it
+        self.assertGreater(pcm_capture.stop_s(64) - pcm_capture.t_a(32), record_pcm.instant_s(31))
+        self.assertTrue(record_pcm.reached(float(f"{record_pcm.instant_s(31):.12e}"), 31))
+        self.assertFalse(record_pcm.reached(math.nextafter(record_pcm.instant_s(31), 0.0), 31))  # an ulp short is short
+        self.assertFalse(record_pcm.reached(record_pcm.instant_s(30), 31))  # a clock short
+        self.assertFalse(record_pcm.reached(None, 31))
+        # the record's three instants print without loss, so the strict comparison holds for them
+        for periods in (pcm_capture.FIRST_SAMPLE + pcm_capture.CLOCKS - 1, pcm_capture.FIRST_SAMPLE + pcm_capture.HEAD_CLOCKS,
+                        pcm_capture.CLOCKS - 1 - pcm_capture.HEAD_CLOCKS):
+            instant = record_pcm.instant_s(periods)
+            self.assertEqual(float(f"{instant:.12e}"), instant)
+            self.assertEqual(Decimal(periods) * Decimal(repr(pcm_capture.PERIOD_S)), Decimal(periods) / Decimal(4096000))
 
 
 class RecordPcmTest(unittest.TestCase):

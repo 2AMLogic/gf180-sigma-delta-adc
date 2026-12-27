@@ -45,6 +45,7 @@ import json
 import re
 import subprocess
 import sys
+from decimal import Decimal
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -65,6 +66,25 @@ FIGURES = [
     ("noise_budget_v2", "V^2", 1), ("sndr_with_noise_budget_db", "dB", 1),
     ("x1_max", "V", 1), ("x1_min", "V", 1), ("x2_max", "V", 1), ("x2_min", "V", 1), ("idd_avg", "mA", 1e3),
 ]
+
+
+def instant_s(periods: int) -> float:
+    """The instant ``periods`` clock periods after zero, as the nearest double.
+
+    The deck's period is the decimal 244.140625 ns, so the instant is exact
+    in decimal arithmetic and ``float`` rounds it once.  ngspice prints an
+    instant of this record with 13 significant digits (``measureprec`` 12),
+    which loses nothing, so a capture that reached it parses to this double
+    (``test_instant_s_is_what_a_reached_end_parses_to``).  Products and
+    differences of the binary ``PERIOD_S`` sit an ulp either side of it and
+    refused a tail that had reached its end (``test_record_pcm``).
+    """
+    return float(Decimal(periods) * Decimal(repr(pcm_capture.PERIOD_S)))
+
+
+def reached(end: float | None, periods: int) -> bool:
+    """Whether a deck's ``capture_end_s`` is the instant ``periods`` clocks after its start or past it."""
+    return end is not None and end >= instant_s(periods)
 
 
 def measurements(stdout: str) -> dict:
@@ -112,9 +132,9 @@ def grade(unit: dict, deck: bytes, includes: dict, artifacts: Path, vdd: float) 
     anchor = unit.get("id")
     data, stdout = unit_evidence(unit, anchor, deck, includes, artifacts, CAPTURE)
     meas = measurements(stdout)
-    required = pcm_capture.stop_s(pcm_capture.CLOCKS)
+    required = instant_s(pcm_capture.FIRST_SAMPLE + pcm_capture.CLOCKS - 1)
     end = meas["capture_end_s"]
-    if end is None or end < required:
+    if not reached(end, pcm_capture.FIRST_SAMPLE + pcm_capture.CLOCKS - 1):
         raise ValueError(f"capture_end_s={end} (requires {required} s)")
     out = pcm_eval.capture_figures(text(data), vdd, pcm_capture.RESET_S, pcm_capture.RECORD_WORDS,
                                    steps=pcm_capture.CAPTURE_STEPS)
@@ -164,13 +184,14 @@ def grade_two_job(anchor_id: str, vdd: float, round_a: dict, round_b: dict, arti
         raise ValueError(f"state ends at {t} s (requires {t_a} s, the splice)")
     head, head_stdout = unit_evidence(head_unit, f"{anchor_id}_head", heads[anchor_id], includes, artifacts_a, CAPTURE)
     head_meas = measurements(head_stdout)
-    if head_meas["capture_end_s"] is None or head_meas["capture_end_s"] < t_a:
-        raise ValueError(f"head capture_end_s={head_meas['capture_end_s']} (requires {t_a} s)")
+    head_stop = instant_s(pcm_capture.FIRST_SAMPLE + pcm_capture.HEAD_CLOCKS)  # the splice: one sample past the head's last decision
+    if not reached(head_meas["capture_end_s"], pcm_capture.FIRST_SAMPLE + pcm_capture.HEAD_CLOCKS):
+        raise ValueError(f"head capture_end_s={head_meas['capture_end_s']} (requires {head_stop} s)")
     tail_deck = pcm_capture.tail_deck(section, temperature_c, vdd, pcm_capture.HEAD_CLOCKS, pcm_capture.CLOCKS, ic).encode()
     tail, tail_stdout = unit_evidence(tail_unit, f"{anchor_id}_tail", tail_deck, includes, artifacts_b, CAPTURE)
     tail_meas = measurements(tail_stdout)
-    tail_stop = pcm_capture.stop_s(pcm_capture.CLOCKS) - t_a
-    if tail_meas["capture_end_s"] is None or tail_meas["capture_end_s"] < tail_stop:
+    tail_stop = instant_s(pcm_capture.CLOCKS - 1 - pcm_capture.HEAD_CLOCKS)  # the tail counts its time from the splice
+    if not reached(tail_meas["capture_end_s"], pcm_capture.CLOCKS - 1 - pcm_capture.HEAD_CLOCKS):
         raise ValueError(f"tail capture_end_s={tail_meas['capture_end_s']} (requires {tail_stop} s)")
     spliced = pcm_eval.splice(text(head), text(tail), steps=pcm_capture.CAPTURE_STEPS)
     out = pcm_eval.capture_figures(spliced, vdd, pcm_capture.RESET_S, pcm_capture.RECORD_WORDS,
