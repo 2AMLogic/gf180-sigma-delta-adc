@@ -390,6 +390,18 @@ def per_shard(values, render):
     return "; ".join(f"shard {i}: {t}" for i, t in enumerate(texts))
 
 
+def read_report(report_path) -> tuple[Path, dict]:
+    """The klt sim report at ``report_path``, raw JSON or a ``.gz`` archive, and its path.
+
+    A report that is an error envelope holds no evidence to record and is refused.
+    """
+    payload = Path(report_path)
+    report = json.loads(gzip.decompress(payload.read_bytes()) if payload.suffix == ".gz" else payload.read_text())
+    if report.get("error"):
+        raise SystemExit(f"report is an error envelope: {report['error']}")
+    return payload, report
+
+
 def scrub(node):
     """Drop per-corner artifact pointers and reduce host paths to file names."""
     if isinstance(node, dict):
@@ -399,6 +411,21 @@ def scrub(node):
     if isinstance(node, str):
         return re.sub(r"(?:/home/|/Users/|/tmp/|/root/)[^\s'\":]*/", "<host>/", node)
     return node
+
+
+def write_record(out: Path, rid: str, lines: list, report) -> None:
+    """Create record ``rid`` under ``out``: its archived report, then its Markdown ``lines``.
+
+    The archive ``<rid>.report.json.gz`` holds the scrubbed report as sorted
+    JSON compressed with a zero timestamp, so one interpreter gives the same
+    bytes for the same report.  Both files are created exclusively: an id already archived fails
+    there with ``FileExistsError``, before the Markdown is touched.
+    """
+    raw = gzip.compress(json.dumps(scrub(report), sort_keys=True).encode(), mtime=0)
+    with open(out / f"{rid}.report.json.gz", "xb") as fh:
+        fh.write(raw)
+    with open(out / f"{rid}.md", "x") as fh:
+        fh.write("\n".join(lines) + "\n")
 
 
 def main(block: str, report_path: str, range_report: Path | None = None, supersedes: str | None = None) -> int:
@@ -412,10 +439,7 @@ def main(block: str, report_path: str, range_report: Path | None = None, superse
         ranges, range_name, range_digest = linear_ranges(range_report)
     elif range_report is not None:
         raise SystemExit("--range-report applies only to a swing bench")
-    payload = Path(report_path)
-    report = json.loads(gzip.decompress(payload.read_bytes()) if payload.suffix == ".gz" else payload.read_text())
-    if report.get("error"):
-        raise SystemExit(f"report is an error envelope: {report['error']}")
+    payload, report = read_report(report_path)
     request_path = bench / f"{block}.request.json"
     request, request_data, netlists = bench_inputs(request_path, report)
     specs = measurement_specs(request)
@@ -631,11 +655,7 @@ def main(block: str, report_path: str, range_report: Path | None = None, superse
         lines += ["", "## Waveform digests (not committed)", ""]
         lines += [f"- {k}: `{v}`" for k, v in sorted(waves.items())]
 
-    raw = gzip.compress(json.dumps(scrub(report), sort_keys=True).encode(), mtime=0)
-    with open(out / f"{rid}.report.json.gz", "xb") as fh:
-        fh.write(raw)
-    with open(out / f"{rid}.md", "x") as fh:
-        fh.write("\n".join(lines) + "\n")
+    write_record(out, rid, lines, report)
     print(f"{status}: sim/{folder}/records/{rid}.md")
     return 0 if status == "PASS" else 1
 

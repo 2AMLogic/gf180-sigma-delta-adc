@@ -6,6 +6,7 @@ against a temporary ROOT, so no record is written into the repository.
 """
 
 import contextlib
+import datetime
 import gzip
 import hashlib
 import io
@@ -17,6 +18,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 REPO = Path(__file__).resolve().parents[2]
@@ -29,6 +31,7 @@ from test_equiv import VDD as FIXTURE_VDD, waveform as equiv_waveform  # noqa: E
 PHASES = ("phi1", "phi1b", "phi1d", "phi1db", "phi2", "phi2b", "phi2d", "phi2db")
 SLEW_PAYLOAD = "20261226-063448-bd63c20-ota_slew.report.json.gz"
 BOM = b"\xef\xbb\xbf"
+STAMP = "20261227-000000"
 
 
 def waveform(scale):
@@ -36,6 +39,16 @@ def waveform(scale):
     return {"variables": [{"name": "time"}, *[{"name": f"v({p})"} for p in PHASES]],
             "points": [[t, *[scale * 3.3 * ((n + i) % 8 < 4) for i in range(8)]]
                        for n, t in enumerate((0.0, 5e-9, 10e-9, 15e-9))]}
+
+
+def stamped(module, stamp=STAMP):
+    """Patch a recorder's ``datetime`` so every record it writes takes the id ``<stamp>-<head>-<bench>``."""
+    class DateTime(datetime.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls.strptime(stamp, "%Y%m%d-%H%M%S").replace(tzinfo=tz)
+
+    return mock.patch.object(module, "datetime", SimpleNamespace(datetime=DateTime, timezone=datetime.timezone))
 
 
 class RecorderFixture(unittest.TestCase):
@@ -406,6 +419,68 @@ class ArchiveReplayTest(RecorderFixture):
         self.assertIn("43/45 points graded, 2 incomplete, 1 with a missed limit", text)
         self.assertIn("INCOMPLETE (expected slew_v_per_us in V/us)", text)
         self.assertIn("INCOMPLETE (expected t_lo in s)", text)
+
+    def test_the_raw_and_archived_forms_of_a_report_give_one_record(self):
+        """``report.json`` and its archive replay to one verdict and one pair of files, and the
+        archived bytes are the scrubbed, sorted report whichever key order came in (the raw
+        form is written in the reverse of the archive's).  Each pair is read back and
+        removed, so the other form takes the same id."""
+        report = json.loads(gzip.decompress(self.payload.read_bytes()))
+        report["outdir"] = {"path": "/home/worker/klt/ota_slew", "scope": "external"}
+        report["corners"][0]["artifacts"] = {"log": "/tmp/klt/ngspice.log"}
+        raw = self.root / "report.json"
+        raw.write_text(json.dumps(dict(reversed(list(report.items())))))
+        archived = self.root / "ota_slew.report.json.gz"
+        archived.write_bytes(gzip.compress(json.dumps(report, sort_keys=True).encode(), mtime=0))
+        records = self.root / "sim" / "ota" / "records"
+        pairs = []
+        for path in (raw, archived):
+            with stamped(record_subblocks), contextlib.redirect_stdout(io.StringIO()) as out:
+                rc = record_subblocks.main("ota_slew", str(path))
+            markdown, = records.glob("*.md")
+            archive = markdown.with_name(markdown.name.removesuffix(".md") + ".report.json.gz")
+            pairs.append((rc, out.getvalue(), sorted(p.name for p in records.iterdir()),
+                          archive.read_bytes(), markdown.read_text()))
+            shutil.rmtree(records)
+        self.assertEqual(pairs[0], pairs[1])
+        rc, printed, files, archived_bytes, text = pairs[0]
+        rid = f"{STAMP}-abc1234-ota_slew"
+        self.assertEqual((rc, printed, files), (0, f"PASS: sim/ota/records/{rid}.md\n", [f"{rid}.md", f"{rid}.report.json.gz"]))
+        saved = json.loads(gzip.decompress(archived_bytes))
+        self.assertNotIn("artifacts", saved["corners"][0])
+        self.assertEqual(saved["outdir"], {"path": "<host>/ota_slew", "scope": "external"})
+        self.assertNotIn(b"/home/", archived_bytes)
+        self.assertNotIn("/home/", text)
+
+    def test_a_taken_record_id_keeps_the_first_pair(self):
+        """A second record of the same id, from a later report, changes neither file of the
+        first; replaying an archive reproduces its content, and a Markdown whose
+        archive is gone is taken too."""
+        records = self.root / "sim" / "ota" / "records"
+        with stamped(record_subblocks), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(record_subblocks.main("ota_slew", str(self.payload)), 0)
+        first = {p.name: p.read_bytes() for p in records.iterdir()}
+        rid = f"{STAMP}-abc1234-ota_slew"
+        self.assertEqual(sorted(first), [f"{rid}.md", f"{rid}.report.json.gz"])
+        # decompressed: the gzip header's OS byte differs between CPython versions
+        self.assertEqual(gzip.decompress(first[f"{rid}.report.json.gz"]),
+                         gzip.decompress(self.payload.read_bytes()))
+        later = self.root / "later.json"
+        later.write_text(json.dumps(dict(json.loads(gzip.decompress(self.payload.read_bytes())), rerun="a later replay")))
+        with (stamped(record_subblocks), contextlib.redirect_stdout(io.StringIO()),
+              self.assertRaises(FileExistsError)):
+            record_subblocks.main("ota_slew", str(later))
+        self.assertEqual({p.name: p.read_bytes() for p in records.iterdir()}, first)
+        (records / f"{rid}.report.json.gz").unlink()
+        with (stamped(record_subblocks), contextlib.redirect_stdout(io.StringIO()),
+              self.assertRaises(FileExistsError)):
+            record_subblocks.main("ota_slew", str(later))
+        self.assertEqual((records / f"{rid}.md").read_bytes(), first[f"{rid}.md"])
+
+    def test_a_report_that_cannot_be_serialised_takes_no_record_id(self):
+        with self.assertRaises(TypeError):
+            record_subblocks.write_record(self.root, "rid", ["line"], {"value": object()})
+        self.assertEqual(list(self.root.glob("rid*")), [])
 
 
 class RecorderTextSemanticsTest(RecorderFixture):

@@ -33,7 +33,6 @@ from __future__ import annotations
 
 import argparse
 import datetime
-import gzip
 import json
 import re
 import subprocess
@@ -45,7 +44,7 @@ sys.path.insert(0, str(ROOT / "sim" / "analysis"))
 sys.path.insert(0, str(ROOT / "sim" / "modulator"))
 import pcm_capture  # noqa: E402
 import pcm_eval  # noqa: E402
-from record_subblocks import per_shard, scrub, sha, shard_view, text  # noqa: E402
+from record_subblocks import per_shard, read_report, sha, shard_view, text, write_record  # noqa: E402
 
 # the .meas cards of the capture decks (pcm_capture.deck), in stdout
 MEAS = ("capture_end_s", "x1_max", "x1_min", "x2_max", "x2_min", "idd_avg")
@@ -141,10 +140,7 @@ def chain_revision() -> list:
 
 def main(report_path: str, artifacts_dir: str | None = None, records: Path | None = None) -> int:
     """Write the record under ``sim/modulator/records`` (or ``records``) and return its verdict."""
-    payload = Path(report_path)
-    report = json.loads(gzip.decompress(payload.read_bytes()) if payload.suffix == ".gz" else payload.read_text())
-    if report.get("error"):
-        raise SystemExit(f"report is an error envelope: {report['error']}")
+    payload, report = read_report(report_path)
     if report.get("mode") != "decks":
         raise SystemExit("not a deck-list report")
     request_data, decks, includes = committed()
@@ -230,11 +226,7 @@ def main(report_path: str, artifacts_dir: str | None = None, records: Path | Non
             lines.append(f"| {anchor_id} | " + " | ".join(cells) + " |")
     if problems:
         lines += ["", "## Run problems", ""] + [f"- {p}" for p in problems]
-    raw = gzip.compress(json.dumps(scrub(report), sort_keys=True).encode(), mtime=0)
-    with open(out / f"{rid}.report.json.gz", "xb") as fh:
-        fh.write(raw)
-    with open(out / f"{rid}.md", "x") as fh:
-        fh.write("\n".join(lines) + "\n")
+    write_record(out, rid, lines, report)
     print(f"{status}: sim/modulator/records/{rid}.md")
     return 0 if status == "PASS" else 1
 
