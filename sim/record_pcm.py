@@ -26,7 +26,9 @@ head and state units and round B's tail units are bound to the generator as
 above, the tail deck must be the one the generator writes from the state
 round A brought home, and the head's and tail's captures are joined
 (``pcm_eval.splice``).  The archive holds both reports and the states in
-hex, so the tail decks can be regenerated from it.
+hex, so the tail decks can be regenerated from it.  Before round B has run,
+nothing is graded: a head alone holds 264 words, and the grader's tone-bin
+margin needs 512 (``spectrum.analyze``).
 
 No limit is applied: the SNDR, ENOB and SFDR rows of the spec are proposed.
 ``sndr_with_noise_budget_db`` is an estimate, a simulated quantization and
@@ -42,6 +44,7 @@ from __future__ import annotations
 import argparse
 import datetime
 import json
+import math
 import re
 import subprocess
 import sys
@@ -51,6 +54,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "sim" / "analysis"))
 sys.path.insert(0, str(ROOT / "sim" / "modulator"))
+import noise_budget  # noqa: E402
 import pcm_capture  # noqa: E402
 import pcm_eval  # noqa: E402
 from record_subblocks import per_shard, read_report, sha, shard_view, text, write_record  # noqa: E402
@@ -353,6 +357,11 @@ def main(report_path: str, artifacts_dir: str | None = None, records: Path | Non
         "- **Noise**: `qd_*` hold quantization and distortion only. `sndr_with_noise_budget_db` is an estimate: the "
         "residual plus the analytic 125 C input-referred budget of DR-0001 section 3 (`noise_budget_v2`), whose "
         "settling, charge-injection and rounding/aliasing allocation may overlap the residual; it errs low in SNDR",
+        "- **Noise budget terms** (125 C input-referred, DR-0001 section 3): "
+        + "; ".join(f"`{name}` {v:.4g} V^2 ({math.sqrt(v) * 1e6:.1f} uV rms; {basis})"
+                    for name, (v, basis) in noise_budget.terms().items())
+        + f"; RSS {noise_budget.total_v2():.4g} V^2 ({math.sqrt(noise_budget.total_v2()) * 1e6:.1f} uV rms). "
+        "The three allocation rows are not extracted, and the last row may overlap the simulated residual",
         "- **Limits**: none applied. The SNDR, ENOB, SFDR and dynamic-range rows of the spec are proposed; "
         "completeness requires the capture's end and clock count",
         *(deck_lines),

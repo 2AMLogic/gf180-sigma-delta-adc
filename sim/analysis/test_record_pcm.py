@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "modulator"))
 import pcm_capture  # noqa: E402
 import pcm_eval  # noqa: E402
+import noise_budget  # noqa: E402
 import record_pcm  # noqa: E402
 from test_pcm import sigma_delta  # noqa: E402
 from test_pcm_capture import capture_text, consistent_x2  # noqa: E402
@@ -147,6 +148,12 @@ class RecordPcmTest(unittest.TestCase):
         self.assertIn("coherent tone bin 16 of 512 at 32 kS/s", text)
         self.assertIn("- **Batch job**: `klt-sim-0123456789ab`", text)
         self.assertIn("**Decision accounting**: the capture also reads the comparator's input `x2`", text)
+        # every budget term beside the residual, with its basis, and the estimate labelled as one
+        terms = noise_budget.terms()
+        for name_, (v, basis) in terms.items():
+            self.assertIn(f"`{name_}` {v:.4g} V^2 ({math.sqrt(v) * 1e6:.1f} uV rms; {basis})", text)
+        self.assertIn(f"RSS {noise_budget.total_v2():.4g} V^2 ({math.sqrt(noise_budget.total_v2()) * 1e6:.1f} uV rms)", text)
+        self.assertIn("`sndr_with_noise_budget_db` is an estimate", text)
         self.assertIn(f"`sim/modulator/testbench/{pcm_capture.ANCHORS[0][4]}` sha256 `{record_pcm.sha(self.decks['tt_27C_3v30'])}`", text)
         self.assertIn("reuse.lock.json", text)
         self.assertIn("sha256", text)

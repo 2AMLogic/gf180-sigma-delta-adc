@@ -828,10 +828,19 @@ its time from the splice, starts the drive at its phase there (the sine is
 `SIN(1.65 A 1k 0 0 PHASE)`) with the reset released, and captures the other
 33,791 decisions; its `.meas` windows start at its first instant. A state
 that does not end at the splice is refused. Both rounds are deck lists at the
-one-job request's options; at 0.147 s per clock each unit is about 4,970 s
-of its 7,100 s timeout. Six units of round A fit one instance (they are
-single-threaded), so the fleet cost is two instance-rounds, the second after
-the first's states. `analysis/pcm_eval.splice` joins a head's capture to its
+one-job request's options, with `options.max_workers` at their unit count
+(6 and 3): without it the worker's pool falls back to `os.cpu_count() // 8`,
+two decks at a time on a 16-vCPU instance, and round A would take three waves
+of about 4,970 s, past the job ceiling (`klt sim --dry-run` warns of exactly
+that estimate). At 0.147 s per clock each unit is about 4,970 s of its 7,100 s
+timeout and the six units of round A run at once on one instance, so the
+fleet cost is two instance-rounds, the second after the first's states.
+Round B asks for `batch.capacity: on-demand`: a round runs about 83 minutes
+and the fleet has seen Spot reclaims 60 to 70 minutes into a run, which
+would lose the second half of a capture whose first half is already home.
+Round A went in on Spot before that was weighed, and its request file stays
+as submitted.
+`analysis/pcm_eval.splice` joins a head's capture to its
 tail's: the tail's first row is the splice instant, which the head's last
 row already holds, and the two must agree within 10 µV or the tail did not
 restart from the head's state; the result is the text `pcm_eval.capture`
@@ -843,7 +852,32 @@ state to end at the splice, joins the captures, combines the two halves'
 envelopes and weights their supply currents by their durations, and archives
 both reports and the states in hex (`test_record_pcm.py` exercises it on
 synthetic two-round captures whose figures equal the one-job record's).
-Neither round has been submitted.
+The recorder compares a deck's `capture_end_s` with the exact decimal instant
+it must have reached (`measureprec` 12 prints every instant of this record
+without loss); the binary product and difference of the period sit an ulp
+either side of it at some clock counts and refused a tail that had reached
+its end.
+
+**Round A on the fleet** (`klt-sim-61784ca88314`, `m6i.4xlarge`
+`i-0367f86a3c217dba3`, us-east-1). A blocking client with
+`--wait-for-capacity 7200` submitted it at 12:21 UTC on 2026-12-27; five
+launches were refused for `shared_vcpu_budget` (224 vCPU in use against 224,
+then 208 in use plus 64 held by two other launches) before the sixth
+launched, at 12:36 UTC.
+
+**Local end-to-end probe of the two-job flow on real `klt sim` reports, not
+a record** (dispatch host, ngspice 47, 2026-12-27; the generator's decks at
+`--clocks 64` and `--clocks 192`, each round through `klt sim` with the
+`local` backend and `max_workers` 1, so one deck at a time; 8 to 10 s per
+deck at 64 clocks, about 14 s at 192). `pcm_capture.py --tail <report>`
+read the three states from the collected round A report (90 node voltages
+each, at the splice), round B ran the tail decks it wrote, and
+`record_pcm.grade_two_job` graded the three anchors from the two reports:
+192 post-reset decisions at each, the tail deck on disk the one the state
+writes, no decision against its own `x2`. Before the two fixes above this
+probe failed twice: `--tail` raised `AttributeError` on the report's
+`outputs` (a list of names, read as a dict) and the recorder refused the
+tail's end (`7.568359375000e-06` against a bound of `7.568359375000003e-06`).
 
 **Local probe of the two-job decks, not a record** (dispatch host, ngspice
 47, `num_threads` 1, 2026-12-27; the generator's decks at `--clocks 256`
