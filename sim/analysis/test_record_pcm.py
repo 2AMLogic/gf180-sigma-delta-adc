@@ -1,10 +1,12 @@
 """``sim/record_pcm.py``: the ``pcm_capture`` deck-list report to a record."""
 
+import ast
 import contextlib
 import gzip
 import io
 import json
 import re
+import struct
 import subprocess
 import sys
 import tempfile
@@ -22,6 +24,7 @@ from test_pcm_capture import capture_text, consistent_x2  # noqa: E402
 from test_record_subblocks import STAMP, stamped  # noqa: E402
 
 VDD = {"tt_27C_3v30": 3.3, "ss_125C_2v97": 2.97, "ff_-40C_3v63": 3.63}
+REAL_BENCH = pcm_capture.BENCH  # the two-job tests point pcm_capture.BENCH at a temporary copy
 STDOUT = """Doing analysis at TEMP = 27.000000 and TNOM = 27.000000
 
   Measurements for Transient Analysis
@@ -33,6 +36,14 @@ x2_max              =  3.000000000000e-01 at=  1.000000000000e-05
 x2_min              = -3.000000000000e-01 at=  2.000000000000e-05
 idd_avg             = -6.500000000000e-04 from=  9.785620000000e-06 to=  {end:.12e}
 """
+
+
+class Module(unittest.TestCase):
+    def test_no_top_level_definition_is_shadowed(self):
+        # a second definition silently replaces the first, leaving an integrity gate that never runs
+        tree = ast.parse(Path(record_pcm.__file__).read_text())
+        names = [n.name for n in tree.body if isinstance(n, (ast.FunctionDef, ast.ClassDef))]
+        self.assertEqual(sorted({n for n in names if names.count(n) > 1}), [])
 
 
 class MeasurementsTest(unittest.TestCase):
@@ -257,6 +268,136 @@ class RecordPcmTest(unittest.TestCase):
               self.assertRaises(FileExistsError)):
             record_pcm.main(str(report), str(self.artifacts), self.records)
         self.assertEqual((self.records / f"{rid}.md").read_bytes(), first[f"{rid}.md"])
+
+    def two_job(self, anchor_id, state_t=None, tail_from=None, seam_v=0.0):
+        """Round A's head and state units and round B's tail unit for one anchor, from one
+        ideal -3 dBFS capture of the whole record; returns ``round_a`` and ``round_b`` unit lists."""
+        vdd = VDD[anchor_id]
+        section, temperature_c = next((a[1], a[2]) for a in pcm_capture.ANCHORS if a[0] == anchor_id)
+        bits = sigma_delta(2 * pcm_capture.PEAK_V / 2.0, pcm_capture.CLOCKS, 1 / 4096)
+        x2 = consistent_x2(bits)
+        x2[::4096] = [-v for v in x2[::4096]]
+        whole = capture_text(bits, high=vdd, x2=x2).splitlines(keepends=True)
+        steps, k = pcm_capture.CAPTURE_STEPS, pcm_capture.FIRST_SAMPLE + pcm_capture.HEAD_CLOCKS
+        t_a = pcm_capture.t_a(pcm_capture.HEAD_CLOCKS)
+        tail_stop = pcm_capture.stop_s(pcm_capture.CLOCKS) - t_a
+        head, tail = "".join(whole[:k * steps + 1]), whole[k * steps:]
+        step = pcm_capture.PERIOD_S / steps
+        tail = [f"{r * step:.12e} {row.split()[1]} {r * step:.12e} {row.split()[3]}\n" for r, row in enumerate(tail)]
+        if seam_v:
+            cells = tail[0].split()
+            cells[3] = f"{float(cells[3]) + seam_v:.12e}"
+            tail[0] = " ".join(cells) + "\n"
+        tail = "".join(tail)
+        # the state at the splice: two points, the last at t_a (or elsewhere, to be refused)
+        names = ["time", "v(xmod.s1n)", "i(v.dd)", "v(q)"]
+        points = [[0.0, 0.0, 0.0, 0.0], [t_a if state_t is None else state_t, 0.1, 1e-3, 3.3]]
+        state = (f"Title: s\nPlotname: Transient Analysis\nFlags: real\nNo. Variables: {len(names)}\nNo. Points: 2\nVariables:\n"
+                 + "".join(f"\t{i}\t{n}\t{'time' if i == 0 else 'voltage'}\n" for i, n in enumerate(names))
+                 + "Binary:\n").encode() + b"".join(struct.pack(f"<{len(names)}d", *q) for q in points)
+        ic = pcm_capture.read_state(state)[1]
+        tail_deck = (pcm_capture.tail_deck(section, temperature_c, vdd, pcm_capture.HEAD_CLOCKS, pcm_capture.CLOCKS, ic)
+                     if tail_from is None else pcm_capture.tail_deck(section, temperature_c, vdd, pcm_capture.HEAD_CLOCKS, pcm_capture.CLOCKS, tail_from)).encode()
+        tb = self.root / "tb"
+        tb.mkdir(exist_ok=True)
+        (tb / "sd_mod_ideal_clk.spice").write_bytes((REAL_BENCH / "sd_mod_ideal_clk.spice").read_bytes())
+        for a, *_ in pcm_capture.ANCHORS:  # the recorder verifies every anchor's head and state deck
+            for part in ("head", "state"):
+                (tb / pcm_capture.segment_name(a, part)).write_bytes((REAL_BENCH / pcm_capture.segment_name(a, part)).read_bytes())
+        (tb / pcm_capture.segment_name(anchor_id, "tail")).write_bytes(tail_deck)
+        (tb / "pcm_capture_b.request.json").write_text(json.dumps(pcm_capture.request_b(), indent=1) + "\n")
+        for patcher in (mock.patch.object(pcm_capture, "BENCH", tb), mock.patch.object(pcm_capture, "ROUND_B", tb / "pcm_capture_b.request.json")):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+        def unit(name, deck, folder, output, data, stdout, request_deck):
+            (self.artifacts / name).mkdir(parents=True, exist_ok=True)
+            (self.artifacts / name / output).write_bytes(data)
+            (self.artifacts / name / "stdout.bin").write_text(stdout)
+            return {"id": name, "status": "pass", "exit_code": 0, "deck": request_deck, "deck_sha256": record_pcm.sha(deck),
+                    "stdout": f"{name}/stdout.bin", "outputs": [output], "missing_outputs": [],
+                    "output_sha256": {output: record_pcm.sha(data)}, "include_sha256": dict(self.includes)}
+
+        section, temperature_c = next((a[1], a[2]) for a in pcm_capture.ANCHORS if a[0] == anchor_id)
+        round_a = [unit(f"{anchor_id}_head", record_pcm.committed_two_job()[1][anchor_id], anchor_id, "bits.txt", head.encode(),
+                        STDOUT.format(end=t_a), pcm_capture.segment_name(anchor_id, "head")),
+                   unit(f"{anchor_id}_state", record_pcm.committed_two_job()[2][anchor_id], anchor_id, pcm_capture.STATE_FILE, state,
+                        STDOUT.format(end=t_a), pcm_capture.segment_name(anchor_id, "state"))]
+        round_b = [unit(f"{anchor_id}_tail", tail_deck, anchor_id, "bits.txt", tail.encode(),
+                        STDOUT.format(end=tail_stop), pcm_capture.segment_name(anchor_id, "tail"))]
+        return round_a, round_b, state
+
+    @staticmethod
+    def decks_report(units, job):
+        return {"schema_version": 4, "mode": "decks", "backend": "batch", "engine": "ngspice", "status": "pass",
+                "unit_count": len(units), "units": units, "outdir": {"path": None, "scope": "external"},
+                "environment": {"engine": "ngspice", "engine_version": "47", "engine_host": "worker", "klt_version": "0.10.14.dev18",
+                                "remote": {"job_id": job, "worker_environment": {"pdk_stamp_comparison": {"status": "match"}}}}}
+
+    def two_job_record(self, round_a, round_b):
+        self.artifacts.mkdir(exist_ok=True)
+        a, b = self.artifacts / "round-a.json", self.root / "round-b.json"  # round A's artifacts sit beside its report
+        a.write_text(json.dumps(self.decks_report(round_a, "klt-sim-0000000000aa")))
+        b.write_text(json.dumps(self.decks_report(round_b, "klt-sim-0000000000bb")))
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            rc = record_pcm.main(str(b), str(self.artifacts), self.records, str(a))
+        files = list(self.records.glob("*.md"))
+        self.assertEqual(len(files), 1, out.getvalue())
+        return rc, files[0].read_text(), files[0].name
+
+    def test_a_capture_that_spans_two_jobs_grades_as_one(self):
+        rounds = [self.two_job(a[0]) for a in pcm_capture.ANCHORS]
+        rc, text, name = self.two_job_record([u for r in rounds for u in r[0]], [u for r in rounds for u in r[1]])
+        self.assertEqual(rc, 0)
+        self.assertIn("PASS (3/3 anchors graded, 0 incomplete, 0 run problems)", text)
+        self.assertIn("- **Batch jobs**: round A `klt-sim-0000000000aa`; round B `klt-sim-0000000000bb`", text)
+        self.assertIn(f"in two jobs: a head deck to the splice {pcm_capture.ns(pcm_capture.t_a(pcm_capture.HEAD_CLOCKS))} and a tail", text)
+        self.assertIn("- Grading requests `sim/modulator/testbench/pcm_capture_a.request.json` sha256 `"
+                      + record_pcm.sha(pcm_capture.ROUND_A.read_bytes()) + "`; `sim/modulator/testbench/pcm_capture_b.request.json`", text)
+        for a, *_ in pcm_capture.ANCHORS:
+            for part in ("head", "state", "tail"):
+                self.assertIn(f"`sim/modulator/testbench/{pcm_capture.segment_name(a, part)}` sha256 `", text)
+        # the figures are those of the one-job capture of the same loop, and the archive holds both rounds and the states
+        rows = {line.split("|")[1].strip(): line for line in text.split("## Every point")[1].splitlines()
+                if line.startswith("| ") and "Anchor" not in line}
+        cells = [c.strip() for c in rows["tt_27C_3v30"].strip("|").split("|")][1:]
+        self.assertEqual((cells[0], cells[1], cells[2], cells[3]), (str(pcm_capture.CLOCKS), "512", "16", f"{pcm_capture.stop_s(pcm_capture.CLOCKS) * 1e3:.6g}"))
+        self.assertEqual(int(cells[4]), -(-pcm_capture.CLOCKS // 4096))
+        self.assertEqual(float(cells[16]), -0.65)
+        archive = json.loads(gzip.decompress((self.records / name.replace(".md", ".report.json.gz")).read_bytes()))
+        self.assertEqual(sorted(archive), ["round_a", "round_b", "states_hex"])
+        self.assertEqual(bytes.fromhex(archive["states_hex"]["tt_27C_3v30"]), rounds[0][2])
+
+    def test_a_state_off_the_splice_is_incomplete(self):
+        good = [self.two_job(a[0]) for a in pcm_capture.ANCHORS]
+        # the slow anchor's state deck stopped one clock short of the splice
+        off = self.two_job("ss_125C_2v97", state_t=pcm_capture.t_a(pcm_capture.HEAD_CLOCKS) - pcm_capture.PERIOD_S)
+        round_a = [u for r in good for u in r[0] if not u["id"].startswith("ss_")] + off[0]
+        rc, text, _ = self.two_job_record(round_a, [u for r in good for u in r[1]])
+        self.assertEqual(rc, 1)
+        self.assertIn("FAIL (2/3 anchors graded, 1 incomplete, 1 run problems)", text)
+        self.assertIn("ss_125C_2v97 | INCOMPLETE (state ends at", text)
+        self.assertIn("pcm_capture_ss_125C_2v97_tail.spice` (not written: no state)", text)
+
+    def test_a_seam_that_does_not_match_is_incomplete(self):
+        good = [self.two_job(a[0]) for a in pcm_capture.ANCHORS]
+        seam = self.two_job("ff_-40C_3v63", seam_v=1e-3)  # the tail's first row is 1 mV off the head's last
+        round_a = [u for r in good for u in r[0] if not u["id"].startswith("ff_")] + seam[0]
+        round_b = [u for r in good for u in r[1] if not u["id"].startswith("ff_")] + seam[1]
+        rc, text, _ = self.two_job_record(round_a, round_b)
+        self.assertEqual(rc, 1)
+        self.assertIn("FAIL (2/3 anchors graded, 1 incomplete, 1 run problems)", text)
+        self.assertIn("ff_-40C_3v63 | INCOMPLETE (the tail's first row is not the head's last", text)
+
+    def test_a_tail_that_did_not_restart_from_round_a_s_state_is_refused(self):
+        good = [self.two_job(a[0]) for a in pcm_capture.ANCHORS]
+        elsewhere = {"q": 0.0, "xmod.s1n": 0.5}
+        other = self.two_job("tt_27C_3v30", tail_from=elsewhere)
+        # round B's tail unit ran the deck written from another state: not the committed one
+        round_b = [u for r in good for u in r[1] if not u["id"].startswith("tt_")] + other[1]
+        with self.assertRaisesRegex(SystemExit, "tt_27C_3v30_tail: the unit did not run the committed deck"):
+            self.two_job_record([u for r in good for u in r[0]], round_b)
+        self.assertFalse(self.records.exists() and list(self.records.glob("*.md")))
 
     def test_only_a_deck_list_report_is_recorded(self):
         with self.assertRaisesRegex(SystemExit, "not a deck-list report"):

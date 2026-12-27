@@ -20,6 +20,14 @@ FIR divide by 4) on its last 512 retained words, coherent at bin 16, and the
 deck's decisions are counted against the comparator input the capture reads
 in the hold before each strobe (``decision_errors``).
 
+A capture that spans two jobs is recorded from its round B report with
+``--round-a <round A report>`` (``sim/modulator/pcm_capture.py``): round A's
+head and state units and round B's tail units are bound to the generator as
+above, the tail deck must be the one the generator writes from the state
+round A brought home, and the head's and tail's captures are joined
+(``pcm_eval.splice``).  The archive holds both reports and the states in
+hex, so the tail decks can be regenerated from it.
+
 No limit is applied: the SNDR, ENOB and SFDR rows of the spec are proposed.
 ``sndr_with_noise_budget_db`` is an estimate, a simulated quantization and
 distortion residual plus the analytic 125 C budget and its allocations.
@@ -74,28 +82,35 @@ def measurements(stdout: str) -> dict:
     return out
 
 
-def grade(unit: dict, deck: bytes, includes: dict, artifacts: Path, vdd: float) -> dict:
-    """One anchor's figures from its unit, or ``ValueError`` when the capture is incomplete.
+def unit_evidence(unit: dict, anchor: str, deck: bytes, includes: dict, artifacts: Path, output: str) -> tuple[bytes, str]:
+    """``output``'s bytes and the stdout text from a unit that ran the committed ``deck`` and netlists.
 
-    A unit that did not run the committed deck and netlists, or whose capture
-    does not match its recorded digest, is refused outright (``SystemExit``).
+    A unit that did not, or whose output does not match its recorded digest,
+    is refused outright (``SystemExit``); one that did not pass or brought
+    nothing home is incomplete (``ValueError``).
     """
-    anchor = unit.get("id")
     if unit.get("deck_sha256") != sha(deck):
         raise SystemExit(f"{anchor}: the unit did not run the committed deck (deck digest differs)")
     if unit.get("include_sha256") != includes:
         raise SystemExit(f"{anchor}: the unit's include closure differs from the committed netlists")
     if unit.get("status") != "pass" or unit.get("exit_code") != 0:
         raise ValueError(f"unit status {unit.get('status')} (exit {unit.get('exit_code')})")
-    if CAPTURE not in (unit.get("outputs") or []):
-        raise ValueError(f"no {CAPTURE} came home (missing: {unit.get('missing_outputs')})")
+    if output not in (unit.get("outputs") or []):
+        raise ValueError(f"no {output} came home (missing: {unit.get('missing_outputs')})")
     try:
-        data = (artifacts / anchor / CAPTURE).read_bytes()
-        stdout = text((artifacts / unit["stdout"]).read_bytes())
+        data = (artifacts / anchor / output).read_bytes()
+        stdout = (artifacts / unit["stdout"]).read_bytes()
     except OSError as exc:
         raise ValueError(f"could not read the unit's evidence ({exc})") from exc
-    if (unit.get("output_sha256") or {}).get(CAPTURE) != sha(data):
-        raise SystemExit(f"{anchor}: {CAPTURE} differs from its recorded digest")
+    if (unit.get("output_sha256") or {}).get(output) != sha(data):
+        raise SystemExit(f"{anchor}: {output} differs from its recorded digest")
+    return data, text(stdout)
+
+
+def grade(unit: dict, deck: bytes, includes: dict, artifacts: Path, vdd: float) -> dict:
+    """One anchor's figures from its unit, or ``ValueError`` when the capture is incomplete."""
+    anchor = unit.get("id")
+    data, stdout = unit_evidence(unit, anchor, deck, includes, artifacts, CAPTURE)
     meas = measurements(stdout)
     required = pcm_capture.stop_s(pcm_capture.CLOCKS)
     end = meas["capture_end_s"]
@@ -107,6 +122,68 @@ def grade(unit: dict, deck: bytes, includes: dict, artifacts: Path, vdd: float) 
         raise ValueError(f"{out['clocks']} post-reset clocks (requires {pcm_capture.CLOCKS})")
     out.update(meas)
     return out
+
+
+def committed_two_job():
+    """Round A of the two-job record: its request, head decks and state decks, verified against
+    the generator."""
+    request_data = pcm_capture.ROUND_A.read_bytes()
+    if json.loads(text(request_data)) != pcm_capture.request_a():
+        raise SystemExit(f"{pcm_capture.ROUND_A.relative_to(ROOT)} is not what sim/modulator/pcm_capture.py writes; run it")
+    heads, states = {}, {}
+    for anchor_id, section, temperature_c, vdd, _ in pcm_capture.ANCHORS:
+        for store, expected, part in ((heads, pcm_capture.head_deck(section, temperature_c, vdd, pcm_capture.HEAD_CLOCKS), "head"),
+                                      (states, pcm_capture.state_deck(section, temperature_c, vdd, pcm_capture.HEAD_CLOCKS), "state")):
+            name = pcm_capture.segment_name(anchor_id, part)
+            deck = (pcm_capture.BENCH / name).read_bytes()
+            if text(deck) != expected:
+                raise SystemExit(f"{pcm_capture.BENCH.relative_to(ROOT) / name} is not what sim/modulator/pcm_capture.py writes; run it")
+            store[anchor_id] = deck
+    return request_data, heads, states
+
+
+def grade_two_job(anchor_id: str, vdd: float, round_a: dict, round_b: dict, artifacts_a: Path, artifacts_b: Path,
+                  heads: dict, states: dict, includes: dict) -> tuple[dict, bytes, bytes]:
+    """One anchor's figures from its head, state and tail units, the state's bytes and the tail deck.
+
+    The state must end at the splice; the tail deck must be the one the
+    generator writes from that state, so the tail restarted where the head
+    stopped.  The head's and tail's envelopes cover the two halves of the
+    record and their means are weighted by their durations.
+    """
+    section, temperature_c = next((a[1], a[2]) for a in pcm_capture.ANCHORS if a[0] == anchor_id)
+    units_a = {u.get("id"): u for u in round_a.get("units") or []}
+    units_b = {u.get("id"): u for u in round_b.get("units") or []}
+    t_a = pcm_capture.t_a(pcm_capture.HEAD_CLOCKS)
+    state_unit, head_unit, tail_unit = units_a.get(f"{anchor_id}_state"), units_a.get(f"{anchor_id}_head"), units_b.get(f"{anchor_id}_tail")
+    if state_unit is None or head_unit is None or tail_unit is None:
+        raise ValueError("missing unit " + ", ".join(n for n, u in (("state", state_unit), ("head", head_unit), ("tail", tail_unit)) if u is None))
+    data, _ = unit_evidence(state_unit, f"{anchor_id}_state", states[anchor_id], includes, artifacts_a, pcm_capture.STATE_FILE)
+    t, ic = pcm_capture.read_state(data)
+    if abs(t - t_a) > 1e-15:
+        raise ValueError(f"state ends at {t} s (requires {t_a} s, the splice)")
+    head, head_stdout = unit_evidence(head_unit, f"{anchor_id}_head", heads[anchor_id], includes, artifacts_a, CAPTURE)
+    head_meas = measurements(head_stdout)
+    if head_meas["capture_end_s"] is None or head_meas["capture_end_s"] < t_a:
+        raise ValueError(f"head capture_end_s={head_meas['capture_end_s']} (requires {t_a} s)")
+    tail_deck = pcm_capture.tail_deck(section, temperature_c, vdd, pcm_capture.HEAD_CLOCKS, pcm_capture.CLOCKS, ic).encode()
+    tail, tail_stdout = unit_evidence(tail_unit, f"{anchor_id}_tail", tail_deck, includes, artifacts_b, CAPTURE)
+    tail_meas = measurements(tail_stdout)
+    tail_stop = pcm_capture.stop_s(pcm_capture.CLOCKS) - t_a
+    if tail_meas["capture_end_s"] is None or tail_meas["capture_end_s"] < tail_stop:
+        raise ValueError(f"tail capture_end_s={tail_meas['capture_end_s']} (requires {tail_stop} s)")
+    spliced = pcm_eval.splice(text(head), text(tail), steps=pcm_capture.CAPTURE_STEPS)
+    out = pcm_eval.capture_figures(spliced, vdd, pcm_capture.RESET_S, pcm_capture.RECORD_WORDS,
+                                   steps=pcm_capture.CAPTURE_STEPS)
+    if out["clocks"] != pcm_capture.CLOCKS:
+        raise ValueError(f"{out['clocks']} post-reset clocks (requires {pcm_capture.CLOCKS})")
+    weight_a, weight_b = t_a - pcm_capture.RESET_S, pcm_capture.stop_s(pcm_capture.CLOCKS) - t_a
+    for name in ("x1_max", "x2_max"):
+        out[name] = max(head_meas[name], tail_meas[name])
+    for name in ("x1_min", "x2_min"):
+        out[name] = min(head_meas[name], tail_meas[name])
+    out["idd_avg"] = (head_meas["idd_avg"] * weight_a + tail_meas["idd_avg"] * weight_b) / (weight_a + weight_b)
+    return out, data, tail_deck
 
 
 def committed():
@@ -138,25 +215,64 @@ def chain_revision() -> list:
     return texts
 
 
-def main(report_path: str, artifacts_dir: str | None = None, records: Path | None = None) -> int:
-    """Write the record under ``sim/modulator/records`` (or ``records``) and return its verdict."""
+def main(report_path: str, artifacts_dir: str | None = None, records: Path | None = None,
+          round_a_path: str | None = None) -> int:
+    """Write the record under ``sim/modulator/records`` (or ``records``) and return its verdict.
+
+    With ``round_a_path`` the capture spans two jobs: ``report_path`` is round
+    B's report and ``round_a_path`` round A's.
+    """
     payload, report = read_report(report_path)
     if report.get("mode") != "decks":
         raise SystemExit("not a deck-list report")
-    request_data, decks, includes = committed()
     artifacts = Path(artifacts_dir) if artifacts_dir else payload.parent
-    units = {u.get("id"): u for u in report.get("units") or []}
-    points, incomplete, problems = {}, {}, []
-    for anchor_id, _, _, vdd, _ in pcm_capture.ANCHORS:
-        unit = units.get(anchor_id)
-        if unit is None:
-            problems.append(f"missing unit {anchor_id}")
-            continue
-        try:
-            points[anchor_id] = grade(unit, decks[anchor_id], includes, artifacts, vdd)
-        except ValueError as exc:
-            incomplete[anchor_id] = str(exc)
-            problems.append(f"{anchor_id}: incomplete: {exc}")
+    points, incomplete, problems, states = {}, {}, [], {}
+    if round_a_path is None:
+        request_data, decks, includes = committed()
+        units = {u.get("id"): u for u in report.get("units") or []}
+        for anchor_id, _, _, vdd, _ in pcm_capture.ANCHORS:
+            unit = units.get(anchor_id)
+            if unit is None:
+                problems.append(f"missing unit {anchor_id}")
+                continue
+            try:
+                points[anchor_id] = grade(unit, decks[anchor_id], includes, artifacts, vdd)
+            except ValueError as exc:
+                incomplete[anchor_id] = str(exc)
+                problems.append(f"{anchor_id}: incomplete: {exc}")
+        archived = report
+        deck_lines = [f"- `sim/modulator/testbench/{a[4]}` sha256 `{sha(decks[a[0]])}`"
+                      + ("" if a[0] in points else " (not graded)") for a in pcm_capture.ANCHORS]
+        grading_line = f"- Grading request `sim/modulator/testbench/pcm_capture.request.json` sha256 `{sha(request_data)}`"
+    else:
+        payload_a, report_a = read_report(round_a_path)
+        if report_a.get("mode") != "decks":
+            raise SystemExit("round A is not a deck-list report")
+        request_a, heads, state_decks = committed_two_job()
+        request_b = pcm_capture.ROUND_B.read_bytes()
+        if json.loads(text(request_b)) != pcm_capture.request_b():
+            raise SystemExit(f"{pcm_capture.ROUND_B.relative_to(ROOT)} is not what sim/modulator/pcm_capture.py writes; run it with --tail")
+        includes = {"sd_mod.spice": sha(pcm_capture.SD_MOD.read_bytes()),
+                    "sd_mod_ideal_clk.spice": sha((pcm_capture.BENCH / "sd_mod_ideal_clk.spice").read_bytes())}
+        tails = {}
+        for anchor_id, _, _, vdd, _ in pcm_capture.ANCHORS:
+            try:
+                points[anchor_id], states[anchor_id], tails[anchor_id] = grade_two_job(
+                    anchor_id, vdd, report_a, report, payload_a.parent, artifacts, heads, state_decks, includes)
+                on_disk = pcm_capture.BENCH / pcm_capture.segment_name(anchor_id, "tail")
+                if not on_disk.exists() or on_disk.read_bytes() != tails[anchor_id]:
+                    raise SystemExit(f"{on_disk.relative_to(ROOT)} is not the tail deck the state writes; run pcm_capture.py --tail")
+            except ValueError as exc:
+                incomplete[anchor_id] = str(exc)
+                problems.append(f"{anchor_id}: incomplete: {exc}")
+        archived = {"round_a": report_a, "round_b": report, "states_hex": {a: d.hex() for a, d in sorted(states.items())}}
+        deck_lines = []
+        for a in pcm_capture.ANCHORS:
+            for part, deck in (("head", heads[a[0]]), ("state", state_decks[a[0]]), ("tail", tails.get(a[0]))):
+                name = f"`sim/modulator/testbench/{pcm_capture.segment_name(a[0], part)}`"
+                deck_lines.append(f"- {name} sha256 `{sha(deck)}`" if deck is not None else f"- {name} (not written: no state)")
+        grading_line = (f"- Grading requests `sim/modulator/testbench/pcm_capture_a.request.json` sha256 `{sha(request_a)}`; "
+                        f"`sim/modulator/testbench/pcm_capture_b.request.json` sha256 `{sha(request_b)}`")
     anchors = {a[0]: a for a in pcm_capture.ANCHORS}
 
     status = "PASS" if not problems else "FAIL"
@@ -169,10 +285,24 @@ def main(report_path: str, artifacts_dir: str | None = None, records: Path | Non
     env = report.get("environment", {})
     prov = report.get("proven", {})
     jobs, shards = shard_view(env)
+    if round_a_path is not None:
+        jobs_a, shards_a = shard_view(report_a.get("environment", {}))
+        shards += shards_a
     pdk_cmp = per_shard(shards, lambda w: (w.get("pdk_stamp_comparison") or {}).get("status") or "n/a") if shards else None
     build = (per_shard(shards, lambda w: f"banner {(w.get('engine_build_comparison') or {}).get('status')}, "
                 f"binary {(w.get('engine_build_comparison') or {}).get('digest')}") if shards else "")
     stop_ms = pcm_capture.stop_s(pcm_capture.CLOCKS) * 1e3
+    if round_a_path is None:
+        job_line = "- **Batch job**: " + ", ".join(f"`{j}`" for j in jobs) if jobs else "- **Batch job**: none (run locally)"
+        transient = (f"- **Analog transient**: {pcm_capture.CLOCKS} post-reset clocks, {stop_ms:.7f} ms at the 5 ns largest step; "
+                     "one settled decision and one held comparator input per clock leave the simulator")
+    else:
+        job_line = (f"- **Batch jobs**: round A " + ", ".join(f"`{j}`" for j in jobs_a) + "; round B "
+                    + ", ".join(f"`{j}`" for j in jobs))
+        transient = (f"- **Analog transient**: {pcm_capture.CLOCKS} post-reset clocks, {stop_ms:.7f} ms at the 5 ns largest step, "
+                     f"in two jobs: a head deck to the splice {pcm_capture.ns(pcm_capture.t_a(pcm_capture.HEAD_CLOCKS))} and a tail "
+                     "deck restarted from every node voltage there (`.ic` with `uic`; the state deck's last point, in the archive as hex); "
+                     "one settled decision and one held comparator input per clock leave the simulator")
     lines = [
         f"# pcm_capture anchor-points record {rid}", "",
         "- **Verdict**: " + (f"{status} ({len(points)}/{len(anchors)} anchors graded, {len(incomplete)} incomplete, "
@@ -183,13 +313,11 @@ def main(report_path: str, artifacts_dir: str | None = None, records: Path | Non
         f"- **Simulator**: ngspice {env.get('engine_version')} on the {env.get('engine_host')} host"
         + (f" (worker build vs client: {build})" if build else "")
         + f"; klt `{prov.get('klt_version') or env.get('klt_version')}`",
-        ("- **Batch job**: " + ", ".join(f"`{j}`" for j in jobs) if jobs
-         else "- **Batch job**: none (run locally)"),
+        job_line,
         f"- **Stimulus**: 1 kHz differential sine at -3 dBFS ({pcm_capture.PEAK_V:.4f} V peak per side about VCM; "
         "0 dBFS is the 2.0 V reference span), rising zero crossing at the reset release; "
         "`mimcap_typical` at typical/27C/3.30V, ss/125C/2.97V and ff/-40C/3.63V",
-        f"- **Analog transient**: {pcm_capture.CLOCKS} post-reset clocks, {stop_ms:.7f} ms at the 5 ns largest step; "
-        "one settled decision and one held comparator input per clock leave the simulator",
+        transient,
         "- **Decision accounting**: the capture also reads the comparator's input `x2` once per clock, "
         f"{pcm_capture.ns(pcm_capture.STROBE_READ_S)} into the strobe's clock, in the hold between `phi2` falling "
         f"({pcm_capture.ns(pcm_capture.HOLD_S)}) and `phi1` strobing ({pcm_capture.ns(pcm_capture.STROBE_S)}); "
@@ -206,11 +334,10 @@ def main(report_path: str, artifacts_dir: str | None = None, records: Path | Non
         "settling, charge-injection and rounding/aliasing allocation may overlap the residual; it errs low in SNDR",
         "- **Limits**: none applied. The SNDR, ENOB, SFDR and dynamic-range rows of the spec are proposed; "
         "completeness requires the capture's end and clock count",
-        *[f"- `sim/modulator/testbench/{a[4]}` sha256 `{sha(decks[a[0]])}`"
-          + ("" if a[0] in points else " (not graded)") for a in pcm_capture.ANCHORS],
+        *(deck_lines),
         f"- `sim/modulator/testbench/sd_mod.spice` -> `design/netlist/sd_mod.spice` sha256 `{includes['sd_mod.spice']}`",
         f"- `sim/modulator/testbench/sd_mod_ideal_clk.spice` sha256 `{includes['sd_mod_ideal_clk.spice']}`",
-        f"- Grading request `sim/modulator/testbench/pcm_capture.request.json` sha256 `{sha(request_data)}`",
+        grading_line,
         "", "## Every point", "",
         "| Anchor | " + " | ".join(f"{n}{f' ({u})' if u else ''}" for n, u, _ in FIGURES) + " |",
         "|---|" + "---:|" * len(FIGURES),
@@ -226,7 +353,7 @@ def main(report_path: str, artifacts_dir: str | None = None, records: Path | Non
             lines.append(f"| {anchor_id} | " + " | ".join(cells) + " |")
     if problems:
         lines += ["", "## Run problems", ""] + [f"- {p}" for p in problems]
-    write_record(out, rid, lines, report)
+    write_record(out, rid, lines, archived)
     print(f"{status}: sim/modulator/records/{rid}.md")
     return 0 if status == "PASS" else 1
 
@@ -235,5 +362,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("report", help="klt deck-list report JSON or archived .report.json.gz")
     parser.add_argument("--artifacts", type=Path, help="the run's artifacts directory (-o), when the report is elsewhere")
+    parser.add_argument("--round-a", metavar="REPORT", help="round A's report, when the capture spans two jobs")
     args = parser.parse_args()
-    sys.exit(main(args.report, str(args.artifacts) if args.artifacts else None))
+    sys.exit(main(args.report, str(args.artifacts) if args.artifacts else None, None, args.round_a))

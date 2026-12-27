@@ -5,9 +5,9 @@ Testbenches and PVT corner results (ngspice).
 | Directory | Contents |
 |---|---|
 | `behavioral/` | ideal-loop model and its records (`behavioral/README.md`): `python3 -I sim/behavioral/modulator_check.py`, standard library only, no SPICE |
-| `analysis/` | waveform and spectrum reductions with unit tests: non-overlap deadtime, integrator settling, closed-loop DAC step, integrator swing (row 2.9), bitstream to PCM through the DR-0003 chain, coherent SNDR/ENOB/SFDR (DR-0001 §4), analytic 125 C noise budget (DR-0001 §3) |
+| `analysis/` | waveform and spectrum reductions with unit tests: non-overlap deadtime, integrator settling, closed-loop DAC step, integrator swing (row 2.9), bitstream to PCM through the DR-0003 chain, coherent SNDR/ENOB/SFDR (DR-0001 §4), the join of a transient's two halves (`splice`), analytic 125 C noise budget (DR-0001 §3) |
 | `clkgen/`, `comparator/`, `ota/` | transistor-level benches (`testbench/`) and append-only 45-point records (`records/`), including the loaded OTA linear range that the row 2.9 swing check needs and the comparator trip-region brackets (`comparator_trip`) |
-| `modulator/` | closed-loop benches on the assembled modulator: DAC step sign (`sd_mod`, one nominal point), `sd_mod` against `sd_mod_fast` from reset (`equiv_*`, three anchor points, over 120-clock windows and over the row 2.9 tone's first half-wave: `equiv_dc`, `equiv_tone`, `equiv_dc_fine`, `equiv_tone_half`), the row 2.9 swing record (`swing_tone`, 135 PVT x MIM points; 80 captured through their endpoint so far, every one over the limit) and the PCM capture decks for the FFT record (`pcm_capture_*`, three anchors, one decision and the comparator's input per clock; the fleet launch of 2026-12-26 was refused and the run of 2026-12-27 exceeded the job ceiling) |
+| `modulator/` | closed-loop benches on the assembled modulator: DAC step sign (`sd_mod`, one nominal point), `sd_mod` against `sd_mod_fast` from reset (`equiv_*`, three anchor points, over 120-clock windows and over the row 2.9 tone's first half-wave: `equiv_dc`, `equiv_tone`, `equiv_dc_fine`, `equiv_tone_half`), the row 2.9 swing record (`swing_tone`, 135 PVT x MIM points, all captured through their endpoint, every one over the limit) and the PCM capture decks for the FFT record (`pcm_capture_*`, three anchors, one decision and the comparator's input per clock; the run of 2026-12-27 exceeded the job ceiling, so the record now runs as two rounds: a head and state deck, then a tail deck restarted from that state) |
 | `harness/` | generic sim-harness-core scaffold (`harness/README.md`); not used by the benches above, because multi-corner grids go through `klt sim` |
 
 ## Running a sub-block bench
@@ -46,6 +46,16 @@ at 0.05 ns.
 python3 sim/record_subblocks.py swing_tone sim/modulator/records/<shard>-swing_tone.report.json.gz \
     --range-report sim/ota/records/<characterization>-ota_range.report.json.gz
 ```
+
+A grid whose remaining points ran from a reduced copy of the bench's request
+is recorded with `--request`: `swing_tone_rest.request.json` is the swing
+request with its 135 corners narrowed to the 55 an interrupted client left
+unmeasured, as 55 explicit units (`corners.units`, each naming its process
+bundle and MIM section) in seven jobs of eight. The recorder grades by the
+bench's own request and requires the run request to differ from it in
+`corners` and `batch` only, so the deck, the measurements and the limits are
+the bench's; the record names both files and the digest of each, and grades
+the report's points against the full 135-point grid.
 
 Each settling request is one fleet job: `batch.job_timeout_s` states the
 whole-job bound, so the 45 units are not split into five jobs of nine.
@@ -585,70 +595,82 @@ The `x2` node limit is exceeded at `ff/125C/2.97V` with typical and fast
 MIM. These are fast-deck measurements. The short three-anchor comparison
 does not establish a full-tone error bound for them.
 
-**First captures through their endpoint (2026-12-27).** Ten shards of the
-request as it stands, launched by one blocking client (below), carry the
+**Captures through their endpoint (2026-12-27).** 17 shards carry the
 endpoint measurement at every point: `capture_end_s` reads 4.01 ms at all
-80, so these are the first captures whose duration is verified, and the
-first complete grade of the row 2.9 drive at any point. Each shard ran
-2,475 to 2,584 s on an `m6i.4xlarge`, 2,299 to 2,538 s per unit. Each
-record grades eight points and marks the other 127 MISSING.
+135, so these are the first captures whose duration is verified, and the
+first complete grade of the row 2.9 drive at any point. Each of the first
+ten shards ran 2,475 to 2,584 s on an `m6i.4xlarge`, 2,299 to 2,538 s per
+unit. Each record grades eight points and marks the other 127 MISSING.
 [Shard 0](modulator/records/20261227-074635-3b162c8-swing_tone.md)
-(`klt-sim-bdd34e6ba379`: eight `typical` points),
-[shard 1](modulator/records/20261227-074642-3b162c8-swing_tone.md)
+(`klt-sim-bdd34e6ba379`: eight `typical` points), [shard
+1](modulator/records/20261227-074642-3b162c8-swing_tone.md)
 (`klt-sim-983925c6da07`: `typical/125C/3.63V` and seven `typical_mimff`),
 [shard 3](modulator/records/20261227-074643-3b162c8-swing_tone.md)
 (`klt-sim-d1de3c4c1a26`: three `typical_mimss` and five `ff` points; it
 supersedes the second archived shard, whose eight points these are and
-reproduce to the printed digit),
-[shard 4](modulator/records/20261227-080429-a228346-swing_tone.md)
-(`klt-sim-f3b326ac1267`: four `ff` and four `ff_mimff`),
-[shard 5](modulator/records/20261227-081903-a228346-swing_tone.md)
-(`klt-sim-7a84548e42d7`: four `ff_mimff` and four `ff_mimss`),
-[shard 6](modulator/records/20261227-081904-a228346-swing_tone.md)
+reproduce to the printed digit), [shard
+4](modulator/records/20261227-080429-a228346-swing_tone.md)
+(`klt-sim-f3b326ac1267`: four `ff` and four `ff_mimff`), [shard
+5](modulator/records/20261227-081903-a228346-swing_tone.md)
+(`klt-sim-7a84548e42d7`: four `ff_mimff` and four `ff_mimss`), [shard
+6](modulator/records/20261227-081904-a228346-swing_tone.md)
 (`klt-sim-6941e9ae4525`: four `ff_mimss` and the first four `ss` points at
-2.97 V),
-[shard 7](modulator/records/20261227-081906-a228346-swing_tone.md)
-(`klt-sim-e06bd765bdac`: the other five `ss` points and `ss_mimff/-40C/2.97V`),
-[shard 8](modulator/records/20261227-084711-2ba2be4-swing_tone.md)
-(`klt-sim-b5f313ff8077`: the other eight `ss_mimff` points),
-[shard 10](modulator/records/20261227-090139-dd5df11-swing_tone.md)
+2.97 V), [shard 7](modulator/records/20261227-081906-a228346-swing_tone.md)
+(`klt-sim-e06bd765bdac`: the other five `ss` points and
+`ss_mimff/-40C/2.97V`), [shard
+8](modulator/records/20261227-084711-2ba2be4-swing_tone.md)
+(`klt-sim-b5f313ff8077`: the other eight `ss_mimff` points), [shard
+10](modulator/records/20261227-090139-dd5df11-swing_tone.md)
 (`klt-sim-09f2e853418f`: `ss_mimss/125C/3.63V` and seven `fs` points) and
 [shard 11](modulator/records/20261227-090140-dd5df11-swing_tone.md)
 (`klt-sim-3d58229a5538`: two `fs` and six `fs_mimff` points). Shard 9
-(`klt-sim-0ca6096ffe51`, the other eight `ss_mimss` points) was reclaimed by
-Spot 2,457 s in, seconds before its end, and has no capture.
-The 80 points are all nine each of `typical`, `ff`, `ff_mimff`, `ff_mimss`,
-`ss`, `ss_mimff` and `fs`, seven `typical_mimff`, six `fs_mimff`, three
-`typical_mimss` and one `ss_mimss`.
+(`klt-sim-0ca6096ffe51`, eight `ss_mimss` points) was reclaimed by Spot
+2,457 s in, seconds before its end, and has no capture; the reduced request
+below re-ran its points. The other 55 points ran from
+`swing_tone_rest.request.json`, the request's corners narrowed to them, as
+55 explicit units in seven jobs of eight, by one blocking client
+(`--wait-for-capacity 4800`, `m6i.4xlarge`, 2,476 to 2,497 s per shard): one
+[record](modulator/records/20261227-113456-098bb69-swing_tone.md) grades the
+merged report of the seven jobs (`klt-sim-bc4bc2da669f` at 09:45 UTC,
+`klt-sim-70a832232703` at 09:50 UTC, `klt-sim-9d4a0dae55fc` at 09:56 UTC,
+`klt-sim-1e30ec6d8b69` at 10:27 UTC, `klt-sim-40bc6f73caa8` at 10:34 UTC,
+`klt-sim-c2ac253e96fd` at 10:40 UTC and `klt-sim-fdbf4d4f4454` at 10:52
+UTC). The 135 points are: `typical` 9, `typical_mimff` 9, `typical_mimss` 9,
+`ff` 9, `ff_mimff` 9, `ff_mimss` 9, `ss` 9, `ss_mimff` 9, `ss_mimss` 9, `fs`
+9, `fs_mimff` 9, `fs_mimss` 9, `sf` 9, `sf_mimff` 9 and `sf_mimss` 9: every point of the grid is
+measured.
 
 | Batch job | Distinct points | Symmetric `x1` node swing (Vpp) | Differential `x1` swing (Vpp) | OTA range per node (Vpp) | Mean supply current (µA) |
 |---|---:|---:|---:|---:|---:|
-| `klt-sim-bdd34e6ba379`, `klt-sim-983925c6da07`, `klt-sim-d1de3c4c1a26`, `klt-sim-f3b326ac1267`, `klt-sim-7a84548e42d7`, `klt-sim-6941e9ae4525`, `klt-sim-e06bd765bdac`, `klt-sim-b5f313ff8077`, `klt-sim-09f2e853418f`, `klt-sim-3d58229a5538` | 80 | 1.168–1.389 | 2.322–2.623 | 0.716–1.757 | 638.5–661.3 |
+| `klt-sim-bdd34e6ba379`, `klt-sim-983925c6da07`, `klt-sim-d1de3c4c1a26`, `klt-sim-f3b326ac1267`, `klt-sim-7a84548e42d7`, `klt-sim-6941e9ae4525`, `klt-sim-e06bd765bdac`, `klt-sim-b5f313ff8077`, `klt-sim-09f2e853418f`, `klt-sim-3d58229a5538`, `klt-sim-bc4bc2da669f`, `klt-sim-70a832232703`, `klt-sim-9d4a0dae55fc`, `klt-sim-1e30ec6d8b69`, `klt-sim-fdbf4d4f4454`, `klt-sim-40bc6f73caa8`, `klt-sim-c2ac253e96fd` | 135 | 1.168–1.389 | 2.322–2.623 | 0.716–1.758 | 638.5–661.3 |
 
-Every one of the 80 points misses the row 2.9 limit. Each `x1` node uses
-72.2 to 168.7 % of its per-corner range (`x1p` 0.7218 at
-`ss_mimff/27C/3.63V` to 1.674 at `fs/125C/2.97V`; `x1n` 0.7270 to 1.687 at
-the same two points, within 0.016 of `x1p` everywhere), and the
-differential `x1` swing is 67.1 to 87.2 % of VDD, under 70 % only at ten
-3.63 V points (`typical`, `typical_mimss`, `ff_mimff`, `ss`, `ss_mimff`,
-`ss_mimss` and `fs` at 125C, `ss` and `ss_mimff` at 27C and `ss_mimff` at
--40C; 0.8722 at `ff_mimss/-40C/2.97V`). The `x2` node fractions are 0.276 to 0.772 and
-miss at nine hot 2.97 V points: both nodes at `typical`, `typical_mimff`,
-`ff`, `ff_mimff`, `ff_mimss`, `ss_mimff`, `fs` and `fs_mimff` at 125C
-(0.704 to 0.772) and `x2n` alone at `ss/125C/2.97V`. The differential
-`x2` swing is 0.655 to 0.784 Vpp, 19.4 to 25.4 % of VDD. The worst corner
-per metric over the 80 is `fs/125C/2.97V` for both `x1` node fractions
-(the smallest per-node range, 0.716 Vpp, is at `ss/125C/2.97V`),
-`ff/125C/2.97V` for both `x2` node fractions, `ff_mimss/-40C/2.97V` for
-`x1_vdd_frac` and `ff_mimss/125C/2.97V` for `x2_vdd_frac`.
+Every one of the 135 points misses the row 2.9 limit. Each `x1` node uses
+72.2 to 170.1 % of its per-corner range (`x1p` 0.7218 at
+`ss_mimff/27C/3.63V` to 1.701 at `fs_mimss/125C/2.97V`; `x1n` 0.727 to 1.7
+at the same two points, within 0.016 of `x1p` everywhere), and the
+differential `x1` swing is 67.1 to 87.2 % of VDD, under 70 % only at
+eighteen 3.63 V points (`ff_mimff`, `fs`, `fs_mimff`, `sf`, `sf_mimff`,
+`sf_mimss`, `ss`, `ss_mimff`, `ss_mimss`, `typical`, `typical_mimff` and
+`typical_mimss` at 125C, `fs_mimff`, `sf_mimff`, `ss`, `ss_mimff` and
+`typical_mimff` at 27C, `ss_mimff` at -40C; 0.8722 at
+`ff_mimss/-40C/2.97V`). The `x2` node fractions are 0.273 to 0.772 and miss
+at fourteen hot 2.97 V points: both nodes at `ff`, `ff_mimff`, `ff_mimss`,
+`fs`, `fs_mimff`, `fs_mimss`, `sf`, `sf_mimff`, `ss_mimff`, `typical`,
+`typical_mimff` and `typical_mimss` at 125C (0.707 to 0.772) and `x2n` alone
+at `ss/125C/2.97V` and `x2p` alone at `sf_mimss/125C/2.97V`. The
+differential `x2` swing is 0.654 to 0.780 Vpp, 19.3 to 25.4 % of VDD. The
+worst corner per metric over the 135 is `fs_mimss/125C/2.97V` for both `x1`
+node fractions (the smallest per-node range, 0.716 Vpp, is at
+`ss/125C/2.97V`), `ff/125C/2.97V` for both `x2` node fractions,
+`ff_mimss/-40C/2.97V` for `x1_vdd_frac` and `ff_mimss/125C/2.97V` for
+`x2_vdd_frac`.
 
-Row 2.9 measures each node's swing as twice its largest excursion from
-VCM (1.65 V). The 16,384-clock capture reaches 1.389 Vpp on `x1p` at
-`ff_mimss/125C/3.63V`, above the 1.32 Vpp maximum across the three
-`sd_mod` first-half-wave reference anchors in `equiv_tone_half`. All three
-anchors use typical MIM. Shards 3 and 4 reproduce the
-extrema at all 16 archived points through the endpoint. Across the ten
-shards, 55 of the 135 points remain unmeasured.
+Row 2.9 measures each node's swing as twice its largest excursion from VCM
+(1.65 V). The 16,384-clock capture reaches 1.389 Vpp on `x1p` at
+`ff_mimss/125C/3.63V`, above the 1.32 Vpp maximum across the three `sd_mod`
+first-half-wave reference anchors in `equiv_tone_half`. All three anchors
+use typical MIM. Shards 3 and 4 reproduce the extrema at all 16 archived
+points through the endpoint.
 
 The transient probe shows why the settled states underestimate the swing. At
 the charge transfer the dumped charge moves the OTA input by about 0.35 V (the 2 pF of sampling capacitors against the input
@@ -786,6 +808,56 @@ found that makes the deck twice as fast without changing its decisions. The
 record needs a transient that spans jobs or a ceiling above 7,200 s
 ([klayout-tools #11347](https://github.com/2AMLogic/klayout-tools/issues/11347));
 three anchors on one `m6i.4xlarge` did not fit it.
+
+**A transient that spans two jobs.** ngspice keeps no checkpoint, but this
+circuit has no inductor, so its state is its node voltages: 90 at each
+anchor (116 vectors with the 26 branch currents). The record now runs as two
+rounds (`python3 sim/modulator/pcm_capture.py`; `--check` is a unit test).
+Round A, `pcm_capture_a.request.json`, runs per anchor a head deck
+(`pcm_capture_<anchor>_head.spice`, the one-job deck to the splice,
+`t_a` = 8,260,009.765625 ns: 33,792 post-reset decisions, then the boundary
+sample, which reads the strobe before the splice) and a state deck
+(`_state.spice`): the same transient with `.save all` and `.tran tstart` two
+grid steps before the splice. ngspice stores nothing before `tstart`, so the
+deck holds a few kilobytes, and its last point, written as a binary raw file
+(`state.raw`), is the whole state there at full double precision. Round B,
+`pcm_capture_b.request.json`, is written by `--tail <round A report>` from
+the states a collected report brings home: per anchor a tail deck
+(`_tail.spice`) that sets every node voltage (`.ic`), runs with `uic`, counts
+its time from the splice, starts the drive at its phase there (the sine is
+`SIN(1.65 A 1k 0 0 PHASE)`) with the reset released, and captures the other
+33,791 decisions; its `.meas` windows start at its first instant. A state
+that does not end at the splice is refused. Both rounds are deck lists at the
+one-job request's options; at 0.147 s per clock each unit is about 4,970 s
+of its 7,100 s timeout. Six units of round A fit one instance (they are
+single-threaded), so the fleet cost is two instance-rounds, the second after
+the first's states. `analysis/pcm_eval.splice` joins a head's capture to its
+tail's: the tail's first row is the splice instant, which the head's last
+row already holds, and the two must agree within 10 µV or the tail did not
+restart from the head's state; the result is the text `pcm_eval.capture`
+reads, with the splice added to the tail's times. `record_pcm.py --round-a
+<round A report> <round B report>` grades the two rounds into one record: it
+binds every head, state and tail unit to the generator and the committed
+netlists, requires the tail deck to be the one the state writes and the
+state to end at the splice, joins the captures, combines the two halves'
+envelopes and weights their supply currents by their durations, and archives
+both reports and the states in hex (`test_record_pcm.py` exercises it on
+synthetic two-round captures whose figures equal the one-job record's).
+Neither round has been submitted.
+
+**Local probe of the two-job decks, not a record** (dispatch host, ngspice
+47, `num_threads` 1, 2026-12-27; the generator's decks at `--clocks 256`
+against its one-job deck at the same 256 clocks, each anchor's head, state
+and tail run one after another). At `tt/27C/3.30V`, `ss/125C/2.97V` and
+`ff/-40C/3.63V` the spliced capture reads 256 decisions where the one-job
+deck reads 256, the first 129 the head's, and no decision differs; neither
+capture decides against its own `x2`. The head's rows are the one-job deck's
+to every printed digit. After the splice the `x2` reads differ from the
+one-job deck's by at most 10.1 µV (nominal), 3.8 µV (slow) and 14.1 µV
+(fast) over 127 rows each: the solver restarts without its step history, and
+the loop's state follows to within that. A probe of the same mechanism on a
+two-capacitor RC restarts within 0.6 µV of a 6-digit state. Each state file
+holds 90 node voltages at 41,259.765625 ns, the splice.
 
 ## Reductions that have no bench yet
 

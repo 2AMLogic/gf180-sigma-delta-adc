@@ -12,6 +12,7 @@ import hashlib
 import io
 import json
 import math
+import os
 import shutil
 import subprocess
 import sys
@@ -208,6 +209,87 @@ class RecorderReadsOnceTest(RecorderFixture):
         self.assertEqual(new_row[:-4], old_row[:-3])  # endpoint column follows idd_avg
         self.assertEqual(new_row[-3:], old_row[-3:])
         self.assertIn("x1p_range_frac, x1n_range_frac", text)
+
+    def test_a_reduced_run_request_is_graded_by_the_bench_and_names_both_files(self):
+        """A run from ``swing_tone_rest.request.json`` (the points an earlier client left
+        unmeasured) is graded by the bench's deck, measurements and limits; the record
+        names the grading request and the run request, each by the digest of its bytes."""
+        self.mirror(REPO / "sim" / "modulator" / "testbench")
+        self.mirror(REPO / "sim" / "ota" / "testbench")
+        records = self.root / "sim" / "ota" / "records"
+        records.mkdir(parents=True)
+        name = "20261226-065003-bd63c20-ota_range.report.json.gz"
+        selected = records / name
+        selected.write_bytes((REPO / "sim" / "ota" / "records" / name).read_bytes())
+        shard = REPO / "sim/modulator/records/20261227-074635-3b162c8-swing_tone.report.json.gz"
+        payload = self.root / "report.json"
+        payload.write_bytes(gzip.decompress(shard.read_bytes()))
+        testbench = self.root / "sim" / "modulator" / "testbench"
+        grading = testbench / "swing_tone.request.json"
+        grading_bytes = grading.read_bytes()
+        # the committed reduced request is the bench's with its corners narrowed
+        rest = testbench / "swing_tone_rest.request.json"
+        rest_bytes = rest.read_bytes()
+        self.assertEqual({k: v for k, v in json.loads(rest_bytes).items() if k not in record_subblocks.RUN_KEYS},
+                         {k: v for k, v in json.loads(grading_bytes).items() if k not in record_subblocks.RUN_KEYS})
+        seen = self.replace_after_first_read(rest, b"{}")
+
+        with (stamped(record_subblocks), contextlib.redirect_stdout(io.StringIO())):
+            rc = record_subblocks.main("swing_tone", str(payload), selected, None, rest)
+
+        text = self.record("swing_tone", "modulator")
+        self.assertEqual(seen, [rest], "the run request must be read once")
+        self.assertEqual(rc, 1, "the other 127 points are missing, so the grid fails")
+        self.assertIn("**Verdict**: FAIL (8/135 points, 8 with a missed limit, 127 run problems)", text)
+        self.assertIn(f"- Grading request `sim/modulator/testbench/swing_tone.request.json` sha256 "
+                      f"`{hashlib.sha256(grading_bytes).hexdigest()}`; run request "
+                      f"`sim/modulator/testbench/swing_tone_rest.request.json` sha256 "
+                      f"`{hashlib.sha256(rest_bytes).hexdigest()}` (batch and corners differ only)", text)
+        # the bench's own request as the run request is the default grading, in one line
+        with (stamped(record_subblocks, "20261227-000001"), contextlib.redirect_stdout(io.StringIO())):
+            record_subblocks.main("swing_tone", str(payload), selected, None, grading)
+        plain = (self.root / "sim" / "modulator" / "records" / "20261227-000001-abc1234-swing_tone.md").read_text()
+        self.assertIn(f"- Grading request `sim/modulator/testbench/swing_tone.request.json` sha256 "
+                      f"`{hashlib.sha256(grading_bytes).hexdigest()}`\n", plain)
+        self.assertNotIn("run request", plain)
+        # a run request named from the repository root, as the README gives the command
+        rest.write_bytes(rest_bytes)  # the read-once probe above replaced it after its first read
+        cwd = os.getcwd()
+        os.chdir(self.root)
+        self.addCleanup(os.chdir, cwd)
+        with (stamped(record_subblocks, "20261227-000002"), contextlib.redirect_stdout(io.StringIO())):
+            record_subblocks.main("swing_tone", str(payload), selected, None,
+                                  Path("sim/modulator/testbench/swing_tone_rest.request.json"))
+        relative = (self.root / "sim" / "modulator" / "records" / "20261227-000002-abc1234-swing_tone.md").read_text()
+        self.assertEqual(relative.splitlines()[15], text.splitlines()[15])
+
+    def test_a_run_request_that_changes_the_grading_or_sits_elsewhere_is_refused(self):
+        self.mirror(REPO / "sim" / "modulator" / "testbench")
+        self.mirror(REPO / "sim" / "ota" / "testbench")
+        records = self.root / "sim" / "ota" / "records"
+        records.mkdir(parents=True)
+        name = "20261226-065003-bd63c20-ota_range.report.json.gz"
+        (records / name).write_bytes((REPO / "sim" / "ota" / "records" / name).read_bytes())
+        testbench = self.root / "sim" / "modulator" / "testbench"
+        original = (testbench / "swing_tone.request.json").read_bytes()
+        payload = self.root / "report.json"
+        payload.write_text("{}")
+        # a changed limit is a different grading, not a reduced run
+        changed = json.loads(original)
+        next(m for m in changed["measurements"] if m["name"] == "capture_end_s")["limits"]["min"] = 0.0
+        elsewhere = testbench / "elsewhere.request.json"
+        elsewhere.write_text(json.dumps(changed))
+        with self.assertRaises(SystemExit) as refused:
+            record_subblocks.main("swing_tone", str(payload), None, None, elsewhere)
+        self.assertIn("differs from", str(refused.exception))
+        self.assertIn("beyond ['batch', 'corners']", str(refused.exception))
+        # the bench's own request outside its directory is not a run request
+        moved = self.root / "swing_tone.request.json"
+        moved.write_bytes(original)
+        with self.assertRaises(SystemExit) as refused:
+            record_subblocks.main("swing_tone", str(payload), None, None, moved)
+        self.assertIn("is not beside", str(refused.exception))
+        self.assertEqual(sorted(p.name for p in (self.root / "sim").rglob("*.md")), [])
 
 
 class EquivalenceVerdictTest(RecorderFixture):

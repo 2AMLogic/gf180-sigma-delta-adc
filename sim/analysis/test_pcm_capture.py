@@ -1,5 +1,6 @@
 """``pcm_eval``'s capture reader and ``sim/modulator/pcm_capture.py``'s committed decks."""
 
+import struct
 import sys
 import unittest
 from pathlib import Path
@@ -122,7 +123,152 @@ class PcmCaptureDeckTest(unittest.TestCase):
         self.assertTrue(pcm_capture.SD_MOD_LINK.is_symlink())
         self.assertEqual(pcm_capture.SD_MOD_LINK.read_bytes(), pcm_capture.SD_MOD.read_bytes())
         self.assertEqual(sorted(p.name for p in pcm_capture.files()),
-                         sorted(["pcm_capture.request.json"] + [a[4] for a in pcm_capture.ANCHORS]))
+                         sorted(["pcm_capture.request.json"] + [a[4] for a in pcm_capture.ANCHORS]
+                                + ["pcm_capture_a.request.json"]
+                                + [pcm_capture.segment_name(a[0], part) for a in pcm_capture.ANCHORS for part in ("head", "state")]))
+
+
+class TwoJobTransientTest(unittest.TestCase):
+    """Round A (head and state decks) and round B (tail decks from the states) of a transient
+    that spans two jobs: the record does not fit the fleet's whole-job ceiling."""
+
+    def test_the_splice_leaves_each_half_inside_the_job_ceiling(self):
+        clocks_a = pcm_capture.HEAD_CLOCKS
+        self.assertEqual(clocks_a, pcm_capture.CLOCKS // 2)
+        t_a = pcm_capture.t_a(clocks_a)
+        # the head's last sample reads strobe K - 1 at the splice; the tail's first strobe follows it
+        self.assertEqual(t_a, (pcm_capture.FIRST_SAMPLE + clocks_a) * T)
+        self.assertEqual(float(pcm_capture.ns(t_a)[:-1]), t_a * 1e9)  # exact in the deck's decimals
+        tail = pcm_capture.stop_s(pcm_capture.CLOCKS) - t_a
+        self.assertAlmostEqual(tail, (pcm_capture.CLOCKS - clocks_a - 1) * T, delta=1e-17)  # the tail's decisions
+        self.assertEqual(clocks_a + 1 + (pcm_capture.CLOCKS - clocks_a - 1), pcm_capture.CLOCKS)  # every strobe once
+        # the fleet ran 0.147 s per clock: each half is about 4,970 s of a 7,100 s unit timeout
+        self.assertLess((pcm_capture.RESET_CLOCKS + clocks_a) * 0.147, pcm_capture.UNIT_TIMEOUT_S)
+        self.assertLess((pcm_capture.CLOCKS - clocks_a) * 0.147, pcm_capture.UNIT_TIMEOUT_S)
+        self.assertGreater(pcm_capture.CLOCKS * 0.147, pcm_capture.JOB_TIMEOUT_S)
+
+    def test_head_deck_is_the_capture_to_the_splice(self):
+        step = pcm_capture.ns(T / pcm_capture.CAPTURE_STEPS)
+        for anchor_id, section, temperature_c, vdd, name in pcm_capture.ANCHORS:
+            head = (pcm_capture.BENCH / pcm_capture.segment_name(anchor_id, "head")).read_text()
+            whole = (pcm_capture.BENCH / name).read_text()
+            # the same deck to its last line but the capture end and the clock count
+            stop_a, stop = pcm_capture.ns(pcm_capture.t_a(pcm_capture.HEAD_CLOCKS)), pcm_capture.ns(pcm_capture.stop_s(pcm_capture.CLOCKS))
+            self.assertEqual(head.replace(stop_a, stop).replace(
+                f"* {pcm_capture.HEAD_CLOCKS + 1} post-reset clocks", f"* {pcm_capture.CLOCKS} post-reset clocks"), whole)
+            self.assertEqual(head.count(".tran "), 1)
+            self.assertIn(f".tran {step} {stop_a} 0 {pcm_capture.ns(pcm_capture.MAX_STEP_S)}\n", head)
+            self.assertNotIn("uic", head)
+            self.assertNotIn(".ic ", head)
+
+    def test_state_deck_stores_only_the_last_steps_and_saves_every_vector(self):
+        step = pcm_capture.ns(T / pcm_capture.CAPTURE_STEPS)
+        t_a = pcm_capture.t_a(pcm_capture.HEAD_CLOCKS)
+        for anchor_id, section, temperature_c, vdd, _ in pcm_capture.ANCHORS:
+            text = (pcm_capture.BENCH / pcm_capture.segment_name(anchor_id, "state")).read_text()
+            self.assertIn("\n.save all\n.control\nrun\nset filetype=binary\nwrite state.raw all\nquit\n.endc\n", text)
+            self.assertEqual(text.count(".save "), 1)
+            # ngspice stores nothing before tstart: the head's transient, kept from two steps before the splice
+            self.assertIn(f".tran {step} {pcm_capture.ns(t_a)} {pcm_capture.ns(t_a - 2 * T / pcm_capture.CAPTURE_STEPS)}"
+                          f" {pcm_capture.ns(pcm_capture.MAX_STEP_S)}\n", text)
+            self.assertNotIn("linearize", text)
+            # the head's sources and modulator, card for card
+            head = (pcm_capture.BENCH / pcm_capture.segment_name(anchor_id, "head")).read_text()
+            body = lambda d: d[d.index("Vdd vdd 0"):d.index(".save ")]  # noqa: E731
+            self.assertEqual(body(text), body(head))
+
+    def test_round_a_request_runs_the_head_and_state_deck_of_each_anchor(self):
+        request = pcm_capture.request_a()
+        self.assertEqual([d["id"] for d in request["decks"]],
+                         [f"{a[0]}_{part}" for a in pcm_capture.ANCHORS for part in ("head", "state")])
+        self.assertEqual([d["deck"] for d in request["decks"]],
+                         [pcm_capture.segment_name(a[0], part) for a in pcm_capture.ANCHORS for part in ("head", "state")])
+        self.assertEqual([d["outputs"] for d in request["decks"]],
+                         [["bits.txt"], ["state.raw"]] * len(pcm_capture.ANCHORS))
+        single = pcm_capture.request(pcm_capture.CLOCKS)
+        for key in ("backend", "engine", "models", "options", "batch"):
+            self.assertEqual(request[key], single[key])
+
+    def raw(self, names, points):
+        header = ("Title: state\nDate: \nPlotname: Transient Analysis\nFlags: real\n"
+                  f"No. Variables: {len(names)}\nNo. Points: {len(points)}\nVariables:\n"
+                  + "".join(f"\t{i}\t{n}\t{'time' if i == 0 else 'voltage'}\n" for i, n in enumerate(names))
+                  + "Binary:\n")
+        return header.encode() + b"".join(struct.pack(f"<{len(names)}d", *p) for p in points)
+
+    def test_tail_deck_restarts_every_node_from_the_state_at_the_splice(self):
+        t_a = pcm_capture.t_a(pcm_capture.HEAD_CLOCKS)
+        names = ["time", "v(xmod.s1n)", "i(v.dd)", "v(q)", "v(clk)"]
+        states = {}
+        for anchor_id, *_ in pcm_capture.ANCHORS:
+            states[anchor_id] = self.raw(names, [[t_a - 1e-9, 0.1, 1e-3, 3.3, 0.0], [t_a, 0.1234567890123456, 2e-3, 0.0, 1.5]])
+        files = pcm_capture.tail_files(states, pcm_capture.CLOCKS, pcm_capture.HEAD_CLOCKS)
+        self.assertEqual(sorted(p.name for p in files),
+                         sorted(["pcm_capture_b.request.json"] + [pcm_capture.segment_name(a[0], "tail") for a in pcm_capture.ANCHORS]))
+        request = pcm_capture.request_b()
+        self.assertEqual([d["id"] for d in request["decks"]], [f"{a[0]}_tail" for a in pcm_capture.ANCHORS])
+        for anchor_id, section, temperature_c, vdd, name in pcm_capture.ANCHORS:
+            text = files[pcm_capture.BENCH / pcm_capture.segment_name(anchor_id, "tail")]
+            self.assertIn(f".ic v(xmod.s1n)=0.1234567890123456 v(q)=0 v(clk)=1.5\n", text)  # not time, not the branch current
+            self.assertEqual(text.count(".ic "), 1)
+            # the drive continues at its phase at the splice, and the reset is released from the first instant
+            phase = pcm_capture.drive_phase_deg(t_a)
+            self.assertAlmostEqual((phase + 360.0 * 1000.0 * (pcm_capture.RESET_S)) % 360.0,
+                                   (360.0 * 1000.0 * t_a) % 360.0, places=9)
+            self.assertIn(f"Vinp vinp 0 SIN(1.65 {pcm_capture.PEAK_V:.7f} 1k 0 0 {phase:.12g})\n", text)
+            self.assertIn(f"Vinn vinn 0 SIN(1.65 -{pcm_capture.PEAK_V:.7f} 1k 0 0 {phase:.12g})\n", text)
+            self.assertIn("Vrst rstu 0 0\n", text)
+            # the rest of the record from the splice, every node set before the first step
+            stop = pcm_capture.stop_s(pcm_capture.CLOCKS) - t_a
+            self.assertIn(f".tran {pcm_capture.ns(T / pcm_capture.CAPTURE_STEPS)} {pcm_capture.ns(stop)} 0"
+                          f" {pcm_capture.ns(pcm_capture.MAX_STEP_S)} uic\n", text)
+            self.assertIn(f"* {pcm_capture.CLOCKS - pcm_capture.HEAD_CLOCKS - 1} post-reset clocks end at {pcm_capture.ns(stop)}.", text)
+            self.assertEqual(text.count("FROM=0.0000000n"), 5)  # the .meas windows start at the splice
+            self.assertIn("\nquit\n.endc\n.tran ", text)
+
+    def test_a_state_that_does_not_end_at_the_splice_is_refused(self):
+        t_a = pcm_capture.t_a(pcm_capture.HEAD_CLOCKS)
+        states = {a[0]: self.raw(["time", "v(q)"], [[0.0, 0.0], [t_a, 3.3]]) for a in pcm_capture.ANCHORS}
+        self.assertEqual(pcm_capture.read_state(states[pcm_capture.ANCHORS[0][0]]), (t_a, {"q": 3.3}))
+        states[pcm_capture.ANCHORS[1][0]] = self.raw(["time", "v(q)"], [[0.0, 0.0], [t_a - T, 3.3]])
+        with self.assertRaisesRegex(ValueError, "ss_125C_2v97: state ends at"):
+            pcm_capture.tail_files(states, pcm_capture.CLOCKS, pcm_capture.HEAD_CLOCKS)
+        whole = self.raw(["time", "v(q)"], [[0.0, 0.0], [t_a, 3.3]])
+        for bad in (b"", b"Title: x\nFlags: complex\nNo. Variables: 1\nNo. Points: 1\nBinary\n",
+                    pcm_capture.ns(t_a).encode(), whole[:-5]):
+            with self.assertRaises(ValueError):
+                pcm_capture.read_state(bad)
+
+    def test_a_state_without_node_voltages_is_refused(self):
+        # an empty node set would write a tail deck with no .ic and no uic
+        with self.assertRaisesRegex(ValueError, "no node voltages"):
+            pcm_capture.read_state(self.raw(["time", "i(vdd)"], [[1e-3, -6e-4]]))
+
+    def test_round_b_takes_its_states_from_a_collected_round_a_report(self):
+        import json
+        import tempfile
+        t_a = pcm_capture.t_a(pcm_capture.HEAD_CLOCKS)
+        units = []
+        with tempfile.TemporaryDirectory() as tmp:
+            for anchor_id, *_ in pcm_capture.ANCHORS:
+                d = Path(tmp) / f"{anchor_id}_state"
+                d.mkdir()
+                (d / "state.raw").write_bytes(self.raw(["time", "v(q)"], [[0.0, 0.0], [t_a, 3.3]]))
+                units.append({"id": f"{anchor_id}_state", "status": "pass", "outputs": {"state.raw": f"{anchor_id}_state/state.raw"}})
+                units.append({"id": f"{anchor_id}_head", "status": "pass", "outputs": {"bits.txt": f"{anchor_id}_head/bits.txt"}})
+            report = Path(tmp) / "report.json"
+            report.write_text(json.dumps({"mode": "decks", "units": units}))
+            states = pcm_capture.states_from_report(report)
+            self.assertEqual(sorted(states), sorted(a[0] for a in pcm_capture.ANCHORS))
+            self.assertEqual(pcm_capture.read_state(states[pcm_capture.ANCHORS[2][0]]), (t_a, {"q": 3.3}))
+            # a unit that did not pass, or an error envelope, leaves no state
+            units[0]["status"] = "error"  # tt_27C_3v30_state
+            report.write_text(json.dumps({"mode": "decks", "units": units}))
+            with self.assertRaisesRegex(ValueError, "no state for tt_27C_3v30"):
+                pcm_capture.states_from_report(report)
+            report.write_text(json.dumps({"error": {"code": "batch_job_timeout"}}))
+            with self.assertRaisesRegex(ValueError, "not a deck-list report"):
+                pcm_capture.states_from_report(report)
 
 
 class CaptureBitsTest(unittest.TestCase):
@@ -242,6 +388,53 @@ class CaptureBitsTest(unittest.TestCase):
         for value in (float("nan"), float("inf"), -float("inf")):
             with self.subTest(value=value), self.assertRaisesRegex(ValueError, "non-finite x2"):
                 pcm_eval.decision_errors([1], [value])
+
+class SpliceTest(unittest.TestCase):
+    """``pcm_eval.splice``: the two halves of a transient that spans two jobs as one capture."""
+
+    def halves(self, bits, seam_v=0.0):
+        """``(head text, tail text)`` of ``bits``: the head reads the first ``len(bits) // 2`` strobes
+        and ends at the splice, the tail restarts there and reads the rest."""
+        steps = pcm_capture.CAPTURE_STEPS
+        half = len(bits) // 2
+        k = pcm_capture.FIRST_SAMPLE + half  # the splice: sample k reads strobe k - 1
+        x2 = consistent_x2(bits)
+        whole = capture_text(bits, x2=x2).splitlines(keepends=True)
+        head = whole[:k * steps + 1]
+        # the tail's rows: its first is the splice instant (row k * steps), its time starts there
+        step = T / steps
+        # the tail's rows are the whole capture's from the splice on, their times counted from zero
+        tail = whole[k * steps:]
+        out = []
+        t = 0.0
+        for line in tail:
+            cells = line.split()
+            out.append(" ".join([f"{t:.12e}" if i % 2 == 0 else c for i, c in enumerate(cells)]) + "\n")
+            t += step
+        if seam_v:
+            cells = out[0].split()
+            cells[3] = f"{float(cells[3]) + seam_v:.12e}"
+            out[0] = " ".join(cells) + "\n"
+        return "".join(head), "".join(out)
+
+    def test_the_two_halves_read_as_the_one_capture(self):
+        bits = [0, 1, 1, 0, 1, 0, 0, 1, 1, 1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 0][:16]
+        whole = capture_text(bits, x2=consistent_x2(bits))
+        head, tail = self.halves(bits)
+        spliced = pcm_eval.splice(head, tail, steps=pcm_capture.CAPTURE_STEPS)
+        self.assertEqual(pcm_eval.capture(spliced, VDD, START_S, steps=pcm_capture.CAPTURE_STEPS),
+                         pcm_eval.capture(whole, VDD, START_S, steps=pcm_capture.CAPTURE_STEPS))
+        self.assertEqual(len(spliced.splitlines()), len(whole.splitlines()))  # the seam instant appears once
+
+    def test_a_tail_that_does_not_start_where_the_head_stopped_is_refused(self):
+        bits = [1, 0, 1, 0, 1, 0, 1, 0]
+        head, tail = self.halves(bits, seam_v=2e-5)
+        with self.assertRaisesRegex(ValueError, "the tail's first row is not the head's last"):
+            pcm_eval.splice(head, tail, steps=pcm_capture.CAPTURE_STEPS)
+        head, tail = self.halves(bits, seam_v=pcm_eval.SEAM_V * 0.5)
+        pcm_eval.splice(head, tail, steps=pcm_capture.CAPTURE_STEPS)  # within the seam tolerance
+        with self.assertRaises(ValueError):
+            pcm_eval.splice(head, "", steps=pcm_capture.CAPTURE_STEPS)
 
 
 if __name__ == "__main__":
