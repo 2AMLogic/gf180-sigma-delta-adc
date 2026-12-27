@@ -13,6 +13,7 @@ NumPy and SciPy are required (the decimator model imports them).
 
 from __future__ import annotations
 
+import math
 import sys
 from pathlib import Path
 
@@ -27,9 +28,9 @@ from decimator_selection import F_OUT, decimate  # noqa: E402
 GUARD_S = 1e-9
 SETTLE_WORDS = 16  # words discarded while the filter history fills
 PERIOD_S = 244.140625e-9  # spec row 2.1
-# fraction of a period a capture sample may sit off the clock grid: wrdata prints 13 significant
-# digits, 2e-8 of a period at the end of the record, against a full period for a dropped sample
-GRID_TOLERANCE = 1e-6
+# ngspice linearize accumulates the step. Over 676,241 rows the printed time
+# drifts by up to 1.14e-5 grid steps. A missing or duplicate row shifts it by one.
+GRID_TOLERANCE = 1e-4  # fraction of one grid step
 
 
 def bitstream(waveform, vdd, start_s):
@@ -57,8 +58,9 @@ def capture(text, vdd, start_s, period_s=PERIOD_S, steps=1):
     latch holds until the next strobe; with ``x2``, row ``(s - 1) * steps + 1``
     reads ``x2`` in the hold before that strobe.  Samples at or before
     ``start_s`` (the reset release) are dropped, as :func:`bitstream` drops
-    them.  A row off the grid (a dropped or repeated sample) and a read
-    between 0.1 and 0.9 VDD are errors; ``x2`` is None in a two-column file.
+    them.  Timestamps and graded voltages must be finite. A row off the grid
+    or a latch read between 0.1 and 0.9 VDD is an error. ``x2`` is None in a
+    two-column file.
     """
     rows = [line.split() for line in text.splitlines() if line.strip()]
     width = len(rows[0]) if rows else 0
@@ -67,23 +69,25 @@ def capture(text, vdd, start_s, period_s=PERIOD_S, steps=1):
     if width == 4 and steps == 1:
         raise ValueError("a capture with the comparator's input needs more than one row per clock")
     grid = period_s / steps
-    times = []
+    pairs = []
     for k, row in enumerate(rows):
         t = float(row[0])
-        if not abs(t - k * grid) <= GRID_TOLERANCE * grid:
+        if not math.isfinite(t) or abs(t - k * grid) > GRID_TOLERANCE * grid:
             raise ValueError(f"capture row {k} is off the grid: {t} s")
-        if width == 4 and abs(t - float(row[2])) > GRID_TOLERANCE * grid:
+        # wrdata prints the very same time for both vectors, including its drift.
+        if width == 4 and float(row[2]) != t:
             raise ValueError(f"capture row {k} carries two times: {t} s")
-        times.append(t)
-    pairs = []
-    for s in range((len(rows) - 1) // steps + 1):
-        k = s * steps
-        t, v = times[k], float(rows[k][1])
-        if t <= start_s:
+        if k % steps or t <= start_s:
             continue
-        if not (v <= 0.1 * vdd or v >= 0.9 * vdd):
+        v = float(row[1])
+        if not math.isfinite(v) or not (v <= 0.1 * vdd or v >= 0.9 * vdd):
             raise ValueError(f"unresolved decision at {t} s: {v} V")
-        x2 = float(rows[k - steps + 1][3]) if width == 4 and k >= steps else None
+        x2 = None
+        if width == 4 and k >= steps:
+            hold = k - steps + 1
+            x2 = float(rows[hold][3])
+            if not math.isfinite(x2):
+                raise ValueError(f"non-finite x2 at capture row {hold}: {x2} V")
         pairs.append((1 if v > vdd / 2 else 0, x2))
     if not pairs:
         raise ValueError("capture holds no decision after the reset release")
@@ -103,8 +107,16 @@ def decision_errors(bits, x2, trip_v=TRIP_V):
     positive.  ``x2`` is read in the hold before each strobe, so the kickback
     of the regenerating latch is not in it.
     """
-    wrong = [abs(v) for bit, v in zip(bits, x2) if v is not None and (2 * bit - 1) * v < -trip_v]
-    return len(wrong), max(wrong, default=0.0)
+    count, largest = 0, 0.0
+    for bit, v in zip(bits, x2):
+        if v is None:
+            continue
+        if not math.isfinite(v):
+            raise ValueError(f"non-finite x2: {v} V")
+        if (2 * bit - 1) * v < -trip_v:
+            count += 1
+            largest = max(largest, abs(v))
+    return count, largest
 
 
 def capture_figures(text, vdd, start_s, record_words, f_tone_hz=1000.0, period_s=PERIOD_S, steps=1):
@@ -120,7 +132,7 @@ def capture_figures(text, vdd, start_s, record_words, f_tone_hz=1000.0, period_s
     pairs = capture(text, vdd, start_s, period_s, steps)
     bits = [bit for bit, _ in pairs]
     # the last row's time, whichever column wrdata repeated it in
-    last = float(text.split()[-2])
+    last = float(text.rsplit(maxsplit=2)[-2])
     out = figures(bits, record_words, f_tone_hz)
     out.update(clocks=len(bits), capture_end_s=last)
     x2 = [v for _, v in pairs]

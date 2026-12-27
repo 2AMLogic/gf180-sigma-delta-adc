@@ -600,12 +600,15 @@ modulator netlist is reached through the link `testbench/sd_mod.spice`. The
 `.meas` cards (capture end, both integrators' envelopes and the mean VDD
 current, for row 2.8) are in each unit's stdout.
 
-`analysis/pcm_eval.capture` reads the file: one decision per clock at VDD/2,
-from every tenth row; the two times of a row must agree; samples at or before
-the reset release are dropped; a row off the grid (a dropped or repeated
-sample), a read between 0.1 and 0.9 VDD and a file that carries the
-comparator's input on fewer than two rows per clock are refused.
-`capture_bits` returns the decisions alone and refuses a four-column file;
+`analysis/pcm_eval.capture` reads one decision per clock at VDD/2 from every
+tenth row after the reset release. Each timestamp must be finite and within
+0.0001 grid steps of its expected time. This allows for accumulated rounding
+in `linearize` and detects a dropped or repeated row. Both copies of a row's
+timestamp must agree. The sampled latch voltage and held comparator input
+must be finite, and a latch read between 0.1 and 0.9 VDD is unresolved.
+Any of these errors marks the anchor incomplete. A four-column file needs
+at least two rows per clock so the held input can be sampled.
+`capture_bits` returns the decisions alone.
 `decision_errors` counts, as `equiv_eval` does, the decisions that a deck
 makes against its own `x2` by more than 5 mV, with the largest `|x2|` among
 them, and `capture_figures` grades the decisions through `figures` and

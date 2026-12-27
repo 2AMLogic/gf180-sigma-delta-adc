@@ -28,9 +28,11 @@ def capture_text(bits, low=0.0, high=VDD, x2=None):
     first = pcm_capture.FIRST_SAMPLE
     strobe = pcm_capture.STROBE_S + 2e-9  # the latch has regenerated
     lines = []
+    # ngspice linearize adds the step each time. wrdata prints that accumulated time.
+    step = T / steps
+    t = 0.0
     # the last row is the record's end, the sample that reads the last strobe
     for r in range((first + len(bits) - 1) * steps + 1):
-        t = r * T / steps
         j = int((t - strobe) // T)  # the strobe whose decision the latch holds at t
         q = low if j < first - 1 else high if bits[j - (first - 1)] else low
         if x2 is None:
@@ -39,6 +41,7 @@ def capture_text(bits, low=0.0, high=VDD, x2=None):
             s = (r - 1) // steps + 1  # the sample whose strobe x2 precedes
             v = x2[s - first] if first <= s < first + len(bits) else 0.0
             lines.append(f"{t:.12e} {q:.12e} {t:.12e} {v:.12e}\n")
+        t += step
     return "".join(lines)
 
 
@@ -131,7 +134,7 @@ class CaptureBitsTest(unittest.TestCase):
         self.assertEqual(len(text.splitlines()), len(bits) + pcm_capture.FIRST_SAMPLE)
         figures = pcm_eval.capture_figures(text, VDD, START_S, 512)
         self.assertEqual(figures["clocks"], len(bits))
-        self.assertEqual(figures["capture_end_s"], (pcm_capture.FIRST_SAMPLE + len(bits) - 1) * T)
+        self.assertEqual(figures["capture_end_s"], float(text.splitlines()[-1].split()[0]))
         for key in ("qd_sndr_db", "qd_enob_bits", "qd_sfdr_db"):
             self.assertEqual(figures[key], pcm_eval.figures(bits, 512)[key])
 
@@ -184,7 +187,8 @@ class CaptureBitsTest(unittest.TestCase):
         self.assertEqual(out["decision_errors"], 1)
         self.assertEqual(out["decision_error_max_abs_x2_v"], 0.07)
         self.assertEqual(out["clocks"], len(bits))
-        self.assertEqual(out["capture_end_s"], (pcm_capture.FIRST_SAMPLE + len(bits) - 1) * T)
+        # Final timestamp from ngspice 47 wrdata at the deck's full duration.
+        self.assertEqual(out["capture_end_s"], 1.650976562527e-2)
         self.assertEqual(pcm_eval.decision_errors(bits, x2), (1, 0.07))
         self.assertEqual(pcm_eval.decision_errors([1, 0, 1], [0.1, -0.1, 0.1]), (0, 0.0))
         # the two-column capture carries no comparator input, and the same spectrum
@@ -220,6 +224,24 @@ class CaptureBitsTest(unittest.TestCase):
         bits = [1, 0, 1, 1]
         text = capture_text(bits, low=1e-12, high=VDD - 1e-11, x2=consistent_x2(bits))
         self.assertEqual(pcm_eval.capture_bits(text, VDD, START_S, steps=pcm_capture.CAPTURE_STEPS), bits)
+
+    def test_nonfinite_timestamps_and_graded_voltages_are_refused(self):
+        # The first post-reset decision uses x2 from the hold and q from the clock edge.
+        rows = ["0 0 0 0", "0.5 0 0.5 0.1", "1 3.3 1 0"]
+        for row, col, message in ((1, 0, "off the grid"), (1, 2, "two times"),
+                                  (1, 3, "non-finite x2"), (2, 1, "unresolved decision")):
+            for value in ("nan", "inf", "-inf"):
+                with self.subTest(row=row, col=col, value=value):
+                    sample = [line.split() for line in rows]
+                    sample[row][col] = value
+                    text = "\n".join(" ".join(fields) for fields in sample)
+                    with self.assertRaisesRegex(ValueError, message):
+                        pcm_eval.capture(text, VDD, start_s=0, period_s=1, steps=2)
+
+    def test_decision_errors_rejects_nonfinite_input_when_called_directly(self):
+        for value in (float("nan"), float("inf"), -float("inf")):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "non-finite x2"):
+                pcm_eval.decision_errors([1], [value])
 
 
 if __name__ == "__main__":

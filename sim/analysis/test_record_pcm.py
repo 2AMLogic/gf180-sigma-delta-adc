@@ -143,6 +143,13 @@ class RecordPcmTest(unittest.TestCase):
         self.assertIn("(requires 0.016509765625 s)", text)
         self.assertIn("not graded)", text)
 
+    def test_a_full_capture_with_unreadable_comparator_input_is_incomplete(self):
+        with mock.patch(f"{__name__}.consistent_x2", return_value=[float("nan")] * pcm_capture.CLOCKS):
+            self.unit("tt_27C_3v30", pcm_capture.CLOCKS)
+        rc, text, _ = self.record()
+        self.assertEqual(rc, 1)
+        self.assertIn("| tt_27C_3v30 | INCOMPLETE (non-finite x2", text)
+
     def test_a_unit_that_failed_or_brought_nothing_home_is_incomplete(self):
         for anchor_id, *_ in pcm_capture.ANCHORS:
             self.unit(anchor_id, pcm_capture.CLOCKS)
