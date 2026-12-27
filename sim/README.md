@@ -479,9 +479,10 @@ attaching from an empty `-o` directory collects under the runner's own
 include digests instead.
 
 **Batch fleet, 2026-12-27.** From 01:37 UTC the `pcm_capture` launch was
-refused at every attempt of a blocking `--wait-for-capacity 600` client
+refused at every attempt of a blocking `--wait-for-capacity 600` client up to
+02:20 UTC
 (`klt-sim-9ddc6a88ef85`, `klt-sim-6aafa15a0c51`, `klt-sim-abd55b9bf2cd`,
-`klt-sim-ee9d7dffb6e5` and the attempts after them): first the shared vCPU
+`klt-sim-ee9d7dffb6e5`): first the shared vCPU
 budget (96 to 208 vCPU running or reserved against 224), then the `simlong`
 slice (`BATCH_SIMLONG_MAX_VCPU` 64: 48 to 64 vCPU running; the stale
 reservations of the day before were released by 02:04 UTC and other
