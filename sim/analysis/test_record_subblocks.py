@@ -328,11 +328,14 @@ class SwingDecisionProbeTest(RecorderFixture):
             changed = [i for i, (a, b) in enumerate(zip(decision, peak)) if a != b]
             self.assertEqual(len(changed), 2, "only the two sine sources may differ")
             for i in changed:
-                # the phase needs a zero delay (ngspice drops it otherwise); the reset release is
-                # 0.0035 deg of a 1 kHz period, so the sine is still at its peak there
+                # the phase needs a zero delay (ngspice drops it otherwise), so the sine is past
+                # its peak by the reset release's share of the 1 kHz period
                 self.assertTrue(decision[i].endswith(" 1k 9785.625n)"), decision[i])
                 self.assertEqual(peak[i], decision[i].replace(" 1k 9785.625n)", f" 1k 0 0 {deg})"))
         self.assertIn('Vinp vinp 0 SIN(1.65 0.8 1k 9785.625n)', tone)
+        offset = f"the sine is {9785.625e-9 * 1e3 * 360:.2f} deg past that peak"
+        for name in ("swing_peak_pos.spice", "swing_peak_neg.spice"):
+            self.assertIn(offset, (testbench / name).read_text())
 
     def test_the_requests_carry_the_two_cards_and_the_anchor_copies_differ_in_corners_and_batch_only(self):
         testbench = REPO / "sim" / "modulator" / "testbench"

@@ -5,7 +5,7 @@
 * phases, sim/modulator/ideal_clk.py). Drive: a 1 kHz differential sine of 1.6 V peak (-2 dBFS,
 * row 2.7) that runs from t = 0 at its +1.6 V peak: ngspice 47 applies a SIN's phase only at a
 * zero delay (with the 9785.625 ns delay it drops the phase; a probe, not a record), and at the reset
-* release, 9.7856 us later, the sine is 0.0035 deg past that peak. The integrators are held in reset
+* release, 9.7856 us later, the sine is 3.52 deg past that peak. The integrators are held in reset
 * until 9785.625 ns (after 40 clocks); the record runs 2^14 clocks from there;
 * swing_peak_pos.request.json states the 135 PVT x MIM points and the limits. The envelope
 * is taken by .meas over every sample from the reset release on, startup included

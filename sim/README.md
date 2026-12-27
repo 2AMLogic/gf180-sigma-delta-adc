@@ -581,8 +581,11 @@ nothing. The peak decks change the two sine sources only, to
 phase only at a zero delay (with `9785.625n` it drops the phase, so the
 first copies of these decks ran as the zero-crossing deck, figure for
 figure; a probe of the source alone, not a record), so the sine runs from
-`t = 0` at its peak and is 0.0035 deg past it at the reset release. The
-integrators are held in reset until then.
+`t = 0` at its peak and is 3.52 deg past it at the reset release (1.597 V
+differential, 3.0 mV below the peak). The integrators are held in reset until
+then. The two peak-start records of 2026-12-27 below ran decks whose header
+comment stated that offset wrongly; each says so and names the commit that
+holds the deck bytes it ran.
 
 Local probes, not records (dispatch host, ngspice 47, `num_threads` 1, the
 `local` backend, nominal point, 512 post-reset clocks, 96 to 126 s each):
