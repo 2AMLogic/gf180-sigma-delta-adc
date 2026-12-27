@@ -417,12 +417,13 @@ def write_record(out: Path, rid: str, lines: list, report) -> None:
     """Create record ``rid`` under ``out``: its archived report, then its Markdown ``lines``.
 
     The archive ``<rid>.report.json.gz`` holds the scrubbed report as sorted
-    JSON compressed with a zero timestamp, so the same report gives the same
-    bytes.  Both files are created exclusively: an id already archived fails
+    JSON compressed with a zero timestamp, so one interpreter gives the same
+    bytes for the same report.  Both files are created exclusively: an id already archived fails
     there with ``FileExistsError``, before the Markdown is touched.
     """
+    raw = gzip.compress(json.dumps(scrub(report), sort_keys=True).encode(), mtime=0)
     with open(out / f"{rid}.report.json.gz", "xb") as fh:
-        fh.write(gzip.compress(json.dumps(scrub(report), sort_keys=True).encode(), mtime=0))
+        fh.write(raw)
     with open(out / f"{rid}.md", "x") as fh:
         fh.write("\n".join(lines) + "\n")
 

@@ -454,7 +454,7 @@ class ArchiveReplayTest(RecorderFixture):
 
     def test_a_taken_record_id_keeps_the_first_pair(self):
         """A second record of the same id, from a later report, changes neither file of the
-        first; replaying an archive reproduces it byte for byte, and a Markdown whose
+        first; replaying an archive reproduces its content, and a Markdown whose
         archive is gone is taken too."""
         records = self.root / "sim" / "ota" / "records"
         with stamped(record_subblocks), contextlib.redirect_stdout(io.StringIO()):
@@ -462,7 +462,9 @@ class ArchiveReplayTest(RecorderFixture):
         first = {p.name: p.read_bytes() for p in records.iterdir()}
         rid = f"{STAMP}-abc1234-ota_slew"
         self.assertEqual(sorted(first), [f"{rid}.md", f"{rid}.report.json.gz"])
-        self.assertEqual(first[f"{rid}.report.json.gz"], self.payload.read_bytes())
+        # decompressed: the gzip header's OS byte differs between CPython versions
+        self.assertEqual(gzip.decompress(first[f"{rid}.report.json.gz"]),
+                         gzip.decompress(self.payload.read_bytes()))
         later = self.root / "later.json"
         later.write_text(json.dumps(dict(json.loads(gzip.decompress(self.payload.read_bytes())), rerun="a later replay")))
         with (stamped(record_subblocks), contextlib.redirect_stdout(io.StringIO()),
@@ -474,6 +476,11 @@ class ArchiveReplayTest(RecorderFixture):
               self.assertRaises(FileExistsError)):
             record_subblocks.main("ota_slew", str(later))
         self.assertEqual((records / f"{rid}.md").read_bytes(), first[f"{rid}.md"])
+
+    def test_a_report_that_cannot_be_serialised_takes_no_record_id(self):
+        with self.assertRaises(TypeError):
+            record_subblocks.write_record(self.root, "rid", ["line"], {"value": object()})
+        self.assertEqual(list(self.root.glob("rid*")), [])
 
 
 class RecorderTextSemanticsTest(RecorderFixture):
