@@ -10,14 +10,19 @@ Usage (from the repository root, numpy not needed):
 ``<bench>`` is ``clkgen``, ``comparator``, ``comparator_trip``, ``ota_ac``,
 ``ota_slew``, ``ota_range``, ``ota_settle``, ``ota_settle_mimff``,
 ``ota_settle_mimss``, ``dac_sign``, ``equiv_dc``, ``equiv_tone``,
-``equiv_dc_fine``, ``equiv_tone_half`` or ``swing_tone``; the ``ota_*`` benches
-live under ``sim/ota`` and the last six under ``sim/modulator``.  The two
-``_mim*`` requests run the ``ota_settle`` deck at the other two MIM corners
-(spec row 1.4).  ``dac_sign`` is a single nominal point and the ``equiv_*``
-benches three anchor points, not a PVT grid; ``swing_tone`` is the 45 PVT
-points at each of the three MIM sections.  ``equiv_tone_half`` grades the
-first 2048 clocks of the row 2.9 drive from a decimated waveform and refuses
-a capture the worker did not decimate as its request asks.
+``equiv_dc_fine``, ``equiv_tone_half``, ``swing_tone``, ``swing_decision``,
+``swing_peak_pos`` or ``swing_peak_neg``; the ``ota_*`` benches live under
+``sim/ota`` and the rest under ``sim/modulator``.  The two ``_mim*``
+requests run the ``ota_settle`` deck at the other two MIM corners (spec row
+1.4).  ``dac_sign`` is a single nominal point and the ``equiv_*`` benches
+three anchor points, not a PVT grid; the ``swing_*`` benches are the 45 PVT
+points at each of the three MIM sections, ``swing_tone`` and
+``swing_decision`` on the row 2.9 drive from a rising zero crossing,
+``swing_peak_pos`` and ``swing_peak_neg`` from its two peaks.  The decks of
+the last three also read every decision against the deck's own ``x2``.
+``equiv_tone_half`` grades the first 2048 clocks of the row 2.9 drive from a
+decimated waveform and refuses a capture the worker did not decimate as its
+request asks.
 ``swing_tone`` uses the newest ``ota_range.report.json.gz`` by default;
 pass ``--range-report PATH`` to replay a specific range characterization.
 A grid whose remaining points ran from a reduced copy of the bench's request
@@ -67,8 +72,17 @@ ANCHORS = [("typical", 27, 3.3), ("ss", 125, 2.97), ("ff", -40, 3.63)]
 MIM = (("mimcap_typical", ""), ("mimcap_ff", "_mimff"), ("mimcap_ss", "_mimss"))
 SWING_GRID = [(p + suffix, t, v) for p in ("typical", "ff", "ss", "fs", "sf")
               for _, suffix in MIM for t in (-40, 27, 125) for v in (2.97, 3.3, 3.63)]
+# the row 2.9 drive from reset at each of its three start phases (spec row 2.9, its B check):
+# a rising zero crossing, the positive peak and the negative peak. ``swing_tone`` is the
+# rising zero crossing without the decision probe; the other three decks carry it.
+SWING_DRIVES = {"swing_tone": "from a rising zero crossing",
+                "swing_decision": "from a rising zero crossing",
+                "swing_peak_pos": "at the positive peak (+1.6 V differential, phase 90 deg)",
+                "swing_peak_neg": "at the negative peak (-1.6 V differential, phase 270 deg)"}
+SWING_DECISION = frozenset(SWING_DRIVES) - {"swing_tone"}
 GRIDS = {"dac_sign": [("typical", 27, 3.3)], "equiv_dc": ANCHORS, "equiv_tone": ANCHORS,
-         "equiv_dc_fine": ANCHORS, "equiv_tone_half": ANCHORS, "swing_tone": SWING_GRID}
+         "equiv_dc_fine": ANCHORS, "equiv_tone_half": ANCHORS,
+         **{bench: SWING_GRID for bench in SWING_DRIVES}}
 
 # (name, unit, scale, lower limit, upper limit) in SI units.  Deadtime is the
 # issue #3 requirement; the others are design targets of this bench, not
@@ -181,6 +195,11 @@ SWING = [(f"{n}_{k}_v", "V", 1, None, None) for n in swing_eval.NODES for k in (
     (f"{k}_max_v", "V", 1, None, None) for k in swing_eval.INTEGRATORS] + [
     (f"{k}_vdd_frac", "", 1, None, swing_eval.LIMIT) for k in swing_eval.INTEGRATORS] + [
     ("idd_avg", "mA", 1e3, None, None), ("capture_end_s", "ms", 1e3, None, None)]
+# the decision probe of the decks that carry it (sim/README.md, "Row 2.9 swing record"): the
+# latch's decision against the sign of the deck's own x2 by more than 5 mV, read in the hold of
+# every clock. A count is not available to .meas alone: the flag is 1 when any clock errs, and
+# the second figure is the largest |x2| among them (0 when there is none).
+DECISION = [("decision_error_flag", "", 1, None, 0), ("decision_error_max_abs_x2_v", "mV", 1e3, None, None)]
 # benches whose figures come from the waveform: (reduction, figures)
 WAVEFORM = {"clkgen": (clkgen_eval.evaluate, CLKGEN),
             "ota_settle": (settling_eval.evaluate, SETTLE),
@@ -194,7 +213,8 @@ WAVEFORM = {"clkgen": (clkgen_eval.evaluate, CLKGEN),
             "equiv_tone_half": (partial(equiv_eval.evaluate, clocks=equiv_eval.HALF_WAVE_CLOCKS), EQUIV_HALF)}
 # benches reduced from their own per-corner measurement values
 VALUES = {"ota_range": (range_eval.evaluate, RANGE), "comparator_trip": (comparator_eval.evaluate, TRIP)}
-VALUES_SWING = {"swing_tone": (None, SWING)}  # reduced in main: it needs vdd and the linear range too
+VALUES_SWING = {bench: (None, SWING + (DECISION if bench in SWING_DECISION else [])) for bench in SWING_DRIVES}
+# reduced in main: a swing point needs vdd and the linear range too
 REDUCTIONS = {**WAVEFORM, **VALUES, **VALUES_SWING}
 
 
@@ -463,7 +483,8 @@ def write_record(out: Path, rid: str, lines: list, report) -> None:
 def main(block: str, report_path: str, range_report: Path | None = None, supersedes: str | None = None,
           run_request: Path | None = None) -> int:
     folder = {"dac_sign": "modulator", "equiv_dc": "modulator", "equiv_tone": "modulator",
-              "equiv_dc_fine": "modulator", "equiv_tone_half": "modulator", "swing_tone": "modulator",
+              "equiv_dc_fine": "modulator", "equiv_tone_half": "modulator",
+              **{bench: "modulator" for bench in SWING_DRIVES},
               "comparator_trip": "comparator"}.get(
                   block, "ota" if block.startswith("ota_") else block)
     grid = GRIDS.get(block, GRID)
@@ -584,16 +605,38 @@ def main(block: str, report_path: str, range_report: Path | None = None, superse
                     if mim else "none (no capacitor model instantiated; bench loads are ideal)")
     kind = ("PVT" if grid is GRID else "PVT x MIM" if grid is SWING_GRID
             else "anchor-points" if grid is ANCHORS else "single-point")
+
+    def label(k):
+        return f"{k[0]}/{k[1]}C/{k[2]:.2f}V"
+
     head = [f"# {block} {kind} record {rid}", ""]
     if supersedes:
         head.append(f"- **Supersedes** {supersedes}")
     if block in VALUES_SWING:
-        head += ["- **Deck**: `sd_mod_fast` uses ideal phases. Its comparison with `sd_mod` at the"
+        head += ["- **Deck**: `sd_mod_fast` uses ideal phases, on the row 2.9 drive (a 1 kHz differential"
+                 f" sine of 1.6 V peak) starting {SWING_DRIVES[block]} at the reset release. Its"
+                 " comparison with `sd_mod` at the"
                  " three typical-MIM anchors is in the `equiv_dc`, `equiv_tone`, `equiv_dc_fine`"
                  " and, where one is recorded, `equiv_tone_half` records; `sim/README.md` states"
                  " the windows they cover. Equivalence at other PVT points and at other MIM"
                  " sections is not established.",
                  f"- **OTA range input**: `{range_name}` sha256 `{range_digest}`"]
+    if block in SWING_DECISION:
+        head += ["- **Decision probe**: the deck reads its latch `q` in the hold of every clock against the"
+                 " sign of its own `x2`; `decision_error_flag` is 1 when any clock decides against it by"
+                 " more than 5 mV and `decision_error_max_abs_x2_v` is the largest `|x2|` among those"
+                 " clocks. A count is not available to `.meas` alone. Inside the 5 mV trip region"
+                 " nothing is flagged (spec row 3.6 assigns no decision there)."]
+        flagged = [k for k, (v, _, _) in points.items() if v.get("decision_error_flag")]
+        clean = [k for k, (v, _, _) in points.items() if v.get("decision_error_flag") == 0]
+        unmeasured = [k for k in grid if k not in clean and k not in flagged]
+        head.append(f"- **Decisions against the deck's own `x2` by more than 5 mV**: none at"
+                    f" {len(clean)} points; some at {len(flagged)} points"
+                    + (f" (largest `|x2|` {max(points[k][0]['decision_error_max_abs_x2_v'] for k in flagged) * 1e3:.4g} mV"
+                       f" at {label(max(flagged, key=lambda k: points[k][0]['decision_error_max_abs_x2_v']))})"
+                       if flagged else "")
+                    + f"; unmeasured or incomplete at {len(unmeasured)} points"
+                    + (f" ({', '.join(label(k) for k in unmeasured)})" if len(unmeasured) <= 8 else ""))
     if block == "equiv_tone_half":
         # the acquisition is part of the figures: say what the capture holds
         decimate = request["options"]["waveform_decimate"]
@@ -664,9 +707,6 @@ def main(block: str, report_path: str, range_report: Path | None = None, superse
               for n, u, lo, hi in limits if lo is not None or hi is not None]
     lines += ["", "## Range over the grid", "", "| Figure | Unit | Min (point) | Max (point) |",
               "|---|---|---|---|"]
-
-    def label(k):
-        return f"{k[0]}/{k[1]}C/{k[2]:.2f}V"
 
     for n, u, s in columns:
         have = [(v[n] * s, k) for k, (v, _, _) in points.items() if v.get(n) is not None]

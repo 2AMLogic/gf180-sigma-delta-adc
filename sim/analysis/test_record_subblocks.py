@@ -292,6 +292,159 @@ class RecorderReadsOnceTest(RecorderFixture):
         self.assertEqual(sorted(p.name for p in (self.root / "sim").rglob("*.md")), [])
 
 
+class SwingDecisionProbeTest(RecorderFixture):
+    """The row 2.9 drive at its three start phases, with every decision read against the deck's own ``x2``."""
+
+    ANCHORS = (("typical", 27, 3.3), ("ss", 125, 2.97), ("ff", -40, 3.63))
+    SHARD = "20261227-074635-3b162c8-swing_tone.report.json.gz"
+    PROBE_SOURCES = ["Vwin dwin 0 PULSE(0 1 100n 0.1n 0.1n 40n 244.140625n)",
+                     "Bdec dq 0 V=v(q) > v(vdd)/2 ? 1 : 0",
+                     "Bsgn ds 0 V=abs(v(x2p)-v(x2n)) > 5m ? ((v(x2p) > v(x2n)) ? 1 : 0) : ((v(q) > v(vdd)/2) ? 1 : 0)",
+                     "Berr derr 0 V=v(dwin)*abs(v(dq)-v(ds))",
+                     "Berrx derrx 0 V=v(derr)*abs(v(x2p)-v(x2n))"]
+    CARDS = {"decision_error_flag": ".meas tran decision_error_flag MAX v(derr) FROM=9785.62n TO=4009785.6250n",
+             "decision_error_max_abs_x2_v":
+                 ".meas tran decision_error_max_abs_x2_v MAX v(derrx) FROM=9785.62n TO=4009785.6250n"}
+
+    @staticmethod
+    def cards(deck):
+        return [line for line in deck.read_text().splitlines() if line and not line.startswith("*")]
+
+    def test_the_probe_decks_are_the_swing_deck_plus_the_probe_and_their_start_phase(self):
+        """``swing_decision.spice`` is ``swing_tone.spice`` with five sources that sense voltages and load
+        nothing, and two more saved vectors; the peak decks change the two sine sources only, to a
+        zero delay and a phase."""
+        testbench = REPO / "sim" / "modulator" / "testbench"
+        tone = self.cards(testbench / "swing_tone.spice")
+        decision = self.cards(testbench / "swing_decision.spice")
+        self.assertEqual([line for line in decision if line not in self.PROBE_SOURCES and not line.startswith(".save")],
+                         [line for line in tone if not line.startswith(".save")])
+        self.assertEqual([line for line in decision if line in self.PROBE_SOURCES], self.PROBE_SOURCES)
+        self.assertEqual([line for line in decision if line.startswith(".save")],
+                         [" ".join([next(line for line in tone if line.startswith(".save")), "v(derr) v(derrx)"])])
+        self.assertIn('.include "sd_mod_ideal_clk.spice"', decision)
+        for name, deg in (("swing_peak_pos.spice", "90"), ("swing_peak_neg.spice", "270")):
+            peak = self.cards(testbench / name)
+            changed = [i for i, (a, b) in enumerate(zip(decision, peak)) if a != b]
+            self.assertEqual(len(changed), 2, "only the two sine sources may differ")
+            for i in changed:
+                # the phase needs a zero delay (ngspice drops it otherwise); the reset release is
+                # 0.0035 deg of a 1 kHz period, so the sine is still at its peak there
+                self.assertTrue(decision[i].endswith(" 1k 9785.625n)"), decision[i])
+                self.assertEqual(peak[i], decision[i].replace(" 1k 9785.625n)", f" 1k 0 0 {deg})"))
+        self.assertIn('Vinp vinp 0 SIN(1.65 0.8 1k 9785.625n)', tone)
+
+    def test_the_requests_carry_the_two_cards_and_the_anchor_copies_differ_in_corners_and_batch_only(self):
+        testbench = REPO / "sim" / "modulator" / "testbench"
+        swing = json.loads((testbench / "swing_tone.request.json").read_text())
+        anchors = [{"process": {"name": p, "sections": [p, "mimcap_typical"]}, "temperature_c": t, "supply_v": {"vdd": v}}
+                   for p, t, v in self.ANCHORS]
+        for bench in record_subblocks.SWING_DECISION:
+            grading = json.loads((testbench / f"{bench}.request.json").read_text())
+            self.assertEqual({k: v for k, v in grading.items() if k not in ("netlist", "measurements")},
+                             {k: v for k, v in swing.items() if k not in ("netlist", "measurements")})
+            self.assertEqual(grading["netlist"], f"{bench}.spice")
+            self.assertEqual(grading["measurements"][:-2], swing["measurements"])
+            self.assertEqual([m["spice"] for m in grading["measurements"][-2:]], list(self.CARDS.values()))
+            self.assertEqual(grading["measurements"][-2]["limits"], {"max": 0})
+            self.assertNotIn("limits", grading["measurements"][-1])
+            run = json.loads((testbench / f"{bench}_anchors.request.json").read_text())
+            strip = lambda r: {k: v for k, v in r.items() if k not in record_subblocks.RUN_KEYS}  # noqa: E731
+            self.assertEqual(strip(run), strip(grading))
+            self.assertEqual(run["corners"]["units"], anchors)
+            self.assertEqual(run["batch"]["max_units_per_job"], 3)
+        self.assertEqual(record_subblocks.SWING_DECISION, {"swing_decision", "swing_peak_pos", "swing_peak_neg"})
+
+    def probe_report(self, flags=(0.0, 1.0, 0.0), absent=()):
+        """A three-anchor report of ``bench``: the archived shard's first corner at each anchor, with the
+        two decision rows (flag, largest |x2|) appended, except at the anchor indices in ``absent``."""
+        self.mirror(REPO / "sim" / "modulator" / "testbench")
+        report = json.loads(gzip.decompress((REPO / "sim/modulator/records" / self.SHARD).read_bytes()))
+        corners = []
+        for i, ((p, t, v), flag) in enumerate(zip(self.ANCHORS, flags)):
+            corner = json.loads(json.dumps(report["corners"][0]))
+            corner.update(process=p, temperature_c=t, supply_v={"vdd": v}, corner_id=f"{p}/{v:.3f}V/{t}C")
+            for name, value in (("decision_error_flag", flag), ("decision_error_max_abs_x2_v", 0.0125 * flag)):
+                if i not in absent:
+                    # as klt reports them: the flagged card fails its limit, the |x2| card has none and passes
+                    corner["measurements"].append({"name": name, "unit": "V" if name.endswith("_v") else "",
+                                                   "value": value, "status": "fail" if name == "decision_error_flag" and value else "pass"})
+            corners.append(corner)
+        report["corners"] = corners
+        env = report["environment"]
+        for entry in env["netlist_closure"]:
+            if entry.get("scope") == "repo":
+                entry["sha256"] = hashlib.sha256((self.root / entry["path"]).read_bytes()).hexdigest()
+        return report
+
+    def grade(self, bench, report, run_request=True):
+        self.mirror(REPO / "sim" / "ota" / "testbench")
+        env = report["environment"]
+        deck = f"sim/modulator/testbench/{bench}.spice"
+        env["netlist_closure"][0]["path"] = deck
+        env["netlist_sha256"] = env["netlist_closure"][0]["sha256"] = hashlib.sha256(
+            (self.root / deck).read_bytes()).hexdigest()
+        report["provenance"]["input"]["content_hash"] = "sha256:" + env["netlist_sha256"]
+        report["netlist"]["path"] = deck
+        payload = self.root / "report.json"
+        payload.write_text(json.dumps(report))
+        records = self.root / "sim" / "ota" / "records"
+        records.mkdir(parents=True)
+        name = "20261226-065003-bd63c20-ota_range.report.json.gz"
+        (records / name).write_bytes((REPO / "sim/ota/records" / name).read_bytes())
+        request = self.root / f"sim/modulator/testbench/{bench}_anchors.request.json" if run_request else None
+        with (stamped(record_subblocks), contextlib.redirect_stdout(io.StringIO())):
+            rc = record_subblocks.main(bench, str(payload), records / name, None, request)
+        return rc, self.record(bench, "modulator")
+
+    def test_the_record_counts_the_points_with_and_without_a_flagged_decision(self):
+        self.mirror(REPO / "sim" / "modulator" / "testbench")
+        rc, text = self.grade("swing_decision", self.probe_report())
+        self.assertEqual(rc, 1)
+        self.assertIn("**Verdict**: FAIL (3/135 points, 3 with a missed limit, 132 run problems)", text)
+        self.assertIn("- **Decision probe**: the deck reads its latch `q`", text)
+        self.assertIn("sine of 1.6 V peak) starting from a rising zero crossing at the reset release", text)
+        self.assertIn("**Decisions against the deck's own `x2` by more than 5 mV**: none at 2 points;"
+                      " some at 1 points (largest `|x2|` 12.5 mV at ss/125C/2.97V); unmeasured or"
+                      " incomplete at 132 points", text)
+        self.assertIn("| decision_error_flag |  |  | 0 |", text)
+        self.assertNotIn("decision_error_max_abs_x2_v", text.split("## Limits")[1].split("## Range")[0])  # no limit
+        rows = {line.split("|")[1].strip(): line.split("|") for line in text.splitlines()
+                if line.startswith("| ") and "C/" in line and "MISSING" not in line}
+        self.assertEqual(rows["typical/27C/3.30V"][-5:-2], [" 0 ", " 0 ", " x1p_range_frac, x1n_range_frac, x1_vdd_frac "])
+        self.assertEqual(rows["ss/125C/2.97V"][-5:-3], [" 1 ", " 12.5 "])
+        self.assertEqual(rows["ss/125C/2.97V"][-3].split(", ")[0], " decision_error_flag")
+        # the grading and run requests are both named, as for any reduced run
+        self.assertIn("run request `sim/modulator/testbench/swing_decision_anchors.request.json` sha256", text)
+
+    def test_each_peak_deck_is_graded_as_its_own_bench_and_names_its_start_phase(self):
+        self.mirror(REPO / "sim" / "modulator" / "testbench")
+        for bench, phrase in (("swing_peak_pos", "starting at the positive peak (+1.6 V differential, phase 90 deg)"),
+                              ("swing_peak_neg", "starting at the negative peak (-1.6 V differential, phase 270 deg)")):
+            with self.subTest(bench=bench):
+                self.root.mkdir(exist_ok=True)
+                rc, text = self.grade(bench, self.probe_report(flags=(0.0, 0.0, 0.0)), run_request=False)
+                self.assertEqual(rc, 1, "the swing fractions still miss at these points")
+                self.assertIn(f"# {bench} PVT x MIM record", text)
+                self.assertIn(phrase, text)
+                self.assertIn("none at 3 points; some at 0 points; unmeasured or incomplete at 132 points", text)
+                shutil.rmtree(self.root / "sim")
+                (self.root / "report.json").unlink()
+
+    def test_a_point_without_the_decision_rows_is_incomplete_not_clean(self):
+        self.mirror(REPO / "sim" / "modulator" / "testbench")
+        rc, text = self.grade("swing_decision", self.probe_report(flags=(0.0, 0.0, 1.0), absent=(2,)))
+        self.assertEqual(rc, 1)
+        self.assertIn("**Verdict**: FAIL (2/135 points graded, 1 incomplete, 2 with a missed limit, 133 run problems)", text)
+        self.assertIn("none at 2 points; some at 0 points; unmeasured or incomplete at 133 points", text)
+        self.assertIn("INCOMPLETE (expected decision_error_flag in )", text)
+        self.assertEqual(text.count("| INCOMPLETE"), 1)
+
+    def test_the_swing_bench_without_the_probe_grades_no_decision_figure(self):
+        self.assertNotIn("swing_tone", record_subblocks.SWING_DECISION)
+        self.assertNotIn("decision_error_flag", [n for n, *_ in record_subblocks.REDUCTIONS["swing_tone"][1]])
+
+
 class EquivalenceVerdictTest(RecorderFixture):
     def grade(self, **overrides):
         self.mirror(REPO / "sim" / "modulator" / "testbench")

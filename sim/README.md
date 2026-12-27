@@ -7,7 +7,7 @@ Testbenches and PVT corner results (ngspice).
 | `behavioral/` | ideal-loop model and its records (`behavioral/README.md`): `python3 -I sim/behavioral/modulator_check.py`, standard library only, no SPICE |
 | `analysis/` | waveform and spectrum reductions with unit tests: non-overlap deadtime, integrator settling, closed-loop DAC step, integrator swing (row 2.9), bitstream to PCM through the DR-0003 chain, coherent SNDR/ENOB/SFDR (DR-0001 §4), the join of a transient's two halves (`splice`), analytic 125 C noise budget (DR-0001 §3) |
 | `clkgen/`, `comparator/`, `ota/` | transistor-level benches (`testbench/`) and append-only 45-point records (`records/`), including the loaded OTA linear range that the row 2.9 swing check needs and the comparator trip-region brackets (`comparator_trip`) |
-| `modulator/` | closed-loop benches on the assembled modulator: DAC step sign (`sd_mod`, one nominal point), `sd_mod` against `sd_mod_fast` from reset (`equiv_*`, three anchor points, over 120-clock windows and over the row 2.9 tone's first half-wave: `equiv_dc`, `equiv_tone`, `equiv_dc_fine`, `equiv_tone_half`), the row 2.9 swing record (`swing_tone`, 135 PVT x MIM points, all captured through their endpoint, every one over the limit) and the PCM capture decks for the FFT record (`pcm_capture_*`, three anchors, one decision and the comparator's input per clock; the run of 2026-12-27 exceeded the job ceiling, so the record runs as two rounds: a head and state deck, then a tail deck restarted from that state; both rounds are recorded under `records/` as the `pcm_capture` record) |
+| `modulator/` | closed-loop benches on the assembled modulator: DAC step sign (`sd_mod`, one nominal point), `sd_mod` against `sd_mod_fast` from reset (`equiv_*`, three anchor points, over 120-clock windows and over the row 2.9 tone's first half-wave: `equiv_dc`, `equiv_tone`, `equiv_dc_fine`, `equiv_tone_half`), the row 2.9 swing record (`swing_tone`, 135 PVT x MIM points, all captured through their endpoint, every one over the limit), the same drive from reset at its three start phases with every decision read against the deck's own `x2` (`swing_decision`, `swing_peak_pos`, `swing_peak_neg`, three anchors) and the PCM capture decks for the FFT record (`pcm_capture_*`, three anchors, one decision and the comparator's input per clock; the run of 2026-12-27 exceeded the job ceiling, so the record runs as two rounds: a head and state deck, then a tail deck restarted from that state; both rounds are recorded under `records/` as the `pcm_capture` record) |
 | `harness/` | generic sim-harness-core scaffold (`harness/README.md`); not used by the benches above, because multi-corner grids go through `klt sim` |
 
 ## Running a sub-block bench
@@ -23,9 +23,11 @@ python3 sim/record_subblocks.py <bench> <scratch>/report.json
 
 `<bench>` is `clkgen`, `comparator`, `comparator_trip`, `ota_ac`, `ota_slew`,
 `ota_range`, `ota_settle`, `ota_settle_mimff`, `ota_settle_mimss`, `equiv_dc`,
-`equiv_tone`, `equiv_dc_fine`, `equiv_tone_half` or `swing_tone`. The two settling `_*` requests
+`equiv_tone`, `equiv_dc_fine`, `equiv_tone_half`, `swing_tone`, `swing_decision`,
+`swing_peak_pos` or `swing_peak_neg`. The two settling `_*` requests
 run the `ota_settle` deck with the `mimcap_ff` and `mimcap_ss` sections (spec
-row 1.4). Swing records identify the OTA range report by filename and SHA-256
+row 1.4). The four `swing_*` benches grade the same 135 points; the last
+three also read every decision ("Row 2.9 swing record"). Swing records identify the OTA range report by filename and SHA-256
 of its compressed bytes. The recorder defaults to the newest report under
 `sim/ota/records/`. A replay can select both archived inputs explicitly.
 The recorder matches the reported deck and repository include hashes to the
@@ -559,22 +561,76 @@ so it serves all three MIM sections; both integrators use the same `sd_ota`).
 The request is 135 units in 17 `simlong` jobs of 8 (`batch.job_timeout_s`
 7200): 16424 clocks cost about 46 min per unit at the nominal point.
 
-**A decision probe for the deck, not yet in it.** No waveform leaves the
-fleet, so no decision of the 16,384-clock run has been checked against its
-own `x2` (the PCM capture reads it; the swing deck cannot, the corner
-engine's control block is not ours). Five sources added to a copy of the
-deck do it with `.meas` alone (local probe, not a record; nominal point, 512
-post-reset clocks of the row 2.9 drive at the 5 ns step, 2026-12-27): a
-window `PULSE` high from 100 to 140 ns of every clock, after the latch has
-regenerated and before `phi2` integrates again; B-source ternaries that read
-`q` against VDD/2 and the sign of `x2p - x2n`; their disagreement gated by
-the window and by `|x2|` above 5 mV; and `.meas MAX` of that signal and of
-its product with `|x2|`. Both maxima read 0 (no decision against `x2` by more
-than 5 mV in 512 clocks); with the sign source inverted, the control reads
-1 and 43.6 mV, so the probe is live. The 552 clocks took 66 to 67 s on the
-shared host in both runs. The sources sense voltages and load nothing.
-Carrying the two cards in the request's `measurements` needs the recorder's
-acquisition check to admit reports without them (the archived shards).
+**The three start phases, with every decision read (`swing_decision`,
+`swing_peak_pos`, `swing_peak_neg`).** Spec row 2.9 starts the tone at a
+rising zero crossing and at either peak; the B check grades all three. No
+waveform leaves the fleet, so the decisions are read by `.meas` alone:
+`swing_decision.spice` is `swing_tone.spice` with five probe sources added
+(nothing else differs; `test_record_subblocks.py` holds the decks to that).
+A window `PULSE` is high from 100 to 140 ns of every clock, after the latch
+has regenerated on `phi1` (28.19 ns) and before `phi2` integrates again
+(150.18 ns), while `x2` holds. B-source ternaries read `q` against VDD/2 and
+the sign of `x2p - x2n`; their disagreement is gated by the window and by
+`|x2|` above 5 mV (inside that trip region the sign source follows `q`, so
+nothing is flagged: spec row 3.6 assigns no decision there); `.meas MAX` of
+that signal (`decision_error_flag`, limit 0) and of its product with `|x2|`
+(`decision_error_max_abs_x2_v`) are the two cards each request adds. A count
+is not available to `.meas` alone. The sources sense voltages and load
+nothing. The peak decks change the two sine sources only, to
+`SIN(1.65 ±0.8 1k 0 0 90)` and `... 270)`: ngspice 47 applies a `SIN`'s
+phase only at a zero delay (with `9785.625n` it drops the phase, so the
+first copies of these decks ran as the zero-crossing deck, figure for
+figure; a probe of the source alone, not a record), so the sine runs from
+`t = 0` at its peak and is 0.0035 deg past it at the reset release. The
+integrators are held in reset until then.
+
+Local probes, not records (dispatch host, ngspice 47, `num_threads` 1, the
+`local` backend, nominal point, 512 post-reset clocks, 96 to 126 s each):
+no decision against `x2` by more than 5 mV in any of the three decks, and
+with the sign source inverted the control reads 1 and 43.6 mV, so the probe
+is live. Over those 512 clocks the positive peak start widens the `x1`
+excursion: `x1` from -1.376 to +0.612 V against -1.142 to +0.863 V from the
+rising zero crossing, `x1p` down to 0.965 V against 1.101 V.
+
+The three `*_anchors.request.json` files are each bench's request with its
+corners narrowed to the three anchors on `mimcap_typical`, as explicit units
+in one job (`--request` to the recorder). Three jobs of three ran on the
+fleet (`klt-sim-663ed080723b`, `klt-sim-67782eb5eff9`, `klt-sim-ce908516f8ae`,
+`m6i.4xlarge`, launched 18:54 UTC on 2026-12-27 after one capacity refusal,
+2,525 to 2,620 s per unit, collected by one `--batch-set` client at 19:46
+UTC): every unit through its endpoint (4.01 ms) and **no decision against
+the deck's own `x2` by more than 5 mV in 16,384 clocks at any of the nine
+units**, where the real-clock deck misdecided 55 of 120 at the slow anchor
+at a 5 ns step (`equiv_dc`). That is the whole-capture decision accounting
+of the 16,384-clock swing run at the three anchors, for all three start
+phases; the other 42 PVT points and the other MIM sections remain
+unmeasured for it. The peak starts enlarge the envelope at every anchor:
+
+| Anchor | Start phase | `x1` differential (V) | `x1` of VDD | `x1p` (V) | `x1n` (V) |
+|---|---|---|---:|---|---|
+| `tt/27C/3.30V` | rising zero crossing | -1.2665 to 1.2652 | 76.7 % | 1.0386 to 2.3045 | 1.0393 to 2.3051 |
+| | positive peak | -1.3761 to 1.2640 | 80.0 % | 0.9652 to 2.3039 | 1.0399 to 2.3413 |
+| | negative peak | -1.2640 to 1.3761 | 80.0 % | 1.0399 to 2.3413 | 0.9652 to 2.3039 |
+| `ss/125C/2.97V` | rising zero crossing | -1.1763 to 1.1639 | 79.2 % | 1.0642 to 2.2353 | 1.0709 to 2.2405 |
+| | positive peak | -1.3055 to 1.1762 | 87.9 % | 0.9860 to 2.2407 | 1.0641 to 2.2914 |
+| | negative peak | -1.1746 to 1.2815 | 82.7 % | 1.0650 to 2.2798 | 0.9984 to 2.2400 |
+| `ff/-40C/3.63V` | rising zero crossing | -1.3072 to 1.2938 | 71.7 % | 1.0282 to 2.3287 | 1.0349 to 2.3354 |
+| | positive peak | -1.4180 to 1.3017 | 74.9 % | 0.9458 to 2.3327 | 1.0310 to 2.3638 |
+| | negative peak | -1.3017 to 1.4430 | 75.6 % | 1.0310 to 2.3793 | 0.9362 to 2.3327 |
+
+The rising-zero-crossing rows reproduce the `swing_tone` record at the same
+three points (2.52, 2.34 and 2.62 Vpp differential) to the millivolt, so the
+probe sources change nothing the record grades. At the nominal point the
+negative-peak record is the positive-peak one with `p` and `n` exchanged,
+figure for figure, as the differential circuit's symmetry asks; at the slow
+and fast anchors the two differ by up to 25 mV (`x1` +1.2815 against
+-1.3055 V; +1.4430 against -1.4180 V), so the mirror argument does not
+replace the second run. The worst start phase is the positive peak at the
+slow anchor (87.9 % of VDD differential) and the negative peak at the fast
+one (75.6 %), against 79.2 % and 71.7 % from the rising zero crossing; the
+per-node extrema move with them (the records carry the fractions against
+the `ota_range` ranges). Every one of the nine units misses the row 2.9
+limits, as the 135-point record does.
 
 Both archived shards predate the endpoint measurement. Their observed
 extrema already exceed the 70 % limit on each `x1` node at all 16 points.
@@ -1067,16 +1123,20 @@ transistor clock generator. The short overlap with `sd_mod` is characterized abo
   `ota_range` range is the OTA's at ideal common-mode feedback, not measured
   inside the switched-capacitor integrator.
 - Ideal references, common-mode voltage, supply and bias current.
-- The assembled modulator has the DAC step sign check at one nominal point,
+- The assembled modulator has the DAC step sign check at one nominal point;
   the `equiv_dc`, `equiv_tone` and `equiv_dc_fine` records at three anchors
-  over 120 clocks, the `equiv_tone_half` record over the row 2.9 tone's first
+  over 120 clocks; the `equiv_tone_half` record over the row 2.9 tone's first
   half-wave (the negative half-wave, the other 42 PVT points and the other
-  MIM sections are not compared), and endpoint-verified captures at all 135
+  MIM sections are not compared); endpoint-verified captures at all 135
   `swing_tone` points (every one over the row 2.9 limit on the `x1` nodes;
-  the 16 archived extrema are among them). Other drive cases and the
-  decisions of the 16,384-clock swing run are pending. The FFT record is
-  the preliminary three-anchor evidence (512 words, typical MIM, ideal
-  phases): the `equiv_*` records bind the fast deck to `sd_mod` on
+  the 16 archived extrema are among them); and the row 2.9 drive from its
+  two peak start phases, with its decisions against the deck's own `x2` read
+  over 16,384 clocks at the three anchors for all three start phases
+  (`swing_decision`, `swing_peak_pos`, `swing_peak_neg`). Other drive cases,
+  the peak start phases at the other 42 PVT points and the other MIM
+  sections, and the decisions of the 16,384-clock run there are pending. The
+  FFT record is the preliminary three-anchor evidence (512 words, typical
+  MIM, ideal phases): the `equiv_*` records bind the fast deck to `sd_mod` on
   differential envelopes within 5 % but not on `x2` node envelopes, so its
   figures describe the ideal-phase loop. Spec rows 1.x and 2.x stay
   pending.
