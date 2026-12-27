@@ -836,7 +836,7 @@ opposite to it (above). In 1,024 clocks the +1.6 V endpoint reaches the
 anchor. No probe disagrees with its own `x2`.
 
 **The -1.6 V endpoint at the three anchors**
-([record](modulator/records/RECORD_ID_swing_dc_neg.md), job
+([record](modulator/records/20261227-233543-1821f16-swing_dc_neg.md), job
 `klt-sim-77db19391319`, launched 22:22 UTC on 2026-12-27 after four capacity
 refusals, 2,499 to 2,570 s per unit). All three units reached 4.01 ms and
 none disagreed with its own `x2` by more than 5 mV in 16,384 clocks. The
@@ -880,7 +880,7 @@ stamp of every earlier record; export
 before submitting.
 
 **The negative peak, first shard**
-([record](modulator/records/RECORD_ID_swing_peak_neg.md), job
+([record](modulator/records/20261227-233543-1821f16-swing_peak_neg.md), job
 `klt-sim-c8504f0dd666`, launched 22:22 UTC). All eight units reached 4.01 ms
 and none disagreed with its own `x2` by more than 5 mV in 16,384 clocks.
 The record grades 8/135 points, marks the request's other 37 points
