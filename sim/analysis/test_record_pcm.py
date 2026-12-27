@@ -5,12 +5,14 @@ import contextlib
 import gzip
 import io
 import json
+import math
 import re
 import struct
 import subprocess
 import sys
 import tempfile
 import unittest
+from decimal import Decimal
 from pathlib import Path
 from unittest import mock
 
@@ -18,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "modulator"))
 import pcm_capture  # noqa: E402
 import pcm_eval  # noqa: E402
+import noise_budget  # noqa: E402
 import record_pcm  # noqa: E402
 from test_pcm import sigma_delta  # noqa: E402
 from test_pcm_capture import capture_text, consistent_x2  # noqa: E402
@@ -61,6 +64,21 @@ class MeasurementsTest(unittest.TestCase):
         self.assertIsNone(m["x2_max"])
         self.assertEqual(m["x2_min"], -0.3)
         self.assertIsNone(record_pcm.measurements("")["capture_end_s"])
+
+    def test_a_reached_end_is_the_exact_instant_ngspice_prints(self):
+        # the 64-clock local probe of the two-job decks: the tail reached its end and printed it exactly
+        # (measureprec 12, 13 significant digits), while the binary difference of the deck's instants sat an ulp above it
+        self.assertGreater(pcm_capture.stop_s(64) - pcm_capture.t_a(32), record_pcm.instant_s(31))
+        self.assertTrue(record_pcm.reached(float(f"{record_pcm.instant_s(31):.12e}"), 31))
+        self.assertFalse(record_pcm.reached(math.nextafter(record_pcm.instant_s(31), 0.0), 31))  # an ulp short is short
+        self.assertFalse(record_pcm.reached(record_pcm.instant_s(30), 31))  # a clock short
+        self.assertFalse(record_pcm.reached(None, 31))
+        # the record's three instants print without loss, so the strict comparison holds for them
+        for periods in (pcm_capture.FIRST_SAMPLE + pcm_capture.CLOCKS - 1, pcm_capture.FIRST_SAMPLE + pcm_capture.HEAD_CLOCKS,
+                        pcm_capture.CLOCKS - 1 - pcm_capture.HEAD_CLOCKS):
+            instant = record_pcm.instant_s(periods)
+            self.assertEqual(float(f"{instant:.12e}"), instant)
+            self.assertEqual(Decimal(periods) * Decimal(repr(pcm_capture.PERIOD_S)), Decimal(periods) / Decimal(4096000))
 
 
 class RecordPcmTest(unittest.TestCase):
@@ -130,6 +148,12 @@ class RecordPcmTest(unittest.TestCase):
         self.assertIn("coherent tone bin 16 of 512 at 32 kS/s", text)
         self.assertIn("- **Batch job**: `klt-sim-0123456789ab`", text)
         self.assertIn("**Decision accounting**: the capture also reads the comparator's input `x2`", text)
+        # every budget term beside the residual, with its basis, and the estimate labelled as one
+        terms = noise_budget.terms()
+        for name_, (v, basis) in terms.items():
+            self.assertIn(f"`{name_}` {v:.4g} V^2 ({math.sqrt(v) * 1e6:.1f} uV rms; {basis})", text)
+        self.assertIn(f"RSS {noise_budget.total_v2():.4g} V^2 ({math.sqrt(noise_budget.total_v2()) * 1e6:.1f} uV rms)", text)
+        self.assertIn("`sndr_with_noise_budget_db` is an estimate", text)
         self.assertIn(f"`sim/modulator/testbench/{pcm_capture.ANCHORS[0][4]}` sha256 `{record_pcm.sha(self.decks['tt_27C_3v30'])}`", text)
         self.assertIn("reuse.lock.json", text)
         self.assertIn("sha256", text)

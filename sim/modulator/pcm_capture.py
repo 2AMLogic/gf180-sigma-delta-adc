@@ -314,7 +314,11 @@ def unit(anchor_id: str, deck: str, output: str) -> dict:
 
 
 def deck_request(units: list) -> dict:
-    """A deck-list request over ``units``, each run verbatim by ``ngspice -b`` and bringing its outputs home."""
+    """A deck-list request over ``units``, each run verbatim by ``ngspice -b`` and bringing its outputs home.
+
+    ``max_workers`` is the number of units: without it the worker's pool falls back to
+    ``os.cpu_count() // 8``, two decks at a time on a 16-vCPU instance, and the six units of
+    round A would take three waves of about 4,970 s, past the job ceiling."""
     return {
         "backend": "batch",
         "engine": "ngspice",
@@ -323,8 +327,11 @@ def deck_request(units: list) -> dict:
         "options": {
             "ngspice_init": ["set num_threads=1", "set measureprec=12", "set numdgt=12"],
             "timeout_s": UNIT_TIMEOUT_S,
+            "max_workers": len(units),
         },
-        "batch": {"image_profile": "simlong", "job_timeout_s": JOB_TIMEOUT_S,
+        # a round runs about 83 minutes and the fleet has seen Spot reclaims 60 to 70 minutes
+        # into a run, which would lose a transient that has no checkpoint
+        "batch": {"capacity": "on-demand", "image_profile": "simlong", "job_timeout_s": JOB_TIMEOUT_S,
                   "capacity_wait_s": 600},
     }
 
@@ -373,16 +380,16 @@ def tail_files(states: dict[str, bytes], clocks: int, clocks_a: int) -> dict:
 
 def states_from_report(report_path: Path) -> dict[str, bytes]:
     """``{anchor id: state file bytes}`` from a collected round A report: each ``<anchor>_state``
-    unit's ``state.raw`` output, which a finished unit has brought home."""
+    unit's ``state.raw`` output, which a finished unit has brought home.  A deck-list report lists a
+    unit's outputs by name (``outputs``, a list) and the client collects them under the unit's id
+    beside the report, as ``stdout`` is."""
     report = json.loads(report_path.read_text())
     if report.get("error") or report.get("mode", "decks") != "decks":
         raise ValueError(f"{report_path} is not a deck-list report")
     states = {}
     for u in report["units"]:
-        if u["id"].endswith("_state") and u.get("status") == "pass":
-            path = u["outputs"].get(STATE_FILE)
-            if path:
-                states[u["id"][: -len("_state")]] = (report_path.parent / path).read_bytes()
+        if u["id"].endswith("_state") and u.get("status") == "pass" and STATE_FILE in (u.get("outputs") or []):
+            states[u["id"][: -len("_state")]] = (report_path.parent / u["id"] / STATE_FILE).read_bytes()
     missing = [a for a, *_ in ANCHORS if a not in states]
     if missing:
         raise ValueError("no state for " + ", ".join(missing))

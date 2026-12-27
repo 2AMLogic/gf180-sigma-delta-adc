@@ -186,8 +186,14 @@ class TwoJobTransientTest(unittest.TestCase):
         self.assertEqual([d["outputs"] for d in request["decks"]],
                          [["bits.txt"], ["state.raw"]] * len(pcm_capture.ANCHORS))
         single = pcm_capture.request(pcm_capture.CLOCKS)
-        for key in ("backend", "engine", "models", "options", "batch"):
+        for key in ("backend", "engine", "models", "batch"):
             self.assertEqual(request[key], single[key])
+        # every unit runs at once: the worker's fallback pool is two decks on a 16-vCPU instance,
+        # and round A in three waves would run past the job ceiling
+        for req in (request, single, pcm_capture.request_b()):
+            self.assertEqual(req["options"]["max_workers"], len(req["decks"]))
+            self.assertEqual({k: v for k, v in req["options"].items() if k != "max_workers"},
+                             {k: v for k, v in single["options"].items() if k != "max_workers"})
 
     def raw(self, names, points):
         header = ("Title: state\nDate: \nPlotname: Transient Analysis\nFlags: real\n"
@@ -207,6 +213,9 @@ class TwoJobTransientTest(unittest.TestCase):
                          sorted(["pcm_capture_b.request.json"] + [pcm_capture.segment_name(a[0], "tail") for a in pcm_capture.ANCHORS]))
         request = pcm_capture.request_b()
         self.assertEqual([d["id"] for d in request["decks"]], [f"{a[0]}_tail" for a in pcm_capture.ANCHORS])
+        # the same job as round A, on capacity Spot cannot reclaim: a reclaim would lose a round
+        self.assertEqual(request["batch"], pcm_capture.request_a()["batch"])
+        self.assertEqual(request["batch"]["capacity"], "on-demand")
         for anchor_id, section, temperature_c, vdd, name in pcm_capture.ANCHORS:
             text = files[pcm_capture.BENCH / pcm_capture.segment_name(anchor_id, "tail")]
             self.assertIn(f".ic v(xmod.s1n)=0.1234567890123456 v(q)=0 v(clk)=1.5\n", text)  # not time, not the branch current
@@ -250,19 +259,24 @@ class TwoJobTransientTest(unittest.TestCase):
         t_a = pcm_capture.t_a(pcm_capture.HEAD_CLOCKS)
         units = []
         with tempfile.TemporaryDirectory() as tmp:
+            # a deck-list report names a unit's outputs (a list) and collects them under its id
             for anchor_id, *_ in pcm_capture.ANCHORS:
                 d = Path(tmp) / f"{anchor_id}_state"
                 d.mkdir()
                 (d / "state.raw").write_bytes(self.raw(["time", "v(q)"], [[0.0, 0.0], [t_a, 3.3]]))
-                units.append({"id": f"{anchor_id}_state", "status": "pass", "outputs": {"state.raw": f"{anchor_id}_state/state.raw"}})
-                units.append({"id": f"{anchor_id}_head", "status": "pass", "outputs": {"bits.txt": f"{anchor_id}_head/bits.txt"}})
+                units.append({"id": f"{anchor_id}_state", "status": "pass", "outputs": ["state.raw"], "missing_outputs": []})
+                units.append({"id": f"{anchor_id}_head", "status": "pass", "outputs": ["bits.txt"], "missing_outputs": []})
             report = Path(tmp) / "report.json"
             report.write_text(json.dumps({"mode": "decks", "units": units}))
             states = pcm_capture.states_from_report(report)
             self.assertEqual(sorted(states), sorted(a[0] for a in pcm_capture.ANCHORS))
             self.assertEqual(pcm_capture.read_state(states[pcm_capture.ANCHORS[2][0]]), (t_a, {"q": 3.3}))
-            # a unit that did not pass, or an error envelope, leaves no state
+            # a unit that did not pass, or that brought nothing home, or an error envelope, leaves no state
             units[0]["status"] = "error"  # tt_27C_3v30_state
+            report.write_text(json.dumps({"mode": "decks", "units": units}))
+            with self.assertRaisesRegex(ValueError, "no state for tt_27C_3v30"):
+                pcm_capture.states_from_report(report)
+            units[0]["status"], units[0]["outputs"] = "pass", []  # passed, but state.raw is missing
             report.write_text(json.dumps({"mode": "decks", "units": units}))
             with self.assertRaisesRegex(ValueError, "no state for tt_27C_3v30"):
                 pcm_capture.states_from_report(report)

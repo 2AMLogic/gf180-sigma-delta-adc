@@ -26,7 +26,9 @@ head and state units and round B's tail units are bound to the generator as
 above, the tail deck must be the one the generator writes from the state
 round A brought home, and the head's and tail's captures are joined
 (``pcm_eval.splice``).  The archive holds both reports and the states in
-hex, so the tail decks can be regenerated from it.
+hex, so the tail decks can be regenerated from it.  Before round B has run,
+nothing is graded: a head alone holds 264 words, and the grader's tone-bin
+margin needs 512 (``spectrum.analyze``).
 
 No limit is applied: the SNDR, ENOB and SFDR rows of the spec are proposed.
 ``sndr_with_noise_budget_db`` is an estimate, a simulated quantization and
@@ -42,14 +44,17 @@ from __future__ import annotations
 import argparse
 import datetime
 import json
+import math
 import re
 import subprocess
 import sys
+from decimal import Decimal
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "sim" / "analysis"))
 sys.path.insert(0, str(ROOT / "sim" / "modulator"))
+import noise_budget  # noqa: E402
 import pcm_capture  # noqa: E402
 import pcm_eval  # noqa: E402
 from record_subblocks import per_shard, read_report, sha, shard_view, text, write_record  # noqa: E402
@@ -65,6 +70,25 @@ FIGURES = [
     ("noise_budget_v2", "V^2", 1), ("sndr_with_noise_budget_db", "dB", 1),
     ("x1_max", "V", 1), ("x1_min", "V", 1), ("x2_max", "V", 1), ("x2_min", "V", 1), ("idd_avg", "mA", 1e3),
 ]
+
+
+def instant_s(periods: int) -> float:
+    """The instant ``periods`` clock periods after zero, as the nearest double.
+
+    The deck's period is the decimal 244.140625 ns, so the instant is exact
+    in decimal arithmetic and ``float`` rounds it once.  ngspice prints an
+    instant of this record with 13 significant digits (``measureprec`` 12),
+    which loses nothing, so a capture that reached it parses to this double
+    (``test_instant_s_is_what_a_reached_end_parses_to``).  Products and
+    differences of the binary ``PERIOD_S`` sit an ulp either side of it and
+    refused a tail that had reached its end (``test_record_pcm``).
+    """
+    return float(Decimal(periods) * Decimal(repr(pcm_capture.PERIOD_S)))
+
+
+def reached(end: float | None, periods: int) -> bool:
+    """Whether a deck's ``capture_end_s`` is the instant ``periods`` clocks after its start or past it."""
+    return end is not None and end >= instant_s(periods)
 
 
 def measurements(stdout: str) -> dict:
@@ -112,9 +136,9 @@ def grade(unit: dict, deck: bytes, includes: dict, artifacts: Path, vdd: float) 
     anchor = unit.get("id")
     data, stdout = unit_evidence(unit, anchor, deck, includes, artifacts, CAPTURE)
     meas = measurements(stdout)
-    required = pcm_capture.stop_s(pcm_capture.CLOCKS)
+    required = instant_s(pcm_capture.FIRST_SAMPLE + pcm_capture.CLOCKS - 1)
     end = meas["capture_end_s"]
-    if end is None or end < required:
+    if not reached(end, pcm_capture.FIRST_SAMPLE + pcm_capture.CLOCKS - 1):
         raise ValueError(f"capture_end_s={end} (requires {required} s)")
     out = pcm_eval.capture_figures(text(data), vdd, pcm_capture.RESET_S, pcm_capture.RECORD_WORDS,
                                    steps=pcm_capture.CAPTURE_STEPS)
@@ -164,13 +188,14 @@ def grade_two_job(anchor_id: str, vdd: float, round_a: dict, round_b: dict, arti
         raise ValueError(f"state ends at {t} s (requires {t_a} s, the splice)")
     head, head_stdout = unit_evidence(head_unit, f"{anchor_id}_head", heads[anchor_id], includes, artifacts_a, CAPTURE)
     head_meas = measurements(head_stdout)
-    if head_meas["capture_end_s"] is None or head_meas["capture_end_s"] < t_a:
-        raise ValueError(f"head capture_end_s={head_meas['capture_end_s']} (requires {t_a} s)")
+    head_stop = instant_s(pcm_capture.FIRST_SAMPLE + pcm_capture.HEAD_CLOCKS)  # the splice: one sample past the head's last decision
+    if not reached(head_meas["capture_end_s"], pcm_capture.FIRST_SAMPLE + pcm_capture.HEAD_CLOCKS):
+        raise ValueError(f"head capture_end_s={head_meas['capture_end_s']} (requires {head_stop} s)")
     tail_deck = pcm_capture.tail_deck(section, temperature_c, vdd, pcm_capture.HEAD_CLOCKS, pcm_capture.CLOCKS, ic).encode()
     tail, tail_stdout = unit_evidence(tail_unit, f"{anchor_id}_tail", tail_deck, includes, artifacts_b, CAPTURE)
     tail_meas = measurements(tail_stdout)
-    tail_stop = pcm_capture.stop_s(pcm_capture.CLOCKS) - t_a
-    if tail_meas["capture_end_s"] is None or tail_meas["capture_end_s"] < tail_stop:
+    tail_stop = instant_s(pcm_capture.CLOCKS - 1 - pcm_capture.HEAD_CLOCKS)  # the tail counts its time from the splice
+    if not reached(tail_meas["capture_end_s"], pcm_capture.CLOCKS - 1 - pcm_capture.HEAD_CLOCKS):
         raise ValueError(f"tail capture_end_s={tail_meas['capture_end_s']} (requires {tail_stop} s)")
     spliced = pcm_eval.splice(text(head), text(tail), steps=pcm_capture.CAPTURE_STEPS)
     out = pcm_eval.capture_figures(spliced, vdd, pcm_capture.RESET_S, pcm_capture.RECORD_WORDS,
@@ -332,6 +357,11 @@ def main(report_path: str, artifacts_dir: str | None = None, records: Path | Non
         "- **Noise**: `qd_*` hold quantization and distortion only. `sndr_with_noise_budget_db` is an estimate: the "
         "residual plus the analytic 125 C input-referred budget of DR-0001 section 3 (`noise_budget_v2`), whose "
         "settling, charge-injection and rounding/aliasing allocation may overlap the residual; it errs low in SNDR",
+        "- **Noise budget terms** (125 C input-referred, DR-0001 section 3): "
+        + "; ".join(f"`{name}` {v:.4g} V^2 ({math.sqrt(v) * 1e6:.1f} uV rms; {basis})"
+                    for name, (v, basis) in noise_budget.terms().items())
+        + f"; RSS {noise_budget.total_v2():.4g} V^2 ({math.sqrt(noise_budget.total_v2()) * 1e6:.1f} uV rms). "
+        "The three allocation rows are not extracted, and the last row may overlap the simulated residual",
         "- **Limits**: none applied. The SNDR, ENOB, SFDR and dynamic-range rows of the spec are proposed; "
         "completeness requires the capture's end and clock count",
         *(deck_lines),
