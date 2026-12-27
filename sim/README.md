@@ -7,7 +7,7 @@ Testbenches and PVT corner results (ngspice).
 | `behavioral/` | ideal-loop model and its records (`behavioral/README.md`): `python3 -I sim/behavioral/modulator_check.py`, standard library only, no SPICE |
 | `analysis/` | waveform and spectrum reductions with unit tests: non-overlap deadtime, integrator settling, closed-loop DAC step, integrator swing (row 2.9), bitstream to PCM through the DR-0003 chain, coherent SNDR/ENOB/SFDR (DR-0001 §4), analytic 125 C noise budget (DR-0001 §3) |
 | `clkgen/`, `comparator/`, `ota/` | transistor-level benches (`testbench/`) and append-only 45-point records (`records/`), including the loaded OTA linear range that the row 2.9 swing check needs and the comparator trip-region brackets (`comparator_trip`) |
-| `modulator/` | closed-loop benches on the assembled modulator: DAC step sign (`sd_mod`, one nominal point), `sd_mod` against `sd_mod_fast` from reset (`equiv_*`, three anchor points, over 120-clock windows and over the row 2.9 tone's first half-wave: `equiv_dc`, `equiv_tone`, `equiv_dc_fine`, `equiv_tone_half`), the row 2.9 swing record (`swing_tone`, 135 PVT x MIM points) and the PCM capture decks for the FFT record (`pcm_capture_*`, three anchors, one decision and the comparator's input per clock; the fleet launch of 2026-12-26 was refused and the run of 2026-12-27 exceeded the job ceiling) |
+| `modulator/` | closed-loop benches on the assembled modulator: DAC step sign (`sd_mod`, one nominal point), `sd_mod` against `sd_mod_fast` from reset (`equiv_*`, three anchor points, over 120-clock windows and over the row 2.9 tone's first half-wave: `equiv_dc`, `equiv_tone`, `equiv_dc_fine`, `equiv_tone_half`), the row 2.9 swing record (`swing_tone`, 135 PVT x MIM points; 24 captured through their endpoint so far, every one over the limit) and the PCM capture decks for the FFT record (`pcm_capture_*`, three anchors, one decision and the comparator's input per clock; the fleet launch of 2026-12-26 was refused and the run of 2026-12-27 exceeded the job ceiling) |
 | `harness/` | generic sim-harness-core scaffold (`harness/README.md`); not used by the benches above, because multi-corner grids go through `klt sim` |
 
 ## Running a sub-block bench
@@ -517,7 +517,16 @@ and ran to the 7,200 s job ceiling without a capture ("The FFT record"). The 0.0
 three jobs of 15 over the same wait) launched two shards at once
 (`klt-sim-1e58568b3f93`, `klt-sim-fa3a0ff4c536`) and its third
 (`klt-sim-39ab3937aad1`) at 05:01 UTC, after an hour of `shared_vcpu_budget`
-refusals.
+refusals. The `swing_tone` client of 06:45 UTC (blocking,
+`--wait-for-capacity 3600`, the request's cap of four shards in flight)
+launched shards 0, 1 and 3 at 06:51 to 06:53 UTC on `m6i.4xlarge`
+instances, after six minutes of `profile_vcpu_slice` refusals, and ran them
+to collection in 2,480 s each; shard 2 (`klt-sim-56aab575ca89`), launched at
+06:45 UTC, was reclaimed by Spot 121 s in and had not run again by 07:50 UTC.
+With the slice at 48 of 64 vCPU, shards 4 to 7 launched at 07:21 to
+07:35 UTC as other jobs ended; the remaining nine were pending. The stale
+`--submit-only` shard of the day before (`klt-sim-646502800201`, uploaded
+at 23:06 UTC and never launched in 7.5 h) was cancelled before the launch.
 
 ## Row 2.9 swing record (`swing_tone`)
 
@@ -569,8 +578,49 @@ three at typical MOS, slow MIM and 3.63 V. Across the 16 points, `x1` node swing
 range. The differential `x1` swing exceeds 70 % of VDD at 15 points.
 The `x2` node limit is exceeded at `ff/125C/2.97V` with typical and fast
 MIM. These are fast-deck measurements. The short three-anchor comparison
-does not establish a full-tone error bound for them. The other 119 of 135
-PVT/MIM combinations for this drive remain unmeasured.
+does not establish a full-tone error bound for them.
+
+**First captures through their endpoint (2026-12-27).** Three shards of the
+request as it stands, launched by one blocking client (below), carry the
+endpoint measurement at every point: `capture_end_s` reads 4.01 ms at all
+24, so these are the first captures whose duration is verified, and the
+first complete grade of the row 2.9 drive at any point.
+[Shard 0](modulator/records/20261227-074635-3b162c8-swing_tone.md)
+(`klt-sim-bdd34e6ba379`: eight `typical` points, every supply and
+temperature but 125C/3.63V), [shard 1](modulator/records/20261227-074642-3b162c8-swing_tone.md)
+(`klt-sim-983925c6da07`: `typical/125C/3.63V` and seven `typical_mimff`
+points), [shard 3](modulator/records/20261227-074643-3b162c8-swing_tone.md)
+(`klt-sim-d1de3c4c1a26`: the three `typical_mimss` points at 3.63 V and
+five `ff` points; it supersedes the second archived shard, whose eight
+points these are). Each shard ran 2,477 to 2,485 s on an `m6i.4xlarge`,
+2,317 to 2,488 s per unit.
+
+| Batch job | Distinct points | Symmetric `x1` node swing (Vpp) | Differential `x1` swing (Vpp) | OTA range per node (Vpp) |
+|---|---:|---:|---:|---:|
+| `klt-sim-bdd34e6ba379`, `klt-sim-983925c6da07`, `klt-sim-d1de3c4c1a26` | 24 | 1.200–1.300 | 2.428–2.586 | 0.761–1.757 |
+
+Every one of the 24 points misses the row 2.9 limit. Each `x1` node uses
+75.8 to 163.0 % of its per-corner range (`x1p` 0.7579 at
+`typical/27C/3.63V` to 1.630 at `typical/125C/2.97V`; `x1n` the same to
+four digits), and the differential `x1` swing is 69.3 to 86.7 % of VDD,
+over 70 % at 22 points (under it only at `typical/125C/3.63V`, 0.6928, and
+`typical_mimss/125C/3.63V`, 0.6995; 0.8667 at `ff/-40C/2.97V`). The `x2`
+node fractions are 0.302 to 0.772 and miss at the three hot 2.97 V points
+(`typical`, `typical_mimff` and `ff` at 125C: 0.727 to 0.772); the
+differential `x2` swing is 20.2 to 24.8 % of VDD (0.2483 at
+`ff/125C/2.97V`). The worst corner per metric over the 24 is therefore
+`typical/125C/2.97V` for both `x1` node fractions, `ff/125C/2.97V` for both
+`x2` node fractions and `x2_vdd_frac`, and `ff/-40C/2.97V` for
+`x1_vdd_frac`. The mean supply current is 644 to 656 µA. The fractions
+reproduce the archived extrema where the points overlap (the second
+archived shard's eight points agree to the printed digit) and the
+reference's envelopes over the tone's first half-wave at the nominal
+anchor (1.17 to 1.32 and 2.34 to 2.57 Vpp; the `equiv_tone_half`
+record). Each shard's record names the other 111 points MISSING; a
+MISSING point is an unmeasured one, not a limit miss. Of the 16 archived
+points, the eight of the second shard are now captured through their
+endpoint and the eight of the first (`ff/3.63V` and `ff_mimff`) are still
+without one; the other 111 of the 135 have no capture.
 
 The transient probe shows why the settled states underestimate the swing. At
 the charge transfer the dumped charge moves the OTA input by about 0.35 V (the 2 pF of sampling capacitors against the input
@@ -795,9 +845,10 @@ transistor clock generator. The short overlap with `sd_mod` is characterized abo
   the `equiv_dc`, `equiv_tone` and `equiv_dc_fine` records at three anchors
   over 120 clocks, the `equiv_tone_half` record over the row 2.9 tone's first
   half-wave (the negative half-wave, the other 42 PVT points and the other
-  MIM sections are not compared), and archived extrema at 16 of 135
-  `swing_tone` points. All 16 lack endpoint
-  measurements and the remaining 119 lack any capture. Full-interval swing
+  MIM sections are not compared), and endpoint-verified captures at 24 of
+  135 `swing_tone` points (every one over the row 2.9 limit on the `x1`
+  nodes), archived extrema without an endpoint at 8 more, and none at the
+  other 103. Full-interval swing
   coverage, other drive cases and the FFT record are pending. The FFT decks
   are validated over 1024 clocks only (the decisions against the comparator
   input over that window), and the fleet run of 2026-12-27 was killed at the
