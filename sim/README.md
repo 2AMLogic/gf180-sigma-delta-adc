@@ -39,7 +39,8 @@ acquisition definitions and can apply new grading limits. The first fleet
 shard predates that check and replays with its paired acquisition, pinned
 by the digests of the archived report and the acquisition definitions. A report
 bound to another transient is refused: the two 45-point `comparator_trip`
-records replay only with the request as it stood at 0.5 ns and at 0.1 ns.
+records replay only with the request as it stood at 0.5 ns, at 0.1 ns and
+at 0.05 ns.
 
 ```
 python3 sim/record_subblocks.py swing_tone sim/modulator/records/<shard>-swing_tone.report.json.gz \
@@ -106,9 +107,11 @@ hysteresis and error limits are those of the `comparator` bench: offset and
 hysteresis within ±1 mV, no decision wrong by more than 1 mV, every prior set.
 They are targets of the bench, not ratified rows.
 
-The request's largest time step is 0.1 ns. At the 0.5 ns of its first runs the
-decision at a cold or fast point depends on the step (below). One 328-cycle
-point costs about 160 s of CPU at 0.5 ns and about three times that at 0.1 ns.
+The request's largest time step is 0.05 ns. At the 0.5 ns of its first runs, and
+at 0.1 ns for the bench's ideal strobe, the decision at a cold or fast point
+depends on the step (below). One 328-cycle point costs about 160 s of CPU at
+0.5 ns, about three times that at 0.1 ns and 761 to 1,286 s on the fleet at
+0.05 ns.
 The 45 units run in three fleet jobs of 15 (`--max-units-per-job 15
 --max-workers 15` on the command line; `batch.capacity_wait_s` 600 in the
 request). The blocking client's merged report carries the repository netlist
@@ -155,8 +158,8 @@ rise, and is high for 113.4 to 118.5 ns.
 **45 points at 0.1 ns**
 ([record](comparator/records/20261226-213154-073278d-comparator_trip.md), jobs
 `klt-sim-ec63e614ff19`, `klt-sim-3d3c4789fee3` and `klt-sim-c8b27d6cb680`;
-325 to 724 s per unit). It supersedes the 0.5 ns record. With the clock
-generator's strobe, the one the modulator uses, every point changes once in
+325 to 724 s per unit). It superseded the 0.5 ns record and is superseded by
+the 0.05 ns record below. With the clock generator's strobe, the one the modulator uses, every point changes once in
 each direction: trip points within -0.5 to +0.5 mV, offsets within ±0.5 mV,
 hysteresis within ±1 mV and no decision wrong at any level, at the three
 points that missed at 0.5 ns and at the three whose `comparator` record has
@@ -172,8 +175,24 @@ the step: a probe of the same trials at `typical/-40C/2.97V` on the dispatch
 host (not a record) reads DUT `a` as 1 from -2.0 to -0.5 mV and as 0 from
 +0.5 to +2.0 mV at 0.1 ns, as the record does, and as 0 from -3.0 to -0.5 mV
 and 1 from 0 to +2.5 mV at 0.05 ns, where DUT `b` reads the same at both.
-A record of this bench at 0.05 ns, which the generator's strobe does not
-need, is the next step for DUT `a`.
+
+**45 points at 0.05 ns**
+([record](comparator/records/20261227-052625-1c25ab6-comparator_trip.md), jobs
+`klt-sim-39ab3937aad1`, `klt-sim-1e58568b3f93` and `klt-sim-fa3a0ff4c536`, on
+`m6i.4xlarge` instances; 761 to 1,286 s per unit). It supersedes the 0.1 ns
+record and passes every limit at all 45 points: with either strobe every
+direction changes once, every read is resolved, every prior is set, and no
+decision is wrong at any level. The trip points lie within -0.5 to +0.5 mV.
+DUT `a`, the ideal strobe, has offsets within -0.25 to +0.5 mV and
+hysteresis within -1 to +1 mV; DUT `b`, the generator's strobe, offsets
+within ±0.25 mV and hysteresis within -1 to +1 mV. At `ff/-40C/2.97V` and
+`fs/-40C/2.97V`, where DUT `a` decided against its input by 8.5 to 10 mV at
+0.1 ns, it now decides against it at no level; and the eight ambiguous points
+of the 0.1 ns record each change once. At `ff/125C/3.30V`, `fs/-40C/2.97V`
+and `sf/-40C/2.97V`, the three points whose `comparator` record has no offset
+or hysteresis, both DUTs now bracket both directions within ±0.5 mV. The
+generator's strobe rises 5.56 to 13.19 ns later than the bench's ideal one,
+with a 0.12 to 0.24 ns 10–90 % rise, and is high for 113.5 to 118.5 ns.
 
 **Local probe, not a record** (`ff/125C/3.30V`, one of the three points whose
 `comparator` record has no offset or hysteresis; single corner on the dispatch
