@@ -61,7 +61,7 @@ IDEAL_EDGE_S = 0.5e-9  # comparator.spice's strobe edge
 CLK_DELAY_S = 20e-9  # the modulator benches' input clock delay
 CLK_EDGE_S = 0.2e-9  # the modulator benches' input clock edge
 CLK_HIGH_S = 121.8703125e-9  # the modulator benches' input clock high time
-MAX_STEP_S = 0.1e-9  # the transient's largest step; see the module docstring
+MAX_STEP_S = 0.05e-9  # the transient's largest step; see the module docstring
 MOVE_S = 0.5e-9  # dv moves this long into each cycle ...
 MOVE_EDGE_S = 0.5e-9  # ... over this long
 READ_S = 110e-9  # q is read this long into a cycle: both DUTs have decided
@@ -184,7 +184,7 @@ def request():
         "models": {"pdk": "gf180mcuD", "lib": "libs.tech/ngspice/sm141064.ngspice"},
         "corners": {"process": ["typical", "ff", "ss", "fs", "sf"],
                     "supply_v": {"vdd": [2.97, 3.3, 3.63]}, "temperature_c": [-40, 27, 125]},
-        "options": {"ngspice_init": NGSPICE_INIT, "timeout_s": 1800, "waveforms": False,
+        "options": {"ngspice_init": NGSPICE_INIT, "timeout_s": 3000, "waveforms": False,
                     "keep_artifacts": True, "save_mode": "netlist", "max_workers": 5},
         "netlist": DECK.name,
         "analysis": {"kind": "tran", "args": f"0.5n {ns(END_S)} 0 {ns(MAX_STEP_S)}"},
