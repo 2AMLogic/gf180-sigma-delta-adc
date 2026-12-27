@@ -99,6 +99,39 @@ def capture_bits(text, vdd, start_s, period_s=PERIOD_S, steps=1):
     return [bit for bit, _ in capture(text, vdd, start_s, period_s, steps)]
 
 
+SEAM_V = 1e-5  # the tail's first row may differ from the head's last by this much (V)
+
+
+def splice(head_text, tail_text, period_s=PERIOD_S, steps=1):
+    """One capture from the two halves of a transient that spans two jobs.
+
+    ``head_text`` is the head deck's capture, to the splice; ``tail_text`` is
+    the tail deck's, whose time starts at the splice (``sim/modulator/pcm_capture.py``).
+    The tail's first row is the splice instant, which the head's last row
+    already holds: the two must agree within :data:`SEAM_V`, or the tail did
+    not restart from the head's state.  Returns the text :func:`capture` reads:
+    the head's rows as written, then the tail's from its second row with the
+    splice added to their times (printed to thirteen digits, one more than
+    ``wrdata`` gives at ``numdgt`` 12, so the sum stays on the grid).
+    """
+    head = [row.split() for row in head_text.splitlines() if row.strip()]
+    tail = [row.split() for row in tail_text.splitlines() if row.strip()]
+    width = len(head[0]) if head else 0
+    if width not in (2, 4) or any(len(row) != width for row in head + tail):
+        raise ValueError("capture rows must hold a time and one value, or the comparator's input too")
+    if len(tail) < 2:
+        raise ValueError("the tail holds nothing beyond the splice")
+    t_a = (len(head) - 1) * period_s / steps
+    for a, b in zip(head[-1][1::2], tail[0][1::2]):
+        if abs(float(a) - float(b)) > SEAM_V:
+            raise ValueError(f"the tail's first row is not the head's last: {tail[0]} against {head[-1]}")
+    lines = [line for line in head_text.splitlines() if line.strip()]
+    for row in tail[1:]:
+        t = float(row[0]) + t_a
+        lines.append(" ".join(f"{t:.13e}" if i % 2 == 0 else v for i, v in enumerate(row)))
+    return "\n".join(lines) + "\n"
+
+
 def decision_errors(bits, x2, trip_v=TRIP_V):
     """``(count, largest |x2|)`` of decisions made against their own ``x2`` by more than ``trip_v``.
 
