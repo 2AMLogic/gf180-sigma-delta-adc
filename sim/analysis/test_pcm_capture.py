@@ -15,11 +15,39 @@ START_S = pcm_capture.RESET_S
 T = pcm_capture.PERIOD_S
 
 
-def capture_text(bits, low=0.0, high=VDD):
-    """Rows the capture deck writes for ``bits``: sample s reads strobe s - 1."""
-    rows = [(s * T, low) for s in range(pcm_capture.FIRST_SAMPLE)]
-    rows += [((pcm_capture.FIRST_SAMPLE + k) * T, high if b else low) for k, b in enumerate(bits)]
-    return "".join(f"{t:.12e} {v:.12e}\n" for t, v in rows)
+def capture_text(bits, low=0.0, high=VDD, x2=None):
+    """Rows the capture deck writes for ``bits``: sample s reads strobe s - 1.
+
+    With ``x2``, the comparator's input before each strobe, the rows carry it
+    too on the deck's ``linearize`` grid, ``pcm_capture.CAPTURE_STEPS`` per
+    clock: the decisions sit on every clock edge and ``x2`` is read one grid
+    step after the clock edge before each strobe.  Without it the rows hold a
+    decision per clock, as the decks did before they read ``x2``.
+    """
+    steps = pcm_capture.CAPTURE_STEPS if x2 is not None else 1
+    first = pcm_capture.FIRST_SAMPLE
+    strobe = pcm_capture.STROBE_S + 2e-9  # the latch has regenerated
+    lines = []
+    # ngspice linearize adds the step each time. wrdata prints that accumulated time.
+    step = T / steps
+    t = 0.0
+    # the last row is the record's end, the sample that reads the last strobe
+    for r in range((first + len(bits) - 1) * steps + 1):
+        j = int((t - strobe) // T)  # the strobe whose decision the latch holds at t
+        q = low if j < first - 1 else high if bits[j - (first - 1)] else low
+        if x2 is None:
+            lines.append(f"{t:.12e} {q:.12e}\n")
+        else:
+            s = (r - 1) // steps + 1  # the sample whose strobe x2 precedes
+            v = x2[s - first] if first <= s < first + len(bits) else 0.0
+            lines.append(f"{t:.12e} {q:.12e} {t:.12e} {v:.12e}\n")
+        t += step
+    return "".join(lines)
+
+
+def consistent_x2(bits, scale=0.1):
+    """The comparator's input of decisions that all agree with it: ``scale`` times the decision."""
+    return [scale * (2 * b - 1) for b in bits]
 
 
 class PcmCaptureDeckTest(unittest.TestCase):
@@ -52,17 +80,24 @@ class PcmCaptureDeckTest(unittest.TestCase):
             self.assertIn('.include "sd_mod.spice"\n.include "sd_mod_ideal_clk.spice"\n', text)
             self.assertIn("Vrefp refp 0 2.65\nVrefn refn 0 0.65\n", text)
 
-    def test_deck_resamples_the_latch_once_per_clock_after_the_run(self):
+    def test_deck_resamples_the_latch_and_x2_on_a_grid_that_reads_the_hold(self):
+        step = pcm_capture.ns(pcm_capture.PERIOD_S / pcm_capture.CAPTURE_STEPS)
+        # exact in the deck's seven decimals: every clock edge and the record's end fall on the grid
+        self.assertEqual(step, "24.4140625n")
+        self.assertEqual(round(float(step[:-1]) * pcm_capture.CAPTURE_STEPS, 9), round(pcm_capture.PERIOD_S * 1e9, 9))
+        # one grid step into the clock is after phi2 stops integrating and before phi1 strobes
+        self.assertLess(pcm_capture.HOLD_S, pcm_capture.STROBE_READ_S)
+        self.assertLess(pcm_capture.STROBE_READ_S, pcm_capture.STROBE_S)
         for _, _, _, _, name in pcm_capture.ANCHORS:
             text = (pcm_capture.BENCH / name).read_text()
             control = text.split(".control\n")[1].split(".endc")[0].split()
-            self.assertEqual(control, ["run", "linearize", "v(q)", "wrdata", "bits.txt", "v(q)", "quit"])
+            self.assertEqual(control, ["run", "linearize", "v(q)", "v(x2)", "wrdata", "bits.txt", "v(q)", "v(x2)", "quit"])
             # under ngspice -b the .tran card would run a second time after the control block
             self.assertIn("\nquit\n.endc\n.tran ", text)
             # the capture and the .meas cards read these four; nothing else is kept for 82 million samples
             self.assertIn("\n.save v(q) v(x1) v(x2) i(vdd)\n.control\n", text)
             self.assertEqual(text.count(".save "), 1)
-            self.assertIn(f".tran {pcm_capture.ns(T)} {pcm_capture.ns(pcm_capture.stop_s(pcm_capture.CLOCKS))}"
+            self.assertIn(f".tran {step} {pcm_capture.ns(pcm_capture.stop_s(pcm_capture.CLOCKS))}"
                           f" 0 {pcm_capture.ns(pcm_capture.MAX_STEP_S)}\n", text)
             self.assertIn(".meas tran capture_end_s MAX time\n", text)
             self.assertNotIn("sd_clkgen\n", text.split("* Ideal clock generator")[0])
@@ -99,7 +134,7 @@ class CaptureBitsTest(unittest.TestCase):
         self.assertEqual(len(text.splitlines()), len(bits) + pcm_capture.FIRST_SAMPLE)
         figures = pcm_eval.capture_figures(text, VDD, START_S, 512)
         self.assertEqual(figures["clocks"], len(bits))
-        self.assertEqual(figures["capture_end_s"], (pcm_capture.FIRST_SAMPLE + len(bits) - 1) * T)
+        self.assertEqual(figures["capture_end_s"], float(text.splitlines()[-1].split()[0]))
         for key in ("qd_sndr_db", "qd_enob_bits", "qd_sfdr_db"):
             self.assertEqual(figures[key], pcm_eval.figures(bits, 512)[key])
 
@@ -135,6 +170,78 @@ class CaptureBitsTest(unittest.TestCase):
     def test_short_capture_does_not_grade(self):
         with self.assertRaises(ValueError):
             pcm_eval.capture_figures(capture_text([1] * 422), VDD, START_S, 512)
+
+    def test_capture_with_the_comparator_input_counts_decisions_against_it(self):
+        bits = sigma_delta(0.7, 128 * (512 + 16), 1 / 4096)
+        x2 = consistent_x2(bits)
+        x2[10] = -(2 * bits[10] - 1) * 0.07  # one error
+        x2[20], x2[30], x2[40] = 0.002, 0.005, -(2 * bits[40] - 1) * 0.004  # three inside the trip region
+        text = capture_text(bits, x2=x2)
+        steps = pcm_capture.CAPTURE_STEPS
+        self.assertEqual(len(text.splitlines()), (pcm_capture.FIRST_SAMPLE + len(bits) - 1) * steps + 1)
+        # the decisions are the same bits, read on every CAPTURE_STEPS-th row
+        self.assertEqual(pcm_eval.capture_bits(text, VDD, START_S, steps=steps), bits)
+        with self.assertRaisesRegex(ValueError, "needs more than one row per clock"):
+            pcm_eval.capture_bits(text, VDD, START_S)
+        out = pcm_eval.capture_figures(text, VDD, START_S, 512, steps=steps)
+        self.assertEqual(out["decision_errors"], 1)
+        self.assertEqual(out["decision_error_max_abs_x2_v"], 0.07)
+        self.assertEqual(out["clocks"], len(bits))
+        # Final timestamp from ngspice 47 wrdata at the deck's full duration.
+        self.assertEqual(out["capture_end_s"], 1.650976562527e-2)
+        self.assertEqual(pcm_eval.decision_errors(bits, x2), (1, 0.07))
+        self.assertEqual(pcm_eval.decision_errors([1, 0, 1], [0.1, -0.1, 0.1]), (0, 0.0))
+        # the two-column capture carries no comparator input, and the same spectrum
+        plain = pcm_eval.capture_figures(capture_text(bits), VDD, START_S, 512)
+        self.assertIsNone(plain["decision_errors"])
+        self.assertIsNone(plain["decision_error_max_abs_x2_v"])
+        for key in ("qd_sndr_db", "qd_enob_bits", "qd_sfdr_db"):
+            self.assertEqual(out[key], plain[key])
+
+    def test_a_row_off_the_fine_grid_or_two_times_in_a_row_is_an_error(self):
+        bits = [1, 0, 1, 1]
+        rows = capture_text(bits, x2=consistent_x2(bits)).splitlines(keepends=True)
+        steps = pcm_capture.CAPTURE_STEPS
+        good = "".join(rows)
+        self.assertEqual(pcm_eval.capture_bits(good, VDD, START_S, steps=steps), bits)
+        # one x2 row dropped: every later row sits one grid step early
+        with self.assertRaisesRegex(ValueError, "off the grid"):
+            pcm_eval.capture("".join(rows[:pcm_capture.FIRST_SAMPLE * steps + 2] + rows[pcm_capture.FIRST_SAMPLE * steps + 3:]),
+                             VDD, START_S, steps=steps)
+        with self.assertRaisesRegex(ValueError, "off the grid"):
+            pcm_eval.capture("".join(rows + [rows[-1]]), VDD, START_S, steps=steps)
+        # wrdata repeats the time before each vector; the two must agree
+        t, q, t2, x2 = rows[pcm_capture.FIRST_SAMPLE * steps + 1].split()
+        self.assertEqual(t, t2)
+        rows[pcm_capture.FIRST_SAMPLE * steps + 1] = f"{t} {q} {float(t) + 1e-12:.12e} {x2}\n"
+        with self.assertRaisesRegex(ValueError, "two times"):
+            pcm_eval.capture("".join(rows), VDD, START_S, steps=steps)
+        for bad in ("1 2 3\n", "".join(f"{r} {r} {r} {r} {r}\n" for r in range(5))):
+            with self.assertRaises(ValueError):
+                pcm_eval.capture(bad, VDD, START_S, steps=steps)
+
+    def test_print_rounding_stays_on_the_fine_grid(self):
+        bits = [1, 0, 1, 1]
+        text = capture_text(bits, low=1e-12, high=VDD - 1e-11, x2=consistent_x2(bits))
+        self.assertEqual(pcm_eval.capture_bits(text, VDD, START_S, steps=pcm_capture.CAPTURE_STEPS), bits)
+
+    def test_nonfinite_timestamps_and_graded_voltages_are_refused(self):
+        # The first post-reset decision uses x2 from the hold and q from the clock edge.
+        rows = ["0 0 0 0", "0.5 0 0.5 0.1", "1 3.3 1 0"]
+        for row, col, message in ((1, 0, "off the grid"), (1, 2, "two times"),
+                                  (1, 3, "non-finite x2"), (2, 1, "unresolved decision")):
+            for value in ("nan", "inf", "-inf"):
+                with self.subTest(row=row, col=col, value=value):
+                    sample = [line.split() for line in rows]
+                    sample[row][col] = value
+                    text = "\n".join(" ".join(fields) for fields in sample)
+                    with self.assertRaisesRegex(ValueError, message):
+                        pcm_eval.capture(text, VDD, start_s=0, period_s=1, steps=2)
+
+    def test_decision_errors_rejects_nonfinite_input_when_called_directly(self):
+        for value in (float("nan"), float("inf"), -float("inf")):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "non-finite x2"):
+                pcm_eval.decision_errors([1], [value])
 
 
 if __name__ == "__main__":

@@ -17,7 +17,7 @@ import pcm_capture  # noqa: E402
 import pcm_eval  # noqa: E402
 import record_pcm  # noqa: E402
 from test_pcm import sigma_delta  # noqa: E402
-from test_pcm_capture import capture_text  # noqa: E402
+from test_pcm_capture import capture_text, consistent_x2  # noqa: E402
 
 VDD = {"tt_27C_3v30": 3.3, "ss_125C_2v97": 2.97, "ff_-40C_3v63": 3.63}
 STDOUT = """Doing analysis at TEMP = 27.000000 and TNOM = 27.000000
@@ -68,7 +68,10 @@ class RecordPcmTest(unittest.TestCase):
         """One unit's evidence for ``clocks`` post-reset decisions of an ideal -3 dBFS loop."""
         vdd = VDD[anchor_id]
         bits = sigma_delta(2 * pcm_capture.PEAK_V / 2.0, clocks, 1 / 4096)
-        capture = capture_text(bits, high=vdd)
+        x2 = consistent_x2(bits)
+        # the deck decides against its own input once per 4096 clocks, by 20 mV
+        x2[::4096] = [-v for v in x2[::4096]]
+        capture = capture_text(bits, high=vdd, x2=x2)
         end = (pcm_capture.FIRST_SAMPLE + clocks - 1) * pcm_capture.PERIOD_S
         folder = self.artifacts / anchor_id
         folder.mkdir(parents=True, exist_ok=True)
@@ -102,12 +105,14 @@ class RecordPcmTest(unittest.TestCase):
         expected = {}
         for anchor_id, _, _, vdd, _ in pcm_capture.ANCHORS:
             bits, capture = self.unit(anchor_id, pcm_capture.CLOCKS)
-            expected[anchor_id] = pcm_eval.capture_figures(capture, vdd, pcm_capture.RESET_S, pcm_capture.RECORD_WORDS)
+            expected[anchor_id] = pcm_eval.capture_figures(capture, vdd, pcm_capture.RESET_S, pcm_capture.RECORD_WORDS,
+                                                           steps=pcm_capture.CAPTURE_STEPS)
         rc, text, name = self.record()
         self.assertEqual(rc, 0)
         self.assertIn("PASS (3/3 anchors graded, 0 incomplete, 0 run problems)", text)
         self.assertIn("coherent tone bin 16 of 512 at 32 kS/s", text)
         self.assertIn("- **Batch job**: `klt-sim-0123456789ab`", text)
+        self.assertIn("**Decision accounting**: the capture also reads the comparator's input `x2`", text)
         self.assertIn(f"`sim/modulator/testbench/{pcm_capture.ANCHORS[0][4]}` sha256 `{record_pcm.sha(self.decks['tt_27C_3v30'])}`", text)
         self.assertIn("reuse.lock.json", text)
         self.assertIn("sha256", text)
@@ -118,11 +123,13 @@ class RecordPcmTest(unittest.TestCase):
             self.assertEqual(len(cells), len(record_pcm.FIGURES))
             self.assertEqual(int(cells[0]), pcm_capture.CLOCKS)
             self.assertEqual((cells[1], cells[2], cells[3]), ("512", "16", f"{pcm_capture.stop_s(pcm_capture.CLOCKS) * 1e3:.6g}"))
-            self.assertEqual(float(cells[4]), float(f"{fig['qd_sndr_db']:.6g}"))
-            self.assertEqual(float(cells[6]), float(f"{fig['qd_sfdr_db']:.6g}"))
-            self.assertEqual(float(cells[9]), float(f"{fig['sndr_with_noise_budget_db']:.6g}"))
-            self.assertEqual(float(cells[11]), -1.0)  # x1_min in V
-            self.assertEqual(float(cells[14]), -0.65)  # idd_avg in mA
+            self.assertEqual(int(cells[4]), -(-pcm_capture.CLOCKS // 4096))
+            self.assertEqual(float(cells[5]), 100.0)  # the misdecided |x2| in mV
+            self.assertEqual(float(cells[6]), float(f"{fig['qd_sndr_db']:.6g}"))
+            self.assertEqual(float(cells[8]), float(f"{fig['qd_sfdr_db']:.6g}"))
+            self.assertEqual(float(cells[11]), float(f"{fig['sndr_with_noise_budget_db']:.6g}"))
+            self.assertEqual(float(cells[13]), -1.0)  # x1_min in V
+            self.assertEqual(float(cells[16]), -0.65)  # idd_avg in mA
         self.assertTrue((self.records / name.replace(".md", ".report.json.gz")).exists())
         self.assertTrue((self.records / name.replace(".md", ".report.json.gz")).read_bytes()[:2] == b"\x1f\x8b")
 
@@ -135,6 +142,13 @@ class RecordPcmTest(unittest.TestCase):
         self.assertEqual(text.count("INCOMPLETE (capture_end_s="), 3)
         self.assertIn("(requires 0.016509765625 s)", text)
         self.assertIn("not graded)", text)
+
+    def test_a_full_capture_with_unreadable_comparator_input_is_incomplete(self):
+        with mock.patch(f"{__name__}.consistent_x2", return_value=[float("nan")] * pcm_capture.CLOCKS):
+            self.unit("tt_27C_3v30", pcm_capture.CLOCKS)
+        rc, text, _ = self.record()
+        self.assertEqual(rc, 1)
+        self.assertIn("| tt_27C_3v30 | INCOMPLETE (non-finite x2", text)
 
     def test_a_unit_that_failed_or_brought_nothing_home_is_incomplete(self):
         for anchor_id, *_ in pcm_capture.ANCHORS:

@@ -10,23 +10,31 @@ Each deck here is ``sd_mod_fast`` (``sd_mod`` with ideal phases,
 ``sim/modulator/ideal_clk.py``) under the DR-0001 drive, a 1 kHz differential
 sine at -3 dBFS (0 dBFS is the 2.0 V reference span, so 1.4159 V peak) that
 starts at a rising zero crossing when the reset is released, with a control
-block that resamples ``v(q)`` once per clock period (``linearize``) and writes
-``bits.txt`` (``wrdata``).  Sample ``s`` of that file is taken at ``s`` clock
-periods and reads the decision of strobe ``s - 1``, which the latch holds from
-its regeneration until the next strobe.  The request is a deck list, so each
-deck runs verbatim with ``ngspice -b`` and brings ``bits.txt`` home; the corner
-engine cannot run it, because its own control block runs the transient after
-this one.  The control block ends in ``quit``: under ``ngspice -b`` a deck
-whose control block says ``run`` and that also carries a ``.tran`` card
-simulates the transient twice, the second time for nothing (measured: 30.4 s
-against 15.9 s for 64 clocks).  Only ``q``, both differential integrator
-outputs and the supply current are saved, the vectors the ``.meas`` cards and
-the capture read: the record holds about 82 million solver samples, and the
-four node voltages beside them would need another 5 GB of the worker.
+block that resamples ``v(q)`` and ``v(x2)`` on the ``.tran`` step
+(``linearize``) and writes ``bits.txt`` (``wrdata``): ``CAPTURE_STEPS`` rows
+per clock.  Row ``s * CAPTURE_STEPS`` is taken at ``s`` clock periods and
+reads the decision of strobe ``s - 1``, which the latch holds from its
+regeneration until the next strobe; row ``(s - 1) * CAPTURE_STEPS + 1`` reads
+the comparator's input ``x2`` at ``STROBE_READ_S``, inside the hold that
+precedes that strobe, so the reduction can count the decisions the deck makes
+against its own input over the whole record (``analysis/pcm_eval.py``).  The
+request is a deck list, so each deck runs verbatim with ``ngspice -b`` and
+brings ``bits.txt`` home; the corner engine cannot run it, because its own
+control block runs the transient after this one.  The control block ends in
+``quit``: under ``ngspice -b`` a deck whose control block says ``run`` and
+that also carries a ``.tran`` card simulates the transient twice, the second
+time for nothing (measured: 30.4 s against 15.9 s for 64 clocks).  Only
+``q``, both differential integrator outputs and the supply current are saved,
+the vectors the ``.meas`` cards and the capture read: the record holds about
+82 million solver samples, and the four node voltages beside them would need
+another 5 GB of the worker.
 
 The transient's largest step is ``MAX_STEP_S``, the 5 ns of the ``swing_tone``
 deck.  A coarser step changes decisions (4 of 422 in a local probe), so the
-step is part of the record.
+step is part of the record.  The ``.tran`` printing step only sets the
+``linearize`` grid: ``PERIOD_S / CAPTURE_STEPS`` is exact in the deck's seven
+decimals, so every clock edge and the record's end fall on the grid, and the
+solver's own steps are bounded by ``MAX_STEP_S`` either way.
 
 Run time: the double transient cost 0.17 to 0.25 s of CPU per clock on the
 shared host, which put 16.51 ms at 3.1 to 4.7 h per anchor, over the fleet's
@@ -53,6 +61,9 @@ import json
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from ideal_clk import CLK_DELAY_S, EDGES_NS  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[2]
 
 BENCH = ROOT / "sim" / "modulator" / "testbench"
@@ -67,6 +78,16 @@ RESET_S = 9785.625e-9  # the modulator benches release the reset here
 RESET_CLOCKS = 40
 FIRST_SAMPLE = RESET_CLOCKS + 1  # sample s reads strobe s - 1
 MAX_STEP_S = 5e-9
+# The capture also reads the comparator's input.  `linearize` resamples on the .tran step, so
+# CAPTURE_STEPS rows leave per clock and row (s - 1) * CAPTURE_STEPS + 1 reads x2 at STROBE_READ_S
+# into strobe s - 1's clock: after phi2 has stopped integrating (HOLD_S), before phi1 strobes
+# (STROBE_S).  x2 is held there: it moves by at most 2 µV to the strobe at the nominal point (a
+# 128-clock local probe, sim/README.md), against a 5 mV trip region.  PERIOD_S / CAPTURE_STEPS is
+# exact in the deck's seven decimals; 9 would read 4 ns into the hold instead, but rounds.
+CAPTURE_STEPS = 10
+STROBE_S = CLK_DELAY_S + EDGES_NS["phi1"][0] * 1e-9  # phi1 rises: the comparator strobes, 28.19 ns in
+HOLD_S = CLK_DELAY_S + EDGES_NS["phi2"][1] * 1e-9 - PERIOD_S  # phi2 falls: x2 is held from 22.95 ns in
+STROBE_READ_S = PERIOD_S / CAPTURE_STEPS
 RECORD_WORDS = 512
 FRAME = 128  # DR-0003: CIC4 R = 32, FIR D = 4
 SETTLE_WORDS = 16  # words discarded while the filter history fills (pcm_eval.SETTLE_WORDS)
@@ -96,12 +117,14 @@ def stop_s(clocks: int) -> float:
 
 def deck(section: str, temperature_c: int, vdd: float, clocks: int) -> str:
     t_stop = stop_s(clocks)
+    step = ns(PERIOD_S / CAPTURE_STEPS)
     return f"""* PCM capture for the DR-0001 section 4 FFT record: sd_mod_fast (ideal phases,
 * sim/modulator/ideal_clk.py).  Drive: a 1 kHz differential sine at -3 dBFS ({PEAK_V:.4f} V peak
 * per side about VCM; 0 dBFS is the 2.0 V reference span) that starts at a rising zero crossing when
-* the reset is released ({ns(RESET_S)}, after {RESET_CLOCKS} clocks).  The control block resamples v(q) once per
-* clock period (linearize) and writes bits.txt (wrdata): sample s reads the decision of strobe
-* s - 1.  {clocks} post-reset clocks end at {ns(t_stop)}.  Generated by sim/modulator/pcm_capture.py.
+* the reset is released ({ns(RESET_S)}, after {RESET_CLOCKS} clocks).  The control block resamples v(q) and v(x2)
+* every {step} (linearize) and writes bits.txt (wrdata): row {CAPTURE_STEPS} s reads the decision of strobe
+* s - 1 and row {CAPTURE_STEPS} (s - 1) + 1 reads x2 {ns(STROBE_READ_S)} into that strobe's clock, in the hold before it.
+* {clocks} post-reset clocks end at {ns(t_stop)}.  Generated by sim/modulator/pcm_capture.py.
 .include "{MODELS}/design.ngspice"
 .lib "{MODELS}/sm141064.ngspice" {section}
 .lib "{MODELS}/sm141064.ngspice" {MIM_SECTION}
@@ -126,11 +149,11 @@ Ex2 x2 0 x2p x2n 1
 .save v(q) v(x1) v(x2) i(vdd)
 .control
 run
-linearize v(q)
-wrdata bits.txt v(q)
+linearize v(q) v(x2)
+wrdata bits.txt v(q) v(x2)
 quit
 .endc
-.tran {ns(PERIOD_S)} {ns(t_stop)} 0 {ns(MAX_STEP_S)}
+.tran {step} {ns(t_stop)} 0 {ns(MAX_STEP_S)}
 .temp {temperature_c}
 .meas tran capture_end_s MAX time
 .meas tran x1_max MAX v(x1) FROM={ns(RESET_S - 5e-12)} TO={ns(t_stop)}

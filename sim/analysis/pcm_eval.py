@@ -13,12 +13,14 @@ NumPy and SciPy are required (the decimator model imports them).
 
 from __future__ import annotations
 
+import math
 import sys
 from pathlib import Path
 
 import noise_budget
 import spectrum
 from deadtime import crossings, interpolate
+from equiv_eval import TRIP_V
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "behavioral"))
 from decimator_selection import F_OUT, decimate  # noqa: E402
@@ -26,9 +28,9 @@ from decimator_selection import F_OUT, decimate  # noqa: E402
 GUARD_S = 1e-9
 SETTLE_WORDS = 16  # words discarded while the filter history fills
 PERIOD_S = 244.140625e-9  # spec row 2.1
-# fraction of a period a capture sample may sit off the clock grid: wrdata prints 13 significant
-# digits, 2e-8 of a period at the end of the record, against a full period for a dropped sample
-GRID_TOLERANCE = 1e-6
+# ngspice linearize accumulates the step. Over 676,241 rows the printed time
+# drifts by up to 1.14e-5 grid steps. A missing or duplicate row shifts it by one.
+GRID_TOLERANCE = 1e-4  # fraction of one grid step
 
 
 def bitstream(waveform, vdd, start_s):
@@ -45,46 +47,102 @@ def bitstream(waveform, vdd, start_s):
     return bits
 
 
-def capture_bits(text, vdd, start_s, period_s=PERIOD_S):
-    """One 0/1 decision per clock from a PCM capture file.
+def capture(text, vdd, start_s, period_s=PERIOD_S, steps=1):
+    """One ``(decision, x2)`` pair per clock from a PCM capture file.
 
     ``text`` is what the capture decks write (``sim/modulator/pcm_capture.py``):
-    ``wrdata`` rows of ``<time> <v(q)>`` where the control block resampled the
-    latch at every multiple of the clock period.  Sample ``s`` reads the
-    decision of strobe ``s - 1``, which the latch holds until the next strobe.
-    Samples at or before ``start_s`` (the reset release) are dropped, as
-    :func:`bitstream` drops them.  A row off the clock grid (a dropped or
-    repeated sample) and a read between 0.1 and 0.9 VDD are errors.
+    ``wrdata`` rows of ``<time> <v(q)>`` or, when the deck also reads the
+    comparator's input, ``<time> <v(q)> <time> <v(x2)>`` on the ``linearize``
+    grid of ``steps`` rows per clock period.  Row ``s * steps`` is taken at
+    ``s`` clock periods and reads the decision of strobe ``s - 1``, which the
+    latch holds until the next strobe; with ``x2``, row ``(s - 1) * steps + 1``
+    reads ``x2`` in the hold before that strobe.  Samples at or before
+    ``start_s`` (the reset release) are dropped, as :func:`bitstream` drops
+    them.  Timestamps and graded voltages must be finite. A row off the grid
+    or a latch read between 0.1 and 0.9 VDD is an error. ``x2`` is None in a
+    two-column file.
     """
     rows = [line.split() for line in text.splitlines() if line.strip()]
-    if not rows or any(len(row) != 2 for row in rows):
-        raise ValueError("capture rows must hold a time and one value")
-    bits = []
-    for s, (t, v) in enumerate(rows):
-        t, v = float(t), float(v)
-        if not abs(t - s * period_s) <= GRID_TOLERANCE * period_s:
-            raise ValueError(f"capture sample {s} is off the clock grid: {t} s")
-        if t <= start_s:
+    width = len(rows[0]) if rows else 0
+    if width not in (2, 4) or any(len(row) != width for row in rows):
+        raise ValueError("capture rows must hold a time and one value, or the comparator's input too")
+    if width == 4 and steps == 1:
+        raise ValueError("a capture with the comparator's input needs more than one row per clock")
+    grid = period_s / steps
+    pairs = []
+    for k, row in enumerate(rows):
+        t = float(row[0])
+        if not math.isfinite(t) or abs(t - k * grid) > GRID_TOLERANCE * grid:
+            raise ValueError(f"capture row {k} is off the grid: {t} s")
+        # wrdata prints the very same time for both vectors, including its drift.
+        if width == 4 and float(row[2]) != t:
+            raise ValueError(f"capture row {k} carries two times: {t} s")
+        if k % steps or t <= start_s:
             continue
-        if not (v <= 0.1 * vdd or v >= 0.9 * vdd):
+        v = float(row[1])
+        if not math.isfinite(v) or not (v <= 0.1 * vdd or v >= 0.9 * vdd):
             raise ValueError(f"unresolved decision at {t} s: {v} V")
-        bits.append(1 if v > vdd / 2 else 0)
-    if not bits:
+        x2 = None
+        if width == 4 and k >= steps:
+            hold = k - steps + 1
+            x2 = float(rows[hold][3])
+            if not math.isfinite(x2):
+                raise ValueError(f"non-finite x2 at capture row {hold}: {x2} V")
+        pairs.append((1 if v > vdd / 2 else 0, x2))
+    if not pairs:
         raise ValueError("capture holds no decision after the reset release")
-    return bits
+    return pairs
 
 
-def capture_figures(text, vdd, start_s, record_words, f_tone_hz=1000.0, period_s=PERIOD_S):
+def capture_bits(text, vdd, start_s, period_s=PERIOD_S, steps=1):
+    """One 0/1 decision per clock from a PCM capture file (see :func:`capture`)."""
+    return [bit for bit, _ in capture(text, vdd, start_s, period_s, steps)]
+
+
+def decision_errors(bits, x2, trip_v=TRIP_V):
+    """``(count, largest |x2|)`` of decisions made against their own ``x2`` by more than ``trip_v``.
+
+    Spec row 3.6 assigns no decision inside the comparator's trip region
+    (:data:`equiv_eval.TRIP_V`); outside it a decision of 1 means ``x2`` was
+    positive.  ``x2`` is read in the hold before each strobe, so the kickback
+    of the regenerating latch is not in it.
+    """
+    count, largest = 0, 0.0
+    for bit, v in zip(bits, x2):
+        if v is None:
+            continue
+        if not math.isfinite(v):
+            raise ValueError(f"non-finite x2: {v} V")
+        if (2 * bit - 1) * v < -trip_v:
+            count += 1
+            largest = max(largest, abs(v))
+    return count, largest
+
+
+def capture_figures(text, vdd, start_s, record_words, f_tone_hz=1000.0, period_s=PERIOD_S, steps=1):
     """Grade a PCM capture file: :func:`figures` on :func:`capture_bits`.
 
     ``clocks`` counts the post-reset decisions in the file and
     ``capture_end_s`` is the time of its last sample; a file too short to
-    leave the filter start-up outside the record raises ``ValueError``.
+    leave the filter start-up outside the record raises ``ValueError``.  A
+    file with the comparator's input also carries ``decision_errors`` and
+    ``decision_error_max_abs_x2_v`` (:func:`decision_errors`); without it
+    both are None.
     """
-    bits = capture_bits(text, vdd, start_s, period_s)
-    last = float(text.split()[-2])
+    pairs = capture(text, vdd, start_s, period_s, steps)
+    bits = [bit for bit, _ in pairs]
+    # the last row's time, whichever column wrdata repeated it in
+    last = float(text.rsplit(maxsplit=2)[-2])
     out = figures(bits, record_words, f_tone_hz)
     out.update(clocks=len(bits), capture_end_s=last)
+    x2 = [v for _, v in pairs]
+    if any(v is not None for v in x2):
+        if any(v is None for v in x2):
+            raise ValueError("the capture reads the comparator input at some strobes only")
+        errors, largest = decision_errors(bits, x2)
+        out.update(decision_errors=errors, decision_error_max_abs_x2_v=largest)
+    else:
+        out.update(decision_errors=None, decision_error_max_abs_x2_v=None)
     return out
 
 
