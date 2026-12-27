@@ -4,9 +4,24 @@ import re
 import unittest
 from pathlib import Path
 
+import range_eval
 import swing_eval
 
 RANGE = {n: 1.4 for n in swing_eval.NODES}
+WORDS = ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
+
+
+def report_corners(record):
+    with gzip.open(record.with_suffix(".report.json.gz"), "rt") as stream:
+        return json.load(stream)["corners"]
+
+
+def measured(corner):
+    return {m["name"]: m["value"] for m in corner["measurements"]}
+
+
+def names(text):
+    return re.findall(r"`(\w+)`", text)
 
 
 def waveform(x1p_peak, x2p_peak=1.75):
@@ -25,23 +40,80 @@ class SwingTest(unittest.TestCase):
         sources, table = section.split("| Batch job |", 1)
         cells = [cell.strip() for cell in table.splitlines()[2].strip("|").split("|")]
         node_swings = []
+        diff_swings = []
         currents_ua = []
-        points = set()
+        points = {}
+        range_inputs = set()
         for record in re.findall(r"\((modulator/records/[^)]+-swing_tone\.md)\)", sources):
-            with gzip.open((sim / record).with_suffix(".report.json.gz"), "rt") as stream:
-                corners = json.load(stream)["corners"]
-            for corner in corners:
+            range_inputs.update(re.findall(r"`([^`]+-ota_range\.report\.json\.gz)`", (sim / record).read_text()))
+            for corner in report_corners(sim / record):
                 self.assertNotIn(corner["corner_id"], points)
-                points.add(corner["corner_id"])
-                values = {m["name"]: m["value"] for m in corner["measurements"]}
+                values = measured(corner)
+                points[corner["corner_id"]] = (corner, values)
                 for node in ("x1p", "x1n"):
                     lo, hi = values[f"{node}_min"], values[f"{node}_max"]
                     node_swings.append(2 * max(abs(lo - swing_eval.VCM_V), abs(hi - swing_eval.VCM_V)))
+                diff_swings.append(2 * max(abs(values["x1_min"]), abs(values["x1_max"])))
                 currents_ua.append(-1e6 * values["idd_avg"])
+
+        # one range per PVT point serves every MIM section
+        self.assertEqual(len(range_inputs), 1)
+        ranges = {}
+        for corner in report_corners(sim / "ota/records" / range_inputs.pop().replace(".report.json.gz", ".md")):
+            key = (corner["process"], corner["temperature_c"], corner["supply_v"]["vdd"])
+            ranges[key] = range_eval.evaluate(measured(corner))["node_range_v"]
+        node_ranges = []
+        under_vdd_limit = set()
+        x2_misses = {}
+        tally = {}
+        for corner_id, (corner, values) in points.items():
+            process, temp, vdd = corner["process"], corner["temperature_c"], corner["supply_v"]["vdd"]
+            node_range = ranges[(process.split("_")[0], temp, vdd)]
+            node_ranges.append(node_range)
+            tally[process] = tally.get(process, 0) + 1
+            extrema = {n: (values[f"{n}_min"], values[f"{n}_max"])
+                       for n in swing_eval.NODES + swing_eval.INTEGRATORS}
+            figures = swing_eval.from_extrema(extrema, vdd, dict.fromkeys(swing_eval.NODES, node_range))
+            if figures["x1_vdd_frac"] <= swing_eval.LIMIT:
+                under_vdd_limit.add(corner_id)
+            missed = {n for n in ("x2p", "x2n") if f"{n}_range_frac" in figures["failed"]}
+            if missed:
+                x2_misses[corner_id] = missed
 
         self.assertEqual(cells[1], str(len(points)))
         self.assertEqual(cells[2], f"{min(node_swings):.3f}–{max(node_swings):.3f}")
+        self.assertEqual(cells[3], f"{min(diff_swings):.3f}–{max(diff_swings):.3f}")
+        self.assertEqual(cells[4], f"{min(node_ranges):.3f}–{max(node_ranges):.3f}")
         self.assertEqual(cells[-1], f"{min(currents_ua):.1f}–{max(currents_ua):.1f}")
+
+        prose = " ".join(section.split())
+        # the per-family point tally
+        stated = re.search(rf"The {len(points)} points are all (\w+) each of (.+?) and one `(\w+)`\.", prose)
+        each, listed, last = stated.groups()
+        full, *rest = re.split(r", (?=(?:%s) `)" % "|".join(WORDS), listed)
+        claimed = dict.fromkeys(names(full), WORDS.index(each))
+        for item in rest:
+            count, name = item.split()
+            claimed[name.strip("`")] = WORDS.index(count)
+        claimed[last] = 1
+        self.assertEqual(claimed, tally)
+
+        # the points whose differential x1 swing is within the limit
+        count, listed = re.search(r"under 70 % only at (\w+) 3\.63 V points \(([^;]+);", prose).groups()
+        claimed = [f"{name}/3.630V/{temp}C"
+                   for group, temp in re.findall(r"((?:`\w+`(?:, | and )?)+) at (-?\d+)C", listed)
+                   for name in names(group)]
+        self.assertEqual(sorted(claimed), sorted(under_vdd_limit))
+        self.assertEqual(count, WORDS[len(under_vdd_limit)])
+
+        # the x2 node misses
+        count, both, alone, corner_id = re.search(
+            r"miss at (\w+) hot 2\.97 V points: both nodes at (.+?) at 125C .*?"
+            r"and `(x2[pn])` alone at `([^`]+)`", prose).groups()
+        claimed = {f"{name}/2.970V/125C": {"x2p", "x2n"} for name in names(both)}
+        claimed[corner_id.replace("/125C/2.97V", "/2.970V/125C")] = {alone}
+        self.assertEqual(claimed, x2_misses)
+        self.assertEqual(count, WORDS[len(x2_misses)])
 
     def test_endpoint_measures_elapsed_time_through_the_last_requested_clock(self):
         path = Path(__file__).resolve().parents[1] / "modulator/testbench/swing_tone.request.json"

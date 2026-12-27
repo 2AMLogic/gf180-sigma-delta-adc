@@ -630,9 +630,9 @@ Every one of the 80 points misses the row 2.9 limit. Each `x1` node uses
 `ss_mimff/27C/3.63V` to 1.674 at `fs/125C/2.97V`; `x1n` 0.7270 to 1.687 at
 the same two points, within 0.016 of `x1p` everywhere), and the
 differential `x1` swing is 67.1 to 87.2 % of VDD, under 70 % only at ten
-3.63 V points (`typical`, `typical_mimss`, `ff_mimff`, `ss`, `ss_mimss` and
-`fs` at 125C, `ss` and `ss_mimff` at 27C and `ss_mimff` at -40C; 0.8722 at
-`ff_mimss/-40C/2.97V`). The `x2` node fractions are 0.276 to 0.772 and
+3.63 V points (`typical`, `typical_mimss`, `ff_mimff`, `ss`, `ss_mimff`,
+`ss_mimss` and `fs` at 125C, `ss` and `ss_mimff` at 27C and `ss_mimff` at
+-40C; 0.8722 at `ff_mimss/-40C/2.97V`). The `x2` node fractions are 0.276 to 0.772 and
 miss at nine hot 2.97 V points: both nodes at `typical`, `typical_mimff`,
 `ff`, `ff_mimff`, `ff_mimss`, `ss_mimff`, `fs` and `fs_mimff` at 125C
 (0.704 to 0.772) and `x2n` alone at `ss/125C/2.97V`. The differential
