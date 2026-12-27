@@ -610,6 +610,9 @@ def main(block: str, report_path: str, range_report: Path | None = None, superse
     # an equal engine banner do not prove equal model closures or solver builds
     jobs, shards = shard_view(env)
     pdk_cmp = per_shard(shards, lambda w: (w.get("pdk_stamp_comparison") or {}).get("status") or "n/a") if shards else None
+    # a client that resolved an unstamped install records no version: the PDK that ran is then the worker's own stamp
+    pdk_version = (prov.get("pdk") or {}).get("version") or per_shard(
+        shards, lambda w: (w.get("pdk") or {}).get("stamp_text")) or None
     build = (per_shard(shards, lambda w: f"banner {(w.get('engine_build_comparison') or {}).get('status')}, "
                 f"binary {(w.get('engine_build_comparison') or {}).get('digest')}") if shards else "")
     mim = any("cap_mim" in text(data) for data in netlists.values())
@@ -700,7 +703,7 @@ def main(block: str, report_path: str, range_report: Path | None = None, superse
              f"- **Verdict**: {status} ({coverage}, {missed} with a missed limit, "
              f"{len(problems)} run problems)",
              "- **Evidence class**: transistor-level ngspice, pre-layout schematic netlist",
-             f"- **PDK**: gf180mcuD, `{json.dumps(prov.get('pdk', {}).get('version'))}`"
+             f"- **PDK**: gf180mcuD, `{json.dumps(pdk_version)}`"
              + (f" (worker stamp vs client: {pdk_cmp})" if pdk_cmp else ""),
              f"- **Simulator**: ngspice {env.get('engine_version')} on the {env.get('engine_host')} host"
              + (f" (worker build vs client: {build})" if build else "")

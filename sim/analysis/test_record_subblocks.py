@@ -381,8 +381,8 @@ class SwingDecisionProbeTest(RecorderFixture):
 
     def test_the_2v97_copies_hold_the_297_v_points_of_each_peak_phase_worst_first(self):
         """``swing_peak_<peak>_2v97.request.json`` is the bench's request with its corners narrowed to
-        the 45 points at 2.97 V, hot first, in shards of at most eight: the first wave of the two
-        requests together is the fifteen hot points of each phase."""
+        the 45 points at 2.97 V, hot first, in shards of at most eight: the first two shards of each
+        hold its fifteen 125 C points (which shard the fleet admits first is not the list's)."""
         testbench = REPO / "sim" / "modulator" / "testbench"
         strip = lambda r: {k: v for k, v in r.items() if k not in record_subblocks.RUN_KEYS}  # noqa: E731
         for bench in ("swing_peak_pos", "swing_peak_neg"):
@@ -487,6 +487,23 @@ class SwingDecisionProbeTest(RecorderFixture):
                 self.assertIn("3 without, 0 with, 132 unmeasured or incomplete", text)
                 shutil.rmtree(self.root / "sim")
                 (self.root / "report.json").unlink()
+
+    def test_a_client_without_a_pdk_version_names_the_stamp_of_the_pdk_that_ran(self):
+        """A client that resolved an unstamped install records ``provenance.pdk.version`` as null. The record then
+        names the worker's own PDK stamp, the PDK every unit ran on, and keeps the comparison that says so."""
+        rc, text = self.grade("swing_dc_pos", self.probe_report(flags=(0.0, 0.0, 0.0)), run_request=False)
+        self.assertIn('- **PDK**: gf180mcuD, `"open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7"`'
+                      " (worker stamp vs client: match)", text)
+        shutil.rmtree(self.root / "sim")
+        (self.root / "report.json").unlink()
+        report = self.probe_report(flags=(0.0, 0.0, 0.0))
+        report["provenance"]["pdk"]["version"] = None
+        report["environment"]["remote"] = {"fleet": [{"worker_environment": {
+            "pdk": {"stamp_text": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7"},
+            "pdk_stamp_comparison": {"status": "not_comparable", "reason": "client_stamp_unavailable"}}}]}
+        rc, text = self.grade("swing_dc_pos", report, run_request=False)
+        self.assertIn('- **PDK**: gf180mcuD, `"open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7"`'
+                      " (worker stamp vs client: not_comparable)", text)
 
     def test_a_point_without_the_decision_rows_is_incomplete_not_clean(self):
         self.mirror(REPO / "sim" / "modulator" / "testbench")
