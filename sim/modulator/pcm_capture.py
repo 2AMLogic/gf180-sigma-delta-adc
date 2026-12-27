@@ -329,7 +329,9 @@ def deck_request(units: list) -> dict:
             "timeout_s": UNIT_TIMEOUT_S,
             "max_workers": len(units),
         },
-        "batch": {"image_profile": "simlong", "job_timeout_s": JOB_TIMEOUT_S,
+        # a round runs about 83 minutes and the fleet has seen Spot reclaims 60 to 70 minutes
+        # into a run, which would lose a transient that has no checkpoint
+        "batch": {"capacity": "on-demand", "image_profile": "simlong", "job_timeout_s": JOB_TIMEOUT_S,
                   "capacity_wait_s": 600},
     }
 
@@ -360,17 +362,8 @@ def request_a() -> dict:
 
 
 def request_b() -> dict:
-    """Round B's request: the tail decks, on capacity Spot cannot reclaim.
-
-    A round runs about 83 minutes and the fleet has seen Spot reclaims 60 to
-    70 minutes into a run (klt sim's ``batch.capacity``), which would lose the
-    second half of a capture whose first half is already home.  Round A was
-    submitted on Spot before this was weighed; its request stays as submitted.
-    """
-    request = deck_request([unit(anchor_id + "_tail", segment_name(anchor_id, "tail"), "bits.txt")
-                            for anchor_id, _, _, _, _ in ANCHORS])
-    request["batch"]["capacity"] = "on-demand"
-    return request
+    return deck_request([unit(anchor_id + "_tail", segment_name(anchor_id, "tail"), "bits.txt")
+                    for anchor_id, _, _, _, _ in ANCHORS])
 
 
 def tail_files(states: dict[str, bytes], clocks: int, clocks_a: int) -> dict:

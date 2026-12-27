@@ -213,9 +213,9 @@ class TwoJobTransientTest(unittest.TestCase):
                          sorted(["pcm_capture_b.request.json"] + [pcm_capture.segment_name(a[0], "tail") for a in pcm_capture.ANCHORS]))
         request = pcm_capture.request_b()
         self.assertEqual([d["id"] for d in request["decks"]], [f"{a[0]}_tail" for a in pcm_capture.ANCHORS])
-        # the same job as round A, on capacity Spot cannot reclaim: a reclaim would lose the second half
-        self.assertEqual(request["batch"], dict(pcm_capture.request_a()["batch"], capacity="on-demand"))
-        self.assertNotIn("capacity", pcm_capture.request_a()["batch"])
+        # the same job as round A, on capacity Spot cannot reclaim: a reclaim would lose a round
+        self.assertEqual(request["batch"], pcm_capture.request_a()["batch"])
+        self.assertEqual(request["batch"]["capacity"], "on-demand")
         for anchor_id, section, temperature_c, vdd, name in pcm_capture.ANCHORS:
             text = files[pcm_capture.BENCH / pcm_capture.segment_name(anchor_id, "tail")]
             self.assertIn(f".ic v(xmod.s1n)=0.1234567890123456 v(q)=0 v(clk)=1.5\n", text)  # not time, not the branch current

@@ -40,6 +40,7 @@
   "max_workers": 3
  },
  "batch": {
+  "capacity": "on-demand",
   "image_profile": "simlong",
   "job_timeout_s": 7200,
   "capacity_wait_s": 600

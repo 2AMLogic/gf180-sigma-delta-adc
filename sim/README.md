@@ -835,11 +835,9 @@ of about 4,970 s, past the job ceiling (`klt sim --dry-run` warns of exactly
 that estimate). At 0.147 s per clock each unit is about 4,970 s of its 7,100 s
 timeout and the six units of round A run at once on one instance, so the
 fleet cost is two instance-rounds, the second after the first's states.
-Round B asks for `batch.capacity: on-demand`: a round runs about 83 minutes
-and the fleet has seen Spot reclaims 60 to 70 minutes into a run, which
-would lose the second half of a capture whose first half is already home.
-Round A went in on Spot before that was weighed, and its request file stays
-as submitted.
+Every request asks for `batch.capacity: on-demand`: a round runs about 83
+minutes and the fleet has seen Spot reclaims 60 to 70 minutes into a run,
+which would lose a transient that has no checkpoint.
 `analysis/pcm_eval.splice` joins a head's capture to its
 tail's: the tail's first row is the splice instant, which the head's last
 row already holds, and the two must agree within 10 µV or the tail did not
@@ -858,12 +856,13 @@ without loss); the binary product and difference of the period sit an ulp
 either side of it at some clock counts and refused a tail that had reached
 its end.
 
-**Round A on the fleet** (`klt-sim-61784ca88314`, `m6i.4xlarge`
-`i-0367f86a3c217dba3`, us-east-1). A blocking client with
-`--wait-for-capacity 7200` submitted it at 12:21 UTC on 2026-12-27; five
-launches were refused for `shared_vcpu_budget` (224 vCPU in use against 224,
-then 208 in use plus 64 held by two other launches) before the sixth
-launched, at 12:36 UTC.
+**Round A on the fleet.** The first submission (`klt-sim-61784ca88314`,
+Spot `m6i.4xlarge` `i-0367f86a3c217dba3`, launched 12:36 UTC on 2026-12-27
+after five `shared_vcpu_budget` refusals from 12:21) was cancelled from
+outside this step at 13:03 UTC, 27 minutes into its run (`klt sim
+--cancel`; this step cancelled nothing), and brought nothing home. The
+second submission, `klt-sim-befe9ed1880a`, on demand, went in at 13:05 UTC
+with `--wait-for-capacity 7200`; its outcome is recorded below.
 
 **Local end-to-end probe of the two-job flow on real `klt sim` reports, not
 a record** (dispatch host, ngspice 47, 2026-12-27; the generator's decks at
