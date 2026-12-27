@@ -467,10 +467,10 @@ and 169 shared clocks) and then run different patterns: 339, 489 and 381
 decisions differ. Through the shared clocks the settled states differ by at
 most 0.14 and 1.25 mV (`x1`, `x2`; nominal), 0.60 and 0.22 mV (slow) and
 0.20 and 0.49 mV (fast); the nominal `x2` figure misses the 1 mV limit.
-The reference's envelopes reach 1.17 to 1.32 Vpp on the `x1` nodes and 2.34
-to 2.57 Vpp differentially, the range the 16,384-clock `swing_tone` shards
-measure. The fast deck's differential envelopes are within 0.84 % and
-2.4 % (nominal), 1.6 % and 4.4 % (slow) and 1.2 % and 1.6 % (fast) of them;
+Across the three anchors the reference's envelopes reach 1.17 to 1.32 Vpp
+on the `x1` nodes and 2.34 to 2.57 Vpp differentially. The fast deck's
+differential envelopes are within 0.84 % and 2.4 % (nominal), 1.6 % and
+4.4 % (slow) and 1.2 % and 1.6 % (fast) of them;
 its `x1` node envelopes within 0.69 % and 2.3 % (nominal), 1.9 % and 1.2 %
 (slow) and 6.6 % and 9.7 % (fast); its `x2` node envelopes within 7.1 %
 and 6.4 % (nominal), 0.6 % and 6.3 % (slow) and 24 % and 32 % (fast). Seven
@@ -586,9 +586,8 @@ request as it stands, launched by one blocking client (below), carry the
 endpoint measurement at every point: `capture_end_s` reads 4.01 ms at all
 56, so these are the first captures whose duration is verified, and the
 first complete grade of the row 2.9 drive at any point. Each shard ran
-2,477 to 2,584 s on an `m6i.4xlarge`, 2,299 to 2,538 s per unit; each
-record names the other 79 points MISSING, which is an unmeasured point,
-not a limit miss.
+2,477 to 2,584 s on an `m6i.4xlarge`, 2,299 to 2,538 s per unit. Each
+record grades eight points and marks the other 127 MISSING.
 [Shard 0](modulator/records/20261227-074635-3b162c8-swing_tone.md)
 (`klt-sim-bdd34e6ba379`: eight `typical` points),
 [shard 1](modulator/records/20261227-074642-3b162c8-swing_tone.md)
@@ -609,9 +608,9 @@ reproduce to the printed digit),
 The 56 points are all nine `typical`, `ff`, `ff_mimff`, `ff_mimss` and
 `ss`, seven `typical_mimff`, three `typical_mimss` and one `ss_mimff`.
 
-| Batch job | Distinct points | Symmetric `x1` node swing (Vpp) | Differential `x1` swing (Vpp) | OTA range per node (Vpp) |
-|---|---:|---:|---:|---:|
-| `klt-sim-bdd34e6ba379`, `klt-sim-983925c6da07`, `klt-sim-d1de3c4c1a26`, `klt-sim-f3b326ac1267`, `klt-sim-7a84548e42d7`, `klt-sim-6941e9ae4525`, `klt-sim-e06bd765bdac` | 56 | 1.168–1.309 | 2.351–2.623 | 0.716–1.757 |
+| Batch job | Distinct points | Symmetric `x1` node swing (Vpp) | Differential `x1` swing (Vpp) | OTA range per node (Vpp) | Mean supply current (µA) |
+|---|---:|---:|---:|---:|---:|
+| `klt-sim-bdd34e6ba379`, `klt-sim-983925c6da07`, `klt-sim-d1de3c4c1a26`, `klt-sim-f3b326ac1267`, `klt-sim-7a84548e42d7`, `klt-sim-6941e9ae4525`, `klt-sim-e06bd765bdac` | 56 | 1.171–1.389 | 2.351–2.623 | 0.716–1.757 | 638.5–661.3 |
 
 Every one of the 56 points misses the row 2.9 limit. Each `x1` node uses
 73.0 to 165.0 % of its per-corner range (`x1p` 0.7351 at `ss/27C/3.63V` to
@@ -627,13 +626,15 @@ and `x2n` alone at `ss/125C/2.97V`. The differential `x2` swing is 0.665 to
 is `ss/125C/2.97V` for both `x1` node fractions (and the smallest
 per-node range, 0.716 Vpp), `ff/125C/2.97V` for both `x2` node fractions,
 `ff_mimss/-40C/2.97V` for `x1_vdd_frac` and `ff_mimss/125C/2.97V` for
-`x2_vdd_frac`. The mean supply current is 639 to 661 µA. The figures
-agree with the archived extrema where the points overlap (the second
-archived shard's eight points) and with the `sd_mod` reference's envelopes
-over the tone's first half-wave at the nominal anchor (1.17 to 1.32 and
-2.34 to 2.57 Vpp; the `equiv_tone_half` record). All 16 archived points
-are now captured through their endpoint (the second archived shard's by
-shard 3, the first's by shard 4); the other 79 of the 135 have no capture.
+`x2_vdd_frac`.
+
+Row 2.9 measures each node's swing as twice its largest excursion from
+VCM (1.65 V). The 16,384-clock capture reaches 1.389 Vpp on `x1p` at
+`ff_mimss/125C/3.63V`, above the 1.32 Vpp maximum across the three
+`sd_mod` first-half-wave reference anchors in `equiv_tone_half`. All three
+anchors use typical MIM. Shards 3 and 4 reproduce the
+extrema at all 16 archived points through the endpoint. Across the seven
+shards, 79 of the 135 points remain unmeasured.
 
 The transient probe shows why the settled states underestimate the swing. At
 the charge transfer the dumped charge moves the OTA input by about 0.35 V (the 2 pF of sampling capacitors against the input
