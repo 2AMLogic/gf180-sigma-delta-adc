@@ -239,6 +239,11 @@ class TwoJobTransientTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 pcm_capture.read_state(bad)
 
+    def test_a_state_without_node_voltages_is_refused(self):
+        # an empty node set would write a tail deck with no .ic and no uic
+        with self.assertRaisesRegex(ValueError, "no node voltages"):
+            pcm_capture.read_state(self.raw(["time", "i(vdd)"], [[1e-3, -6e-4]]))
+
     def test_round_b_takes_its_states_from_a_collected_round_a_report(self):
         import json
         import tempfile

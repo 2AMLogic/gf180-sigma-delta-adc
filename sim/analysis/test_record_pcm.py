@@ -1,5 +1,6 @@
 """``sim/record_pcm.py``: the ``pcm_capture`` deck-list report to a record."""
 
+import ast
 import contextlib
 import gzip
 import io
@@ -35,6 +36,14 @@ x2_max              =  3.000000000000e-01 at=  1.000000000000e-05
 x2_min              = -3.000000000000e-01 at=  2.000000000000e-05
 idd_avg             = -6.500000000000e-04 from=  9.785620000000e-06 to=  {end:.12e}
 """
+
+
+class Module(unittest.TestCase):
+    def test_no_top_level_definition_is_shadowed(self):
+        # a second definition silently replaces the first, leaving an integrity gate that never runs
+        tree = ast.parse(Path(record_pcm.__file__).read_text())
+        names = [n.name for n in tree.body if isinstance(n, (ast.FunctionDef, ast.ClassDef))]
+        self.assertEqual(sorted({n for n in names if names.count(n) > 1}), [])
 
 
 class MeasurementsTest(unittest.TestCase):

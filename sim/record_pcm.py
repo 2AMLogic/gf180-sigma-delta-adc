@@ -82,43 +82,8 @@ def measurements(stdout: str) -> dict:
     return out
 
 
-def grade(unit: dict, deck: bytes, includes: dict, artifacts: Path, vdd: float) -> dict:
-    """One anchor's figures from its unit, or ``ValueError`` when the capture is incomplete.
-
-    A unit that did not run the committed deck and netlists, or whose capture
-    does not match its recorded digest, is refused outright (``SystemExit``).
-    """
-    anchor = unit.get("id")
-    if unit.get("deck_sha256") != sha(deck):
-        raise SystemExit(f"{anchor}: the unit did not run the committed deck (deck digest differs)")
-    if unit.get("include_sha256") != includes:
-        raise SystemExit(f"{anchor}: the unit's include closure differs from the committed netlists")
-    if unit.get("status") != "pass" or unit.get("exit_code") != 0:
-        raise ValueError(f"unit status {unit.get('status')} (exit {unit.get('exit_code')})")
-    if CAPTURE not in (unit.get("outputs") or []):
-        raise ValueError(f"no {CAPTURE} came home (missing: {unit.get('missing_outputs')})")
-    try:
-        data = (artifacts / anchor / CAPTURE).read_bytes()
-        stdout = text((artifacts / unit["stdout"]).read_bytes())
-    except OSError as exc:
-        raise ValueError(f"could not read the unit's evidence ({exc})") from exc
-    if (unit.get("output_sha256") or {}).get(CAPTURE) != sha(data):
-        raise SystemExit(f"{anchor}: {CAPTURE} differs from its recorded digest")
-    meas = measurements(stdout)
-    required = pcm_capture.stop_s(pcm_capture.CLOCKS)
-    end = meas["capture_end_s"]
-    if end is None or end < required:
-        raise ValueError(f"capture_end_s={end} (requires {required} s)")
-    out = pcm_eval.capture_figures(text(data), vdd, pcm_capture.RESET_S, pcm_capture.RECORD_WORDS,
-                                   steps=pcm_capture.CAPTURE_STEPS)
-    if out["clocks"] != pcm_capture.CLOCKS:
-        raise ValueError(f"{out['clocks']} post-reset clocks (requires {pcm_capture.CLOCKS})")
-    out.update(meas)
-    return out
-
-
-def unit_evidence(unit: dict, anchor: str, deck: bytes, includes: dict, artifacts: Path, output: str) -> bytes:
-    """``output``'s bytes from a unit that ran the committed ``deck`` and netlists.
+def unit_evidence(unit: dict, anchor: str, deck: bytes, includes: dict, artifacts: Path, output: str) -> tuple[bytes, str]:
+    """``output``'s bytes and the stdout text from a unit that ran the committed ``deck`` and netlists.
 
     A unit that did not, or whose output does not match its recorded digest,
     is refused outright (``SystemExit``); one that did not pass or brought

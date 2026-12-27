@@ -296,7 +296,10 @@ def read_state(data: bytes) -> tuple[float, dict[str, float]]:
     if len(last) != width:
         raise ValueError("state file is truncated")
     values = struct.unpack(f"<{len(names)}d", last)
-    return values[0], {n[2:-1]: v for n, v in zip(names, values) if n.startswith("v(")}
+    nodes = {n[2:-1]: v for n, v in zip(names, values) if n.startswith("v(")}
+    if not nodes:
+        raise ValueError("state file holds no node voltages")
+    return values[0], nodes
 
 
 def tail_deck(section: str, temperature_c: int, vdd: float, clocks_a: int, clocks: int, ic: dict) -> str:
