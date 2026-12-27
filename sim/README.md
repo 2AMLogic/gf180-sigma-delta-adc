@@ -7,7 +7,7 @@ Testbenches and PVT corner results (ngspice).
 | `behavioral/` | ideal-loop model and its records (`behavioral/README.md`): `python3 -I sim/behavioral/modulator_check.py`, standard library only, no SPICE |
 | `analysis/` | waveform and spectrum reductions with unit tests: non-overlap deadtime, integrator settling, closed-loop DAC step, integrator swing (row 2.9), bitstream to PCM through the DR-0003 chain, coherent SNDR/ENOB/SFDR (DR-0001 §4), analytic 125 C noise budget (DR-0001 §3) |
 | `clkgen/`, `comparator/`, `ota/` | transistor-level benches (`testbench/`) and append-only 45-point records (`records/`), including the loaded OTA linear range that the row 2.9 swing check needs and the comparator trip-region brackets (`comparator_trip`) |
-| `modulator/` | closed-loop benches on the assembled modulator: DAC step sign (`sd_mod`, one nominal point), `sd_mod` against `sd_mod_fast` from reset (`equiv_*`, three anchor points, over 120-clock windows and over the row 2.9 tone's first half-wave: `equiv_dc`, `equiv_tone`, `equiv_dc_fine`, `equiv_tone_half`), the row 2.9 swing record (`swing_tone`, 135 PVT x MIM points) and the PCM capture decks for the FFT record (`pcm_capture_*`, three anchors, whose fleet launch the batch budget refused on 2026-12-26) |
+| `modulator/` | closed-loop benches on the assembled modulator: DAC step sign (`sd_mod`, one nominal point), `sd_mod` against `sd_mod_fast` from reset (`equiv_*`, three anchor points, over 120-clock windows and over the row 2.9 tone's first half-wave: `equiv_dc`, `equiv_tone`, `equiv_dc_fine`, `equiv_tone_half`), the row 2.9 swing record (`swing_tone`, 135 PVT x MIM points) and the PCM capture decks for the FFT record (`pcm_capture_*`, three anchors, one decision and the comparator's input per clock; the batch budget refused their fleet launch on 2026-12-26 and 27) |
 | `harness/` | generic sim-harness-core scaffold (`harness/README.md`); not used by the benches above, because multi-corner grids go through `klt sim` |
 
 ## Running a sub-block bench
@@ -194,8 +194,11 @@ windows report no fast-deck decision against its own `x2` outside ±5 mV at the
 three anchors, at every step run. The 2048-clock `equiv_tone_half` record
 extends that count over the row 2.9 tone's first half-wave, through its peak:
 no decision against its own `x2` at any anchor.
-Decision accuracy over the 16,384-clock
-swing run and the planned PCM capture remains unmeasured. The 55 errors that
+The PCM capture decks now read `x2` in the hold before every strobe
+("The FFT record"), so the FFT record will carry the count over its 67,584
+clocks; over 1024 clocks at the capture's own 5 ns step the count is zero at
+the three anchors (a local probe, below). Decision accuracy over the
+16,384-clock swing run remains unmeasured. The 55 errors that
 the 5 ns and 1 ns `equiv_dc` records report for the transistor clock
 generator's loop at `ss/125C/2.97V` come from the step, not from the strobe's
 shape or the comparator: with an ideal source the comparator trips within
@@ -475,6 +478,19 @@ records the PDK include as unverifiable, and `--attach <job id>` refuses it;
 attaching from an empty `-o` directory collects under the runner's own
 include digests instead.
 
+**Batch fleet, 2026-12-27.** From 01:37 UTC the `pcm_capture` launch was
+refused at every attempt of a blocking `--wait-for-capacity 600` client
+(`klt-sim-9ddc6a88ef85`, `klt-sim-6aafa15a0c51`, `klt-sim-abd55b9bf2cd`,
+`klt-sim-ee9d7dffb6e5` and the attempts after them): first the shared vCPU
+budget (96 to 208 vCPU running or reserved against 224), then the `simlong`
+slice (`BATCH_SIMLONG_MAX_VCPU` 64: 48 to 64 vCPU running; the stale
+reservations of the day before were released by 02:04 UTC and other
+launches took their place). The job is one instance of up to 32 vCPU, so it
+needs the slice below 32. `swing_tone` was not submitted again: its first
+shard (`klt-sim-646502800201`) is still `pending`, and four shards would hold
+the whole slice. Nothing ran on the shared worker beyond the single-corner
+probes above.
+
 ## Row 2.9 swing record (`swing_tone`)
 
 `swing_tone.spice` drives the fast deck with a 1 kHz, 1.6 V peak differential
@@ -489,6 +505,23 @@ marks that point incomplete. `swing_eval.from_extrema` uses the
 so it serves all three MIM sections; both integrators use the same `sd_ota`).
 The request is 135 units in 17 `simlong` jobs of 8 (`batch.job_timeout_s`
 7200): 16424 clocks cost about 46 min per unit at the nominal point.
+
+**A decision probe for the deck, not yet in it.** No waveform leaves the
+fleet, so no decision of the 16,384-clock run has been checked against its
+own `x2` (the PCM capture reads it; the swing deck cannot, the corner
+engine's control block is not ours). Five sources added to a copy of the
+deck do it with `.meas` alone (local probe, not a record; nominal point, 512
+post-reset clocks of the row 2.9 drive at the 5 ns step, 2026-12-27): a
+window `PULSE` high from 100 to 140 ns of every clock, after the latch has
+regenerated and before `phi2` integrates again; B-source ternaries that read
+`q` against VDD/2 and the sign of `x2p - x2n`; their disagreement gated by
+the window and by `|x2|` above 5 mV; and `.meas MAX` of that signal and of
+its product with `|x2|`. Both maxima read 0 (no decision against `x2` by more
+than 5 mV in 512 clocks); with the sign source inverted, the control reads
+1 and 43.6 mV, so the probe is live. The 552 clocks took 66 to 67 s on the
+shared host in both runs. The sources sense voltages and load nothing.
+Carrying the two cards in the request's `measurements` needs the recorder's
+acquisition check to admit reports without them (the archived shards).
 
 Both archived shards predate the endpoint measurement. Their observed
 extrema already exceed the 70 % limit on each `x1` node at all 16 points.
@@ -537,11 +570,20 @@ deck-list request (`--check` is a unit test). Each deck is `sd_mod_fast`
 under the DR-0001 drive, a 1 kHz differential sine at -3 dBFS (0 dBFS is the
 2.0 V reference span, so 1.4159 V peak) that starts at a rising zero crossing
 when the reset is released, at the `swing_tone` deck's 5 ns largest step. A
-control block runs the transient, resamples the latch `q` once per clock
-period (`linearize`) and writes `bits.txt` (`wrdata`): sample `s` of that
-file is taken at `s` clock periods and reads the decision of strobe `s - 1`,
-which the latch holds until the next strobe. One settled bit per clock leaves
-the simulator, 16.5 ms of circuit in 8 kB. The control block ends in
+control block runs the transient, resamples the latch `q` and the comparator
+input `x2` every 24.4140625 ns, a tenth of the clock period (`linearize`,
+which interpolates on the `.tran` step), and writes `bits.txt` (`wrdata`):
+row `10 s` of that file is taken at `s` clock periods and reads the decision
+of strobe `s - 1`, which the latch holds until the next strobe; row
+`10 (s - 1) + 1` reads `x2` 24.414 ns into that strobe's clock, in the hold
+between `phi2` falling (22.95 ns) and `phi1` strobing (28.19 ns). `wrdata`
+repeats the time before each vector, so a row is `<time> <v(q)> <time>
+<v(x2)>`. One settled bit and one held voltage per clock leave the
+simulator, 16.5 ms of circuit in about 55 MB (the decks wrote 8 kB of
+decisions alone until 2026-12-27). Of the grids that print exactly in the
+deck's seven decimals, a tenth is the coarsest that puts a row in the hold,
+so every clock edge and the record's end fall on the grid. The control block
+ends in
 `quit`: under `ngspice -b` a deck whose control block says `run` and that
 also carries a `.tran` card simulates the transient twice, the second time
 for nothing, and these decks did until 2026-12-26 (the 422-clock probe's
@@ -557,10 +599,18 @@ modulator netlist is reached through the link `testbench/sd_mod.spice`. The
 `.meas` cards (capture end, both integrators' envelopes and the mean VDD
 current, for row 2.8) are in each unit's stdout.
 
-`analysis/pcm_eval.capture_bits` reads the file: one decision per row at
-VDD/2, samples at or before the reset release dropped, a row off the clock
-grid (a dropped or repeated sample) and a read between 0.1 and 0.9 VDD
-refused. `capture_figures` grades it through `figures`. `sim/record_pcm.py`
+`analysis/pcm_eval.capture` reads the file: one decision per clock at VDD/2,
+from every tenth row; the two times of a row must agree; samples at or before
+the reset release are dropped; a row off the grid (a dropped or repeated
+sample), a read between 0.1 and 0.9 VDD and a file that carries the
+comparator's input on fewer than two rows per clock are refused.
+`capture_bits` returns the decisions alone and refuses a four-column file;
+`decision_errors` counts, as `equiv_eval` does, the decisions that a deck
+makes against its own `x2` by more than 5 mV, with the largest `|x2|` among
+them, and `capture_figures` grades the decisions through `figures` and
+carries both counts (`n/a` in a two-column file). The read is 3.78 ns before
+the strobe, so the latch's kickback onto `x2`, 11 to 13 mV over the
+regeneration, is not in it. `sim/record_pcm.py`
 is the record's reduction (NumPy and SciPy, like the decimator model; the
 command is in its docstring). It verifies the committed decks and request
 against the generator, binds each unit to them and to the committed netlists
@@ -568,11 +618,27 @@ through the report's digests and `bits.txt` to its recorded digest, and
 marks a unit incomplete that did not pass, brought no capture home, stopped
 before the record's end or holds another clock count. The record names the
 drive, MIM section, analog transient, digital discard, retained words,
-coherent bin and decimator revision (the behavioral model, the pinned RTL
-and the reduction modules by digest) beside the figures. No limit is
-applied: the SNDR, ENOB and SFDR rows are proposed. `test_record_pcm.py`
-exercises it on synthetic captures of the record's length; no real capture
-of that length exists.
+coherent bin, decimator revision (the behavioral model, the pinned RTL
+and the reduction modules by digest) and the decision accounting beside the
+figures, `decision_errors` and `decision_error_max_abs_x2_v` among them. No
+limit is applied: the SNDR, ENOB and SFDR rows are proposed.
+`test_record_pcm.py` exercises it on synthetic captures of the record's
+length; no real capture of that length exists.
+
+**Local probe, not a record** (dispatch host, ngspice 47, `num_threads` 1,
+`klt sim` with the `local` backend, two workers, 2026-12-27): the three decks
+at 1024 post-reset clocks with and without the `x2` column, from the same
+generator. The decisions are identical at every anchor, clock for clock, and
+the latch voltages agree to the printed digit apart from rounding of about
+1e-17 V, so the finer `linearize` grid and the second vector change nothing
+the record grades; each file holds 10,641 rows, the record's end on the
+grid, with no extra row. No deck decides against its own `x2` at the three
+anchors over 1024 clocks at the capture's 5 ns step, and no read is
+unresolved. The `x2` read 24.414 ns into each clock is within 1.6 µV of
+`x2` at the strobe (nominal anchor, 128 clocks, every raw sample of a run
+that saved `x2`, `phi1` and `phi2`), so the hold's own settling is not in
+the read either. The 1024-clock decks took 117 to 127 s each, 2 to 4 s more
+than the two-column ones.
 
 **Local probe, not a record** (dispatch host, ngspice 47, `num_threads` 1,
 2026-12-26, before the `quit`: a double run). The three decks over 422
@@ -611,6 +677,9 @@ it needs a fleet launch (below).
 
 `analysis/pcm_eval.py` (modulator FFT, with `analysis/noise_budget.py` beside
 it) grades synthetic data and the local captures above; no record exists.
+Its `decision_errors` is the FFT record's account of the comparator: the
+decisions the fast deck makes against its own input over the whole capture,
+which the `equiv_*` records establish only over their windows.
 The `sndr_with_noise_budget_db` figure is a simulated quantization+distortion
 residual plus analytic estimates and allocations, not a simulated total.
 The budget added sums five rows of the DR-0001 §3 table: first-integrator
@@ -693,5 +762,6 @@ transistor clock generator. The short overlap with `sd_mod` is characterized abo
   `swing_tone` points. All 16 lack endpoint
   measurements and the remaining 119 lack any capture. Full-interval swing
   coverage, other drive cases and the FFT record are pending. The FFT decks
-  are validated over 422 clocks only, and the fleet refused their launch
+  are validated over 1024 clocks only (the decisions against the comparator
+  input over that window), and the fleet refused their launch
   (above). Spec rows 1.x and 2.x stay pending.

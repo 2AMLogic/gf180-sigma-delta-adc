@@ -16,7 +16,9 @@ digests, and binds ``bits.txt`` to its recorded digest.  A unit must have
 passed, brought its capture home, reached the record's end and held 67,584
 post-reset decisions; anything else is incomplete.  The capture is graded
 through ``analysis/pcm_eval``: the DR-0003 chain (CIC4 divide by 32, 53-tap
-FIR divide by 4) on its last 512 retained words, coherent at bin 16.
+FIR divide by 4) on its last 512 retained words, coherent at bin 16, and the
+deck's decisions are counted against the comparator input the capture reads
+in the hold before each strobe (``decision_errors``).
 
 No limit is applied: the SNDR, ENOB and SFDR rows of the spec are proposed.
 ``sndr_with_noise_budget_db`` is an estimate, a simulated quantization and
@@ -48,9 +50,10 @@ from record_subblocks import per_shard, scrub, sha, shard_view, text  # noqa: E4
 # the .meas cards of the capture decks (pcm_capture.deck), in stdout
 MEAS = ("capture_end_s", "x1_max", "x1_min", "x2_max", "x2_min", "idd_avg")
 CAPTURE = "bits.txt"
-# (figure, unit, scale): completeness first, then the spectrum, then the capture's own measurements
+# (figure, unit, scale): completeness first, then the deck's decisions against its own input, the spectrum and the capture's own measurements
 FIGURES = [
     ("clocks", "", 1), ("record_words", "", 1), ("tone_bin", "", 1), ("capture_end_s", "ms", 1e3),
+    ("decision_errors", "", 1), ("decision_error_max_abs_x2_v", "mV", 1e3),
     ("qd_sndr_db", "dB", 1), ("qd_enob_bits", "bits", 1), ("qd_sfdr_db", "dB", 1), ("spur_hz", "kHz", 1e-3),
     ("noise_budget_v2", "V^2", 1), ("sndr_with_noise_budget_db", "dB", 1),
     ("x1_max", "V", 1), ("x1_min", "V", 1), ("x2_max", "V", 1), ("x2_min", "V", 1), ("idd_avg", "mA", 1e3),
@@ -99,7 +102,8 @@ def grade(unit: dict, deck: bytes, includes: dict, artifacts: Path, vdd: float) 
     end = meas["capture_end_s"]
     if end is None or end < required:
         raise ValueError(f"capture_end_s={end} (requires {required} s)")
-    out = pcm_eval.capture_figures(text(data), vdd, pcm_capture.RESET_S, pcm_capture.RECORD_WORDS)
+    out = pcm_eval.capture_figures(text(data), vdd, pcm_capture.RESET_S, pcm_capture.RECORD_WORDS,
+                                   steps=pcm_capture.CAPTURE_STEPS)
     if out["clocks"] != pcm_capture.CLOCKS:
         raise ValueError(f"{out['clocks']} post-reset clocks (requires {pcm_capture.CLOCKS})")
     out.update(meas)
@@ -189,7 +193,13 @@ def main(report_path: str, artifacts_dir: str | None = None, records: Path | Non
         "0 dBFS is the 2.0 V reference span), rising zero crossing at the reset release; "
         "`mimcap_typical` at typical/27C/3.30V, ss/125C/2.97V and ff/-40C/3.63V",
         f"- **Analog transient**: {pcm_capture.CLOCKS} post-reset clocks, {stop_ms:.7f} ms at the 5 ns largest step; "
-        "one settled decision per clock leaves the simulator",
+        "one settled decision and one held comparator input per clock leave the simulator",
+        "- **Decision accounting**: the capture also reads the comparator's input `x2` once per clock, "
+        f"{pcm_capture.ns(pcm_capture.STROBE_READ_S)} into the strobe's clock, in the hold between `phi2` falling "
+        f"({pcm_capture.ns(pcm_capture.HOLD_S)}) and `phi1` strobing ({pcm_capture.ns(pcm_capture.STROBE_S)}); "
+        "`decision_errors` counts the decisions this deck makes against its own `x2` by more than "
+        f"{pcm_eval.TRIP_V * 1e3:g} mV (the `equiv_*` trip region) and `decision_error_max_abs_x2_v` is the "
+        "largest `|x2|` so misdecided. The latch's kickback onto `x2` is not in the read",
         f"- **Digital**: DR-0003 chain, CIC4 divide by 32 and 53-tap FIR divide by 4; {pcm_eval.SETTLE_WORDS} words "
         f"discarded, {pcm_capture.RECORD_WORDS} retained; coherent tone bin "
         f"{int(round(1000.0 * pcm_capture.RECORD_WORDS / pcm_eval.F_OUT))} of {pcm_capture.RECORD_WORDS} "
