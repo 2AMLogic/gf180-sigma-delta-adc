@@ -1,22 +1,17 @@
-* Row 2.9 integrator swing from reset at the tone's positive peak, with the deck's comparator
-* decisions accounted: swing_decision.spice with the sine at +1.6 V differential (phase 90 deg) when
-* the reset is released instead of at a rising zero crossing (nothing else differs; spec row 2.9's B
-* check starts the tone at a rising zero crossing and at either peak). Deck: sd_mod_fast (ideal
-* phases, sim/modulator/ideal_clk.py). Drive: a 1 kHz differential sine of 1.6 V peak (-2 dBFS,
-* row 2.7) that runs from t = 0 at its +1.6 V peak: ngspice 47 applies a SIN's phase only at a
-* zero delay (with the 9785.625 ns delay it drops the phase; a probe, not a record), and at the reset
-* release, 9.7856 us later, the sine is 3.52 deg past that peak. The integrators are held in reset
-* until 9785.625 ns (after 40 clocks); the record runs 2^14 clocks from there;
+* Row 2.9 integrator swing from reset at the tone's positive peak. The two sine sources are
+* the only change from swing_decision.spice. Deck: sd_mod_fast (ideal phases, sim/modulator/ideal_clk.py).
+* The 1 kHz differential sine (1.6 V peak, -2 dBFS, row 2.7) uses SIN(offset amplitude frequency
+* delay damping phase). The delay ends at reset release (9785.625 ns, after 40 clocks), where
+* phase 90 deg gives +1.6 V differential. The record runs 2^14 clocks from there;
 * swing_peak_pos.request.json states the 135 PVT x MIM points and the limits. The envelope
 * is taken by .meas over every sample from the reset release on, startup included
 * (sim/analysis/swing_eval.from_extrema); the mean VDD current is kept for row 2.8 accounting.
-* Decision probe: no waveform leaves the fleet, so the decisions are read by .meas alone. A window
-* is high from 100 to 140 ns of every clock, after the latch has regenerated on phi1 (28.19 ns) and
-* before phi2 integrates again (150.18 ns), while x2 holds. derr is 1 there when the latch q disagrees
-* with the sign of the deck's own x2 by more than 5 mV (sim/analysis/equiv_eval.TRIP_V; inside that
-* trip region the sign source follows q, so no error is flagged); derrx weighs it by |x2|. The
-* request takes the maximum of each over the graded window. The sources sense voltages and load
-* nothing, so the extrema are swing_tone.spice's.
+* The probe compares q > VDD/2 with the sign of x2 from 100 to 140 ns of each clock, between
+* the phi1 strobe (28.19 ns) and phi2 integration (150.18 ns). It checks the late-window
+* threshold only. A resolved decision also requires a rail check and the input at the strobe.
+* Within the 5 mV trip region (sim/analysis/equiv_eval.TRIP_V) the sign source follows q.
+* Outside it, derr gates a disagreement by the window and derrx weights it by |x2|. The request
+* takes the maximum of each. The sources sense voltages without loading the nodes.
 .include "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice"
 .include "../../../design/netlist/sd_mod.spice"
 .include "sd_mod_ideal_clk.spice"
@@ -24,8 +19,8 @@ Vdd vdd 0 3.3
 Vcm vcm 0 1.65
 Vrefp refp 0 2.65
 Vrefn refn 0 0.65
-Vinp vinp 0 SIN(1.65 0.8 1k 0 0 90)
-Vinn vinn 0 SIN(1.65 -0.8 1k 0 0 90)
+Vinp vinp 0 SIN(1.65 0.8 1k 9785.625n 0 90)
+Vinn vinn 0 SIN(1.65 -0.8 1k 9785.625n 0 90)
 Vclku clku 0 PULSE(0 1 20.0n 0.2n 0.2n 121.8703125n 244.140625n)
 Bclk clk 0 V=v(vdd)*v(clku)
 Iba1 vdd ib1 20u

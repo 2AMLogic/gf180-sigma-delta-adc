@@ -19,7 +19,8 @@ three anchor points, not a PVT grid; the ``swing_*`` benches are the 45 PVT
 points at each of the three MIM sections, ``swing_tone`` and
 ``swing_decision`` on the row 2.9 drive from a rising zero crossing,
 ``swing_peak_pos`` and ``swing_peak_neg`` from its two peaks.  The decks of
-the last three also read every decision against the deck's own ``x2``.
+the last three also compare the latch threshold with the sign of the deck's
+own ``x2`` in the hold window of each clock.
 ``equiv_tone_half`` grades the first 2048 clocks of the row 2.9 drive from a
 decimated waveform and refuses a capture the worker did not decimate as its
 request asks.
@@ -195,11 +196,11 @@ SWING = [(f"{n}_{k}_v", "V", 1, None, None) for n in swing_eval.NODES for k in (
     (f"{k}_max_v", "V", 1, None, None) for k in swing_eval.INTEGRATORS] + [
     (f"{k}_vdd_frac", "", 1, None, swing_eval.LIMIT) for k in swing_eval.INTEGRATORS] + [
     ("idd_avg", "mA", 1e3, None, None), ("capture_end_s", "ms", 1e3, None, None)]
-# the decision probe of the decks that carry it (sim/README.md, "Row 2.9 swing record"): the
-# latch's decision against the sign of the deck's own x2 by more than 5 mV, read in the hold of
-# every clock. A count is not available to .meas alone: the flag is 1 when any clock errs, and
-# the second figure is the largest |x2| among them (0 when there is none).
-DECISION = [("decision_error_flag", "", 1, None, 0), ("decision_error_max_abs_x2_v", "mV", 1e3, None, None)]
+# The probe measures the maximum windowed threshold disagreement and its product with |x2|.
+# A disagreement on a window edge can give a fractional flag.
+DECISION_FLAG = "decision_error_flag"
+DECISION_AMPLITUDE = "decision_error_max_abs_x2_v"
+DECISION = [(DECISION_FLAG, "", 1, None, 0), (DECISION_AMPLITUDE, "mV", 1e3, None, None)]
 # benches whose figures come from the waveform: (reduction, figures)
 WAVEFORM = {"clkgen": (clkgen_eval.evaluate, CLKGEN),
             "ota_settle": (settling_eval.evaluate, SETTLE),
@@ -313,10 +314,16 @@ def corner_measurements(corner, specs, *, regrade_limits=False):
         value = m.get("value")
         if value is not None and (type(value) not in (float, int) or not math.isfinite(value)):
             raise ValueError(f"invalid {name} value")
-        values[name] = value
         limits = spec.get("limits", {})
-        if (m.get("status") not in accepted_statuses or value is None
-                or ("min" in limits and value < limits["min"]) or ("max" in limits and value > limits["max"])):
+        missed_limit = value is not None and (("min" in limits and value < limits["min"])
+                                              or ("max" in limits and value > limits["max"]))
+        status = m.get("status")
+        if name in (DECISION_FLAG, DECISION_AMPLITUDE):
+            # klt reports a positive flag as a limit failure. Both maxima must still be measured.
+            if value is None or value < 0 or (status != "pass" and not (status == "fail" and missed_limit)):
+                raise ValueError(f"invalid {name} (status={status}, value={value})")
+        values[name] = value
+        if status not in accepted_statuses or value is None or missed_limit:
             fails.append(name)
     return values, fails
 
@@ -622,21 +629,24 @@ def main(block: str, report_path: str, range_report: Path | None = None, superse
                  " sections is not established.",
                  f"- **OTA range input**: `{range_name}` sha256 `{range_digest}`"]
     if block in SWING_DECISION:
-        head += ["- **Decision probe**: the deck reads its latch `q` in the hold of every clock against the"
-                 " sign of its own `x2`; `decision_error_flag` is 1 when any clock decides against it by"
-                 " more than 5 mV and `decision_error_max_abs_x2_v` is the largest `|x2|` among those"
-                 " clocks. A count is not available to `.meas` alone. Inside the 5 mV trip region"
-                 " nothing is flagged (spec row 3.6 assigns no decision there)."]
-        flagged = [k for k, (v, _, _) in points.items() if v.get("decision_error_flag")]
-        clean = [k for k, (v, _, _) in points.items() if v.get("decision_error_flag") == 0]
-        unmeasured = [k for k in grid if k not in clean and k not in flagged]
-        head.append(f"- **Decisions against the deck's own `x2` by more than 5 mV**: none at"
-                    f" {len(clean)} points; some at {len(flagged)} points"
-                    + (f" (largest `|x2|` {max(points[k][0]['decision_error_max_abs_x2_v'] for k in flagged) * 1e3:.4g} mV"
-                       f" at {label(max(flagged, key=lambda k: points[k][0]['decision_error_max_abs_x2_v']))})"
-                       if flagged else "")
-                    + f"; unmeasured or incomplete at {len(unmeasured)} points"
-                    + (f" ({', '.join(label(k) for k in unmeasured)})" if len(unmeasured) <= 8 else ""))
+        head.append("- **Decision probe**: the probe compares `q > VDD/2` with the sign of `x2`"
+                    " from 100 to 140 ns of each clock when `|x2|` exceeds 5 mV. A resolved decision"
+                    " requires a separate rail validity check and the input at the strobe."
+                    " `decision_error_flag` is the maximum windowed disagreement and"
+                    " `decision_error_max_abs_x2_v` is the maximum of that signal times `|x2|`."
+                    " These maxima give no count of individual clocks.")
+        flagged = [k for k in grid if k in points and points[k][0][DECISION_FLAG] > 0]
+        unmeasured = [k for k in grid if k not in points]
+        clean = len(grid) - len(unmeasured) - len(flagged)
+        summary = f"- **Late-window threshold disagreements by point**: {clean} without, {len(flagged)} with"
+        if flagged:
+            peak = max(flagged, key=lambda k: points[k][0][DECISION_AMPLITUDE])
+            amplitude = points[peak][0][DECISION_AMPLITUDE] * 1e3
+            summary += f" (maximum windowed `|x2|` {amplitude:.4g} mV at {label(peak)})"
+        summary += f", {len(unmeasured)} unmeasured or incomplete"
+        if 0 < len(unmeasured) <= 8:
+            summary += f" ({', '.join(label(k) for k in unmeasured)})"
+        head.append(summary)
     if block == "equiv_tone_half":
         # the acquisition is part of the figures: say what the capture holds
         decimate = request["options"]["waveform_decimate"]

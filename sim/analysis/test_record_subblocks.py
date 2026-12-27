@@ -292,8 +292,25 @@ class RecorderReadsOnceTest(RecorderFixture):
         self.assertEqual(sorted(p.name for p in (self.root / "sim").rglob("*.md")), [])
 
 
+class SwingSourceTest(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("ngspice"), "requires ngspice")
+    def test_differential_voltage_at_reset_release(self):
+        """Run the actual source cards without the PDK or the rest of the modulator."""
+        testbench = REPO / "sim" / "modulator" / "testbench"
+        for bench, expected in (("swing_decision", 0.0), ("swing_peak_pos", 1.6), ("swing_peak_neg", -1.6)):
+            with self.subTest(bench=bench):
+                deck = (testbench / f"{bench}.spice").read_text().splitlines()
+                sources = [line for line in deck if line.startswith(("Vinp ", "Vinn ", "Vrst "))]
+                release = next(line for line in sources if line.startswith("Vrst ")).split()[5]
+                probe = "\n".join(["Swing input at reset", *sources, "Ein vin 0 vinp vinn 1",
+                                   ".tran 1n 10u", f".meas tran diff FIND v(vin) AT={release}", ".end", ""])
+                result = subprocess.run(["ngspice", "-b"], input=probe, text=True, capture_output=True, check=True)
+                measurement = next(line for line in result.stdout.splitlines() if line.startswith("diff "))
+                self.assertAlmostEqual(float(measurement.split("=")[1]), expected, places=6)
+
+
 class SwingDecisionProbeTest(RecorderFixture):
-    """The row 2.9 drive at its three start phases, with every decision read against the deck's own ``x2``."""
+    """The row 2.9 start phases and the late-window threshold comparison against ``x2``."""
 
     ANCHORS = (("typical", 27, 3.3), ("ss", 125, 2.97), ("ff", -40, 3.63))
     SHARD = "20261227-074635-3b162c8-swing_tone.report.json.gz"
@@ -312,8 +329,7 @@ class SwingDecisionProbeTest(RecorderFixture):
 
     def test_the_probe_decks_are_the_swing_deck_plus_the_probe_and_their_start_phase(self):
         """``swing_decision.spice`` is ``swing_tone.spice`` with five sources that sense voltages and load
-        nothing, and two more saved vectors; the peak decks change the two sine sources only, to a
-        zero delay and a phase."""
+        nothing, and two more saved vectors. Only the sine sources change in the peak decks."""
         testbench = REPO / "sim" / "modulator" / "testbench"
         tone = self.cards(testbench / "swing_tone.spice")
         decision = self.cards(testbench / "swing_decision.spice")
@@ -325,17 +341,12 @@ class SwingDecisionProbeTest(RecorderFixture):
         self.assertIn('.include "sd_mod_ideal_clk.spice"', decision)
         for name, deg in (("swing_peak_pos.spice", "90"), ("swing_peak_neg.spice", "270")):
             peak = self.cards(testbench / name)
-            changed = [i for i, (a, b) in enumerate(zip(decision, peak)) if a != b]
-            self.assertEqual(len(changed), 2, "only the two sine sources may differ")
-            for i in changed:
-                # the phase needs a zero delay (ngspice drops it otherwise), so the sine is past
-                # its peak by the reset release's share of the 1 kHz period
-                self.assertTrue(decision[i].endswith(" 1k 9785.625n)"), decision[i])
-                self.assertEqual(peak[i], decision[i].replace(" 1k 9785.625n)", f" 1k 0 0 {deg})"))
+            # SIN(offset amplitude frequency delay damping phase), with the delay at reset release.
+            self.assertEqual(peak, [line.replace(" 1k 9785.625n)", f" 1k 9785.625n 0 {deg})")
+                                    for line in decision])
         self.assertIn('Vinp vinp 0 SIN(1.65 0.8 1k 9785.625n)', tone)
-        offset = f"the sine is {9785.625e-9 * 1e3 * 360:.2f} deg past that peak"
-        for name in ("swing_peak_pos.spice", "swing_peak_neg.spice"):
-            self.assertIn(offset, (testbench / name).read_text())
+        release = next(line for line in decision if line.startswith("Vrst ")).split()[5]
+        self.assertEqual(float(release.rstrip("n")) * 1e-9, record_subblocks.equiv_eval.RESET_S)
 
     def test_the_requests_carry_the_two_cards_and_the_anchor_copies_differ_in_corners_and_batch_only(self):
         testbench = REPO / "sim" / "modulator" / "testbench"
@@ -405,11 +416,11 @@ class SwingDecisionProbeTest(RecorderFixture):
         rc, text = self.grade("swing_decision", self.probe_report())
         self.assertEqual(rc, 1)
         self.assertIn("**Verdict**: FAIL (3/135 points, 3 with a missed limit, 132 run problems)", text)
-        self.assertIn("- **Decision probe**: the deck reads its latch `q`", text)
+        self.assertIn("the probe compares `q > VDD/2` with the sign of `x2`", text)
+        self.assertIn("rail validity", text)
         self.assertIn("sine of 1.6 V peak) starting from a rising zero crossing at the reset release", text)
-        self.assertIn("**Decisions against the deck's own `x2` by more than 5 mV**: none at 2 points;"
-                      " some at 1 points (largest `|x2|` 12.5 mV at ss/125C/2.97V); unmeasured or"
-                      " incomplete at 132 points", text)
+        self.assertIn("**Late-window threshold disagreements by point**: 2 without, 1 with"
+                      " (maximum windowed `|x2|` 12.5 mV at ss/125C/2.97V), 132 unmeasured or incomplete", text)
         self.assertIn("| decision_error_flag |  |  | 0 |", text)
         self.assertNotIn("decision_error_max_abs_x2_v", text.split("## Limits")[1].split("## Range")[0])  # no limit
         rows = {line.split("|")[1].strip(): line.split("|") for line in text.splitlines()
@@ -430,7 +441,7 @@ class SwingDecisionProbeTest(RecorderFixture):
                 self.assertEqual(rc, 1, "the swing fractions still miss at these points")
                 self.assertIn(f"# {bench} PVT x MIM record", text)
                 self.assertIn(phrase, text)
-                self.assertIn("none at 3 points; some at 0 points; unmeasured or incomplete at 132 points", text)
+                self.assertIn("3 without, 0 with, 132 unmeasured or incomplete", text)
                 shutil.rmtree(self.root / "sim")
                 (self.root / "report.json").unlink()
 
@@ -439,9 +450,30 @@ class SwingDecisionProbeTest(RecorderFixture):
         rc, text = self.grade("swing_decision", self.probe_report(flags=(0.0, 0.0, 1.0), absent=(2,)))
         self.assertEqual(rc, 1)
         self.assertIn("**Verdict**: FAIL (2/135 points graded, 1 incomplete, 2 with a missed limit, 133 run problems)", text)
-        self.assertIn("none at 2 points; some at 0 points; unmeasured or incomplete at 133 points", text)
+        self.assertIn("2 without, 0 with, 133 unmeasured or incomplete", text)
         self.assertIn("INCOMPLETE (expected decision_error_flag in )", text)
         self.assertEqual(text.count("| INCOMPLETE"), 1)
+
+    def test_null_amplitude_excludes_both_zero_and_positive_flags_from_the_totals(self):
+        report = self.probe_report(flags=(0.0, 1.0, 0.0))
+        for corner in report["corners"][:2]:
+            corner["measurements"][-1].update(value=None, status="error")
+        rc, text = self.grade("swing_decision", report)
+        self.assertEqual(rc, 1)
+        self.assertIn("1/135 points graded, 2 incomplete, 1 with a missed limit, 134 run problems", text)
+        self.assertIn("1 without, 0 with, 134 unmeasured or incomplete", text)
+        self.assertEqual(text.count("| INCOMPLETE (invalid decision_error_max_abs_x2_v"), 2)
+
+    def test_failed_probe_measurements_are_incomplete_even_with_numeric_values(self):
+        report = self.probe_report(flags=(0.0, 0.5, 0.0))
+        report["corners"][0]["measurements"][-2].update(status="error")
+        report["corners"][2]["measurements"][-1].update(status="error")
+        rc, text = self.grade("swing_decision", report)
+        self.assertEqual(rc, 1)
+        self.assertIn("0 without, 1 with (maximum windowed `|x2|` 6.25 mV at ss/125C/2.97V)", text)
+        self.assertIn("134 unmeasured or incomplete", text)
+        self.assertIn("| INCOMPLETE (invalid decision_error_flag", text)
+        self.assertIn("| INCOMPLETE (invalid decision_error_max_abs_x2_v", text)
 
     def test_the_swing_bench_without_the_probe_grades_no_decision_figure(self):
         self.assertNotIn("swing_tone", record_subblocks.SWING_DECISION)
