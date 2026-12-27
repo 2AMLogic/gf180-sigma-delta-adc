@@ -7,7 +7,7 @@ Testbenches and PVT corner results (ngspice).
 | `behavioral/` | ideal-loop model and its records (`behavioral/README.md`): `python3 -I sim/behavioral/modulator_check.py`, standard library only, no SPICE |
 | `analysis/` | waveform and spectrum reductions with unit tests: non-overlap deadtime, integrator settling, closed-loop DAC step, integrator swing (row 2.9), bitstream to PCM through the DR-0003 chain, coherent SNDR/ENOB/SFDR (DR-0001 §4), analytic 125 C noise budget (DR-0001 §3) |
 | `clkgen/`, `comparator/`, `ota/` | transistor-level benches (`testbench/`) and append-only 45-point records (`records/`), including the loaded OTA linear range that the row 2.9 swing check needs and the comparator trip-region brackets (`comparator_trip`) |
-| `modulator/` | closed-loop benches on the assembled modulator: DAC step sign (`sd_mod`, one nominal point), `sd_mod` against `sd_mod_fast` from reset (`equiv_*`, three anchor points, over 120-clock windows and over the row 2.9 tone's first half-wave), the row 2.9 swing record (`swing_tone`, 135 PVT x MIM points) and the PCM capture decks for the FFT record (`pcm_capture_*`, three anchors, whose fleet launch the batch budget refused on 2026-12-26) |
+| `modulator/` | closed-loop benches on the assembled modulator: DAC step sign (`sd_mod`, one nominal point), `sd_mod` against `sd_mod_fast` from reset (`equiv_*`, three anchor points, over 120-clock windows and over the row 2.9 tone's first half-wave: `equiv_dc`, `equiv_tone`, `equiv_dc_fine`, `equiv_tone_half`), the row 2.9 swing record (`swing_tone`, 135 PVT x MIM points) and the PCM capture decks for the FFT record (`pcm_capture_*`, three anchors, whose fleet launch the batch budget refused on 2026-12-26) |
 | `harness/` | generic sim-harness-core scaffold (`harness/README.md`); not used by the benches above, because multi-corner grids go through `klt sim` |
 
 ## Running a sub-block bench
@@ -191,9 +191,9 @@ the repeat decision reverts only at 0 mV.
 `sd_mod_fast`, whose ideal phases strobe the comparator through independent
 sources, so the solver steps through the strobe's edges; the 120-clock `equiv`
 windows report no fast-deck decision against its own `x2` outside ±5 mV at the
-three anchors, at every step run. The 2048-clock `equiv_tone_half` bench
-extends that count over the row 2.9 tone's first half-wave, through its peak;
-it has no record until the fleet launches it.
+three anchors, at every step run. The 2048-clock `equiv_tone_half` record
+extends that count over the row 2.9 tone's first half-wave, through its peak:
+no decision against its own `x2` at any anchor.
 Decision accuracy over the 16,384-clock
 swing run and the planned PCM capture remains unmeasured. The 55 errors that
 the 5 ns and 1 ns `equiv_dc` records report for the transistor clock
@@ -434,6 +434,47 @@ and 33 % and the differential ones by 0.05 % and 0.05 %: the reference's
 switched common-mode transient follows its generator's edges, as in the
 120-clock windows.
 
+**2048 clocks at 0.25 ns**
+([fleet record](modulator/records/20261227-010206-ff6b869-equiv_tone_half.md),
+job `klt-sim-83c334c612f0` on an `m6i.4xlarge`, 4498 to 4946 s per unit,
+1.22 to 1.29 million decimated samples each). Over the tone's first
+half-wave through its 1.6 V peak neither deck decides against its own `x2`
+at any anchor, and no read is unresolved. The decks part inside the trip
+region (first disagreement at `|x2|` 0.65, 0.03 and 0.45 mV, after 306, 4
+and 169 shared clocks) and then run different patterns: 339, 489 and 381
+decisions differ. Through the shared clocks the settled states differ by at
+most 0.14 and 1.25 mV (`x1`, `x2`; nominal), 0.60 and 0.22 mV (slow) and
+0.20 and 0.49 mV (fast); the nominal `x2` figure misses the 1 mV limit.
+The reference's envelopes reach 1.17 to 1.32 Vpp on the `x1` nodes and 2.34
+to 2.57 Vpp differentially, the range the 16,384-clock `swing_tone` shards
+measure. The fast deck's differential envelopes are within 0.84 % and
+2.4 % (nominal), 1.6 % and 4.4 % (slow) and 1.2 % and 1.6 % (fast) of them;
+its `x1` node envelopes within 0.69 % and 2.3 % (nominal), 1.9 % and 1.2 %
+(slow) and 6.6 % and 9.7 % (fast); its `x2` node envelopes within 7.1 %
+and 6.4 % (nominal), 0.6 % and 6.3 % (slow) and 24 % and 32 % (fast). Seven
+node limits and the nominal `x2_diff_max_v` are missed; the verdict is FAIL
+on those. The 512-clock probes reproduce the nominal and fast rows over
+their shared clocks (306 and 169 matched clocks, 1.25 and 0.49 mV). The
+generator's strobe is 4.85 to 5.10 ns later than the ideal phases at the
+slow anchor and 2.60 to 2.75 ns earlier at the fast one.
+
+**Batch fleet, 2026-12-26.** Between 23:06 and 23:53 UTC every launch was
+first refused with `batch_no_capacity` (`shared_vcpu_budget`: 80 to 96 vCPU
+running and 128 to 224 vCPU reserved against 224, the oldest launch
+reservations 45 h old; [2am#10366](https://github.com/2AMLogic/2am/issues/10366)
+tracks the stale holds). With `--wait-for-capacity 600`,
+`equiv_tone_half` launched on its fifth attempt at 23:33:33 UTC
+(`klt-sim-83c334c612f0`, an `m6i.4xlarge`). The `swing_tone` client's first
+shard was uploaded (`klt-sim-646502800201`) but not launched, and the other
+sixteen stayed `pending` when its wait ran out; a later increment re-runs the
+same `--submit-only` command. `pcm_capture` was refused through two
+600 s waits (`klt-sim-77b96c399e61`, `klt-sim-77b6a0fabc45`; nothing
+launched). Nothing beyond the single-corner probes above ran on the shared
+worker. A `--submit-only` receipt written by a shell without `$PDK_ROOT`
+records the PDK include as unverifiable, and `--attach <job id>` refuses it;
+attaching from an empty `-o` directory collects under the runner's own
+include digests instead.
+
 ## Row 2.9 swing record (`swing_tone`)
 
 `swing_tone.spice` drives the fast deck with a 1 kHz, 1.6 V peak differential
@@ -646,7 +687,10 @@ transistor clock generator. The short overlap with `sd_mod` is characterized abo
 - Ideal references, common-mode voltage, supply and bias current.
 - The assembled modulator has the DAC step sign check at one nominal point,
   the `equiv_dc`, `equiv_tone` and `equiv_dc_fine` records at three anchors
-  over 120 clocks, and archived extrema at 16 of 135 `swing_tone` points. All 16 lack endpoint
+  over 120 clocks, the `equiv_tone_half` record over the row 2.9 tone's first
+  half-wave (the negative half-wave, the other 42 PVT points and the other
+  MIM sections are not compared), and archived extrema at 16 of 135
+  `swing_tone` points. All 16 lack endpoint
   measurements and the remaining 119 lack any capture. Full-interval swing
   coverage, other drive cases and the FFT record are pending. The FFT decks
   are validated over 422 clocks only, and the fleet refused their launch

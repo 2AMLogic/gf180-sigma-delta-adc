@@ -43,7 +43,6 @@ sys.path.insert(0, str(ROOT / "sim" / "analysis"))
 sys.path.insert(0, str(ROOT / "sim" / "modulator"))
 import pcm_capture  # noqa: E402
 import pcm_eval  # noqa: E402
-import spectrum  # noqa: E402
 from record_subblocks import per_shard, scrub, sha, shard_view, text  # noqa: E402
 
 # the .meas cards of the capture decks (pcm_capture.deck), in stdout
@@ -184,9 +183,9 @@ def main(report_path: str, artifacts_dir: str | None = None, records: Path | Non
         f"- **Simulator**: ngspice {env.get('engine_version')} on the {env.get('engine_host')} host"
         + (f" (worker build vs client: {build})" if build else "")
         + f"; klt `{prov.get('klt_version') or env.get('klt_version')}`",
-        (f"- **Batch job**: " + ", ".join(f"`{j}`" for j in jobs) if jobs
+        ("- **Batch job**: " + ", ".join(f"`{j}`" for j in jobs) if jobs
          else "- **Batch job**: none (run locally)"),
-        "- **Stimulus**: 1 kHz differential sine at -3 dBFS ({pcm_capture.PEAK_V:.4f} V peak per side about VCM; "
+        f"- **Stimulus**: 1 kHz differential sine at -3 dBFS ({pcm_capture.PEAK_V:.4f} V peak per side about VCM; "
         "0 dBFS is the 2.0 V reference span), rising zero crossing at the reset release; "
         "`mimcap_typical` at typical/27C/3.30V, ss/125C/2.97V and ff/-40C/3.63V",
         f"- **Analog transient**: {pcm_capture.CLOCKS} post-reset clocks, {stop_ms:.7f} ms at the 5 ns largest step; "
