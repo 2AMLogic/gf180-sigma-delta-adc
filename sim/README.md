@@ -7,7 +7,7 @@ Testbenches and PVT corner results (ngspice).
 | `behavioral/` | ideal-loop model and its records (`behavioral/README.md`): `python3 -I sim/behavioral/modulator_check.py`, standard library only, no SPICE |
 | `analysis/` | waveform and spectrum reductions with unit tests: non-overlap deadtime, integrator settling, closed-loop DAC step, integrator swing (row 2.9), bitstream to PCM through the DR-0003 chain, coherent SNDR/ENOB/SFDR (DR-0001 §4), analytic 125 C noise budget (DR-0001 §3) |
 | `clkgen/`, `comparator/`, `ota/` | transistor-level benches (`testbench/`) and append-only 45-point records (`records/`), including the loaded OTA linear range that the row 2.9 swing check needs and the comparator trip-region brackets (`comparator_trip`) |
-| `modulator/` | closed-loop benches on the assembled modulator: DAC step sign (`sd_mod`, one nominal point), `sd_mod` against `sd_mod_fast` from reset (`equiv_*`, three anchor points, over 120-clock windows and over the row 2.9 tone's first half-wave: `equiv_dc`, `equiv_tone`, `equiv_dc_fine`, `equiv_tone_half`), the row 2.9 swing record (`swing_tone`, 135 PVT x MIM points) and the PCM capture decks for the FFT record (`pcm_capture_*`, three anchors, one decision and the comparator's input per clock; the batch budget refused their fleet launch on 2026-12-26 and 27) |
+| `modulator/` | closed-loop benches on the assembled modulator: DAC step sign (`sd_mod`, one nominal point), `sd_mod` against `sd_mod_fast` from reset (`equiv_*`, three anchor points, over 120-clock windows and over the row 2.9 tone's first half-wave: `equiv_dc`, `equiv_tone`, `equiv_dc_fine`, `equiv_tone_half`), the row 2.9 swing record (`swing_tone`, 135 PVT x MIM points) and the PCM capture decks for the FFT record (`pcm_capture_*`, three anchors, one decision and the comparator's input per clock; the fleet launch of 2026-12-26 was refused and the run of 2026-12-27 exceeded the job ceiling) |
 | `harness/` | generic sim-harness-core scaffold (`harness/README.md`); not used by the benches above, because multi-corner grids go through `klt sim` |
 
 ## Running a sub-block bench
@@ -39,7 +39,8 @@ acquisition definitions and can apply new grading limits. The first fleet
 shard predates that check and replays with its paired acquisition, pinned
 by the digests of the archived report and the acquisition definitions. A report
 bound to another transient is refused: the two 45-point `comparator_trip`
-records replay only with the request as it stood at 0.5 ns and at 0.1 ns.
+records replay only with the request as it stood at 0.5 ns, at 0.1 ns and
+at 0.05 ns.
 
 ```
 python3 sim/record_subblocks.py swing_tone sim/modulator/records/<shard>-swing_tone.report.json.gz \
@@ -106,9 +107,11 @@ hysteresis and error limits are those of the `comparator` bench: offset and
 hysteresis within ±1 mV, no decision wrong by more than 1 mV, every prior set.
 They are targets of the bench, not ratified rows.
 
-The request's largest time step is 0.1 ns. At the 0.5 ns of its first runs the
-decision at a cold or fast point depends on the step (below). One 328-cycle
-point costs about 160 s of CPU at 0.5 ns and about three times that at 0.1 ns.
+The request's largest time step is 0.05 ns. At the 0.5 ns of its first runs, and
+at 0.1 ns for the bench's ideal strobe, the decision at a cold or fast point
+depends on the step (below). One 328-cycle point costs about 160 s of CPU at
+0.5 ns, about three times that at 0.1 ns and 761 to 1,286 s on the fleet at
+0.05 ns.
 The 45 units run in three fleet jobs of 15 (`--max-units-per-job 15
 --max-workers 15` on the command line; `batch.capacity_wait_s` 600 in the
 request). The blocking client's merged report carries the repository netlist
@@ -155,8 +158,8 @@ rise, and is high for 113.4 to 118.5 ns.
 **45 points at 0.1 ns**
 ([record](comparator/records/20261226-213154-073278d-comparator_trip.md), jobs
 `klt-sim-ec63e614ff19`, `klt-sim-3d3c4789fee3` and `klt-sim-c8b27d6cb680`;
-325 to 724 s per unit). It supersedes the 0.5 ns record. With the clock
-generator's strobe, the one the modulator uses, every point changes once in
+325 to 724 s per unit). It superseded the 0.5 ns record and is superseded by
+the 0.05 ns record below. With the clock generator's strobe, the one the modulator uses, every point changes once in
 each direction: trip points within -0.5 to +0.5 mV, offsets within ±0.5 mV,
 hysteresis within ±1 mV and no decision wrong at any level, at the three
 points that missed at 0.5 ns and at the three whose `comparator` record has
@@ -172,8 +175,24 @@ the step: a probe of the same trials at `typical/-40C/2.97V` on the dispatch
 host (not a record) reads DUT `a` as 1 from -2.0 to -0.5 mV and as 0 from
 +0.5 to +2.0 mV at 0.1 ns, as the record does, and as 0 from -3.0 to -0.5 mV
 and 1 from 0 to +2.5 mV at 0.05 ns, where DUT `b` reads the same at both.
-A record of this bench at 0.05 ns, which the generator's strobe does not
-need, is the next step for DUT `a`.
+
+**45 points at 0.05 ns**
+([record](comparator/records/20261227-052625-1c25ab6-comparator_trip.md), jobs
+`klt-sim-39ab3937aad1`, `klt-sim-1e58568b3f93` and `klt-sim-fa3a0ff4c536`, on
+`m6i.4xlarge` instances; 761 to 1,286 s per unit). It supersedes the 0.1 ns
+record and passes every limit at all 45 points: with either strobe every
+direction changes once, every read is resolved, every prior is set, and no
+decision is wrong at any level. The trip points lie within -0.5 to +0.5 mV.
+DUT `a`, the ideal strobe, has offsets within -0.25 to +0.5 mV and
+hysteresis within -1 to +1 mV; DUT `b`, the generator's strobe, offsets
+within ±0.25 mV and hysteresis within -1 to +1 mV. At `ff/-40C/2.97V` and
+`fs/-40C/2.97V`, where DUT `a` decided against its input by 8.5 to 10 mV at
+0.1 ns, it now decides against it at no level; and the eight ambiguous points
+of the 0.1 ns record each change once. At `ff/125C/3.30V`, `fs/-40C/2.97V`
+and `sf/-40C/2.97V`, the three points whose `comparator` record has no offset
+or hysteresis, both DUTs now bracket both directions within ±0.5 mV. The
+generator's strobe rises 5.56 to 13.19 ns later than the bench's ideal one,
+with a 0.12 to 0.24 ns 10–90 % rise, and is high for 113.5 to 118.5 ns.
 
 **Local probe, not a record** (`ff/125C/3.30V`, one of the three points whose
 `comparator` record has no offset or hysteresis; single corner on the dispatch
@@ -490,7 +509,15 @@ launches took their place). The job is one instance of up to 32 vCPU, so it
 needs the slice below 32. `swing_tone` was not submitted again: its first
 shard (`klt-sim-646502800201`) is still `pending`, and four shards would hold
 the whole slice. Nothing ran on the shared worker beyond the single-corner
-probes above.
+probes above. From 03:39 UTC `pcm_capture` cleared a `--wait-for-capacity
+3600` client on its sixth attempt (`batch_no_capacity` on the first five:
+224 vCPU running against `BATCH_MAX_VCPU=224`, image profile `simlong`) and
+launched at 03:58:49 UTC as `klt-sim-8de406ee5919` on an `m6i.4xlarge`
+and ran to the 7,200 s job ceiling without a capture ("The FFT record"). The 0.05 ns `comparator_trip` request (`sim` profile,
+three jobs of 15 over the same wait) launched two shards at once
+(`klt-sim-1e58568b3f93`, `klt-sim-fa3a0ff4c536`) and its third
+(`klt-sim-39ab3937aad1`) at 05:01 UTC, after an hour of `shared_vcpu_budget`
+refusals.
 
 ## Row 2.9 swing record (`swing_tone`)
 
@@ -559,10 +586,10 @@ excursions, not the settled states, set its fractions.
 8 kHz, so at 1 kHz and 32 kS/s the shortest record it grades is 512 words
 (tone bin 16). With the 16 discarded words that is 67584 post-reset clocks
 through the DR-0003 chain (CIC4 divide by 32, 53-tap FIR divide by 4). Run
-once, the decks cost 0.12 to 0.14 s per clock on the shared host, about 1.4
-to 1.6 h per anchor on the fleet's workers (below): inside the longest job
-ceiling (7200 s) by estimate. No transistor-level FFT record exists: the
-batch fleet refused the launch (below).
+once, the decks cost 0.12 to 0.14 s per clock on the shared host. The fleet
+run of 2026-12-27 (below) reached 71 to 73 % of the record in the job's
+7,100 s, which puts an anchor at about 9,700 to 10,000 s there: beyond the
+longest job ceiling (7200 s). No transistor-level FFT record exists.
 
 **Capture decks.** `python3 sim/modulator/pcm_capture.py` writes
 `testbench/pcm_capture_<anchor>.spice` for `tt/27C/3.30V`, `ss/125C/2.97V`
@@ -665,22 +692,28 @@ the shared host at 5 ns, 0.23 s at 20 ns with 11 % fewer accepted steps.
 Both were double runs. Run once, the same 462 clocks take about 58 s, and
 the 64-clock decks take 17.7 to 18.1 s where the double ones took 30.4 to
 32.1 s, with `bits.txt` byte-identical at all three anchors: 0.12 to 0.14 s
-per clock here. The fleet's workers ran the 120-clock `equiv` units 1.6
-times faster than this host (256 to 286 s against 412 s), which puts the
-record at about 5,100 to 5,900 s per anchor there, inside its 7000 s unit
-bound by 16 to 29 %. That is an estimate from two short probes of two
-decks, not a timed run of the record. The coarser step is not free: it
+per clock here. The estimate from the 120-clock `equiv` units, which the
+fleet's workers ran 1.6 times faster than this host (256 to 286 s against
+412 s), put the record at about 5,100 to 5,900 s per anchor there. The
+fleet run of 2026-12-27 says otherwise: in the unit's 7,100 s the nominal
+anchor reached 11.786 ms of the 16.510 ms transient and the slow anchor
+12.068 ms (ngspice's last progress values in the preserved stdout), 0.147
+and 0.144 s per clock, so the deck does not run faster there than here and
+an anchor needs about 9,700 to 10,000 s. The transient's progress was
+steady, so the figure is an extrapolation of 71 to 73 %, not a timed record.
+The coarser step is not free: it
 changes 4 of 422 decisions and the `x2` minimum by 0.7 mV, so the step is
 part of any PCM record and 20 ns is not a faster deck. No solver option was
 found that makes the deck twice as fast without changing its decisions. The
-record no longer needs a transient that spans jobs
+record needs a transient that spans jobs or a ceiling above 7,200 s
 ([klayout-tools #11347](https://github.com/2AMLogic/klayout-tools/issues/11347));
-it needs a fleet launch (below).
+three anchors on one `m6i.4xlarge` did not fit it.
 
 ## Reductions that have no bench yet
 
 `analysis/pcm_eval.py` (modulator FFT, with `analysis/noise_budget.py` beside
-it) grades synthetic data and the local captures above; no record exists.
+it) grades synthetic data and the local captures above; no record exists
+(the fleet run of 2026-12-27 ran to its ceiling, above).
 Its `decision_errors` is the FFT record's account of the comparator: the
 decisions the fast deck makes against its own input over the whole capture,
 which the `equiv_*` records establish only over their windows.
@@ -767,5 +800,6 @@ transistor clock generator. The short overlap with `sd_mod` is characterized abo
   measurements and the remaining 119 lack any capture. Full-interval swing
   coverage, other drive cases and the FFT record are pending. The FFT decks
   are validated over 1024 clocks only (the decisions against the comparator
-  input over that window), and the fleet refused their launch
-  (above). Spec rows 1.x and 2.x stay pending.
+  input over that window), and the fleet run of 2026-12-27 was killed at the
+  7,200 s job ceiling at 71 to 73 % of the record (above). Spec rows 1.x and
+  2.x stay pending.

@@ -32,7 +32,7 @@
       "set measureprec=12",
       "set numdgt=12"
     ],
-    "timeout_s": 1800,
+    "timeout_s": 3000,
     "waveforms": false,
     "keep_artifacts": true,
     "save_mode": "netlist",
@@ -41,7 +41,7 @@
   "netlist": "comparator_trip.spice",
   "analysis": {
     "kind": "tran",
-    "args": "0.5n 80078.125000n 0 0.100000n"
+    "args": "0.5n 80078.125000n 0 0.050000n"
   },
   "measurements": [
     {
