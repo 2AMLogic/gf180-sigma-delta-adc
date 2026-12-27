@@ -7,7 +7,7 @@ Testbenches and PVT corner results (ngspice).
 | `behavioral/` | ideal-loop model and its records (`behavioral/README.md`): `python3 -I sim/behavioral/modulator_check.py`, standard library only, no SPICE |
 | `analysis/` | waveform and spectrum reductions with unit tests: non-overlap deadtime, integrator settling, closed-loop DAC step, integrator swing (row 2.9), bitstream to PCM through the DR-0003 chain, coherent SNDR/ENOB/SFDR (DR-0001 §4), the join of a transient's two halves (`splice`), analytic 125 C noise budget (DR-0001 §3) |
 | `clkgen/`, `comparator/`, `ota/` | transistor-level benches (`testbench/`) and append-only 45-point records (`records/`), including the loaded OTA linear range that the row 2.9 swing check needs and the comparator trip-region brackets (`comparator_trip`) |
-| `modulator/` | closed-loop benches on the assembled modulator: DAC step sign (`sd_mod`, one nominal point), `sd_mod` against `sd_mod_fast` from reset (`equiv_*`, three anchor points, over 120-clock windows and over the row 2.9 tone's first half-wave: `equiv_dc`, `equiv_tone`, `equiv_dc_fine`, `equiv_tone_half`), the row 2.9 swing record (`swing_tone`, 135 PVT x MIM points, all captured through their endpoint, every one over the limit), swing with a late-window threshold probe (`swing_decision`, `swing_peak_pos`, `swing_peak_neg`, three anchors at the rising zero crossing and near both peaks) and the PCM capture decks for the FFT record (`pcm_capture_*`, three anchors, one decision and the comparator's input per clock; the run of 2026-12-27 exceeded the job ceiling, so the record runs as two rounds: a head and state deck, then a tail deck restarted from that state; both rounds are recorded under `records/` as the `pcm_capture` record) |
+| `modulator/` | closed-loop benches on the assembled modulator: DAC step sign (`sd_mod`, one nominal point), `sd_mod` against `sd_mod_fast` from reset (`equiv_*`, three anchor points, over 120-clock windows and over the row 2.9 tone's first half-wave: `equiv_dc`, `equiv_tone`, `equiv_dc_fine`, `equiv_tone_half`), the row 2.9 swing record (`swing_tone`, 135 PVT x MIM points, all captured through their endpoint, every one over the limit), swing with a late-window threshold probe at the drive's three start phases (`swing_decision`, `swing_peak_pos`, `swing_peak_neg`: three anchors each, and the 45 points at 2.97 V of each peak phase), at its two DC endpoints (`swing_dc_pos`, `swing_dc_neg`) and the PCM capture decks for the FFT record (`pcm_capture_*`, three anchors, one decision and the comparator's input per clock; the run of 2026-12-27 exceeded the job ceiling, so the record runs as two rounds: a head and state deck, then a tail deck restarted from that state; both rounds are recorded under `records/` as the `pcm_capture` record) |
 | `harness/` | generic sim-harness-core scaffold (`harness/README.md`); not used by the benches above, because multi-corner grids go through `klt sim` |
 
 ## Running a sub-block bench
@@ -24,10 +24,10 @@ python3 sim/record_subblocks.py <bench> <scratch>/report.json
 `<bench>` is `clkgen`, `comparator`, `comparator_trip`, `ota_ac`, `ota_slew`,
 `ota_range`, `ota_settle`, `ota_settle_mimff`, `ota_settle_mimss`, `equiv_dc`,
 `equiv_tone`, `equiv_dc_fine`, `equiv_tone_half`, `swing_tone`, `swing_decision`,
-`swing_peak_pos` or `swing_peak_neg`. The two settling `_*` requests
+`swing_peak_pos`, `swing_peak_neg`, `swing_dc_pos` or `swing_dc_neg`. The two settling `_*` requests
 run the `ota_settle` deck with the `mimcap_ff` and `mimcap_ss` sections (spec
-row 1.4). The four `swing_*` benches grade the same 135 points; the last
-three also compare the latch threshold with the sign of `x2` in each clock's
+row 1.4). The six `swing_*` benches grade the same 135 points; the last
+five also compare the latch threshold with the sign of `x2` in each clock's
 hold window ("Row 2.9 swing record"). Swing records identify the OTA range
 report by filename and SHA-256
 of its compressed bytes. The recorder defaults to the newest report under
@@ -59,7 +59,12 @@ bundle and MIM section) in seven jobs of eight. The recorder grades by the
 bench's own request and requires the run request to differ from it in
 `corners` and `batch` only, so the deck, the measurements and the limits are
 the bench's; the record names both files and the digest of each, and grades
-the report's points against the full 135-point grid.
+the report's points against the full 135-point grid. `swing_peak_pos_2v97.request.json`
+and `swing_peak_neg_2v97.request.json` are the two peak decks' requests with
+their corners narrowed the same way, to the 45 points at 2.97 V (fifteen
+process x MIM bundles at each of three temperatures), listed hot first, so
+the first two shards of each hold all fifteen 125 C points; each is six
+jobs of at most eight with two in flight.
 
 Each settling request is one fleet job: `batch.job_timeout_s` states the
 whole-job bound, so the 45 units are not split into five jobs of nine.
@@ -760,6 +765,67 @@ capacitor before the loop recovers, about 40 ns later. The excursion is
 opposite to the step and about 7 times its size: 0.85 V differential at u = 0
 for a 0.125 V step. The swing record grades every sample, so these
 excursions, not the settled states, set its fractions.
+
+**Local probe, not a record: the first OTA's bias against the excursion**
+(dispatch host, ngspice 47, `num_threads` 1, 2026-12-27; `tt/27C/3.30V` on
+`mimcap_typical`, the `swing_decision` deck over 512 post-reset clocks at the
+5 ns largest step, startup included, 89 to 108 s per run; `Iba1`, the first
+OTA's bias, which its CMFB shares, altered to 10, 20 and 40 µA; the OTA's
+input nodes `s1p` and `s1n` added to the saved vectors in the 20 and 40 µA
+runs, whose other figures reproduce the runs without them to every digit;
+no late-window disagreement in any run).
+
+| `Iba1` | `x1` (V) | `x1` of VDD | `x1p` (V) | `x1n` (V) | `s1p` (V) | `s1n` (V) | `idd_avg` (mA) |
+|---|---|---:|---|---|---|---|---:|
+| 10 µA | -1.1871 to 0.9049 | 71.9 % | 1.0826 to 2.1275 | 1.2159 to 2.2697 | | | 0.490 |
+| 20 µA (committed) | -1.1420 to 0.8629 | 69.2 % | 1.1009 to 2.1036 | 1.2373 to 2.2429 | 1.2846 to 2.2525 | 1.0444 to 2.0259 | 0.650 |
+| 40 µA | -1.0647 to 0.7916 | 64.5 % | 1.1328 to 2.0636 | 1.2698 to 2.1976 | 1.3213 to 2.2153 | 1.0837 to 1.9914 | 0.970 |
+
+Doubling the first OTA's bias shrinks the `x1` excursion by 6.8 % and halving
+it grows the excursion by 3.9 %, for a supply current 49 % higher and 25 %
+lower. The OTA's input nodes move 0.60 to 0.61 V from VCM at 20 µA and 0.57 V
+at 40 µA: their excursion shrinks with the output's, and the current barely
+holds the virtual ground through the charge transfer. The excursion scales
+with the step that precedes it (above, and the DC endpoints below) and
+scarcely with the OTA's bias. More first-OTA bias is therefore not the
+design change row 2.9 needs. A change at the charge transfer moves the loop's
+ratios and the `kT/C` budget, so it is a design decision (DR-0001), not a
+bench.
+
+**The DC endpoints (`swing_dc_pos`, `swing_dc_neg`).** Row 2.9's B check also
+sweeps 129 DC levels from -0.8 to +0.8 `V_REF` (-1.6 to +1.6 V). In the
+behavioral loop (`sim/behavioral/modulator_check.py`, nominal ratios, 2^14
+clocks from the zero state) the swing rises toward both ends of that sweep:
+`x1` is 0.2500 Vpp at zero input, 0.4000 Vpp at ±0.4 V, 0.6250 Vpp at ±1.0 V,
+0.8188 Vpp at -1.575 V and 0.8500 Vpp at +1.6 V; `x2` grows from 0.0625 to
+0.1359 Vpp; the 1 kHz tone from a rising zero crossing gives 0.8404 and
+0.1335 Vpp. The transistor-level DC decks therefore start at the two
+endpoints. Each is `swing_decision.spice` with only the two input sources
+changed, to VCM ± 0.8 V from `t = 0` (+1.6 V: `vinp` 2.45 V and `vinn`
+0.85 V; -1.6 V: exchanged), so the input is at its level when the reset is
+released. The probe sources, the measurements, the 135-point grid and the
+limits are the peak decks'; `swing_dc_<end>_anchors.request.json` selects the
+three anchors, and `record_subblocks.py swing_dc_pos` or `swing_dc_neg`
+records either.
+
+**Local probe, not a record** (dispatch host, ngspice 47, `num_threads` 1,
+2026-12-27; `ss/125C/2.97V` on `mimcap_typical`, 1,024 post-reset clocks at
+the 5 ns largest step, 191 s and 177 s; the corner deck's `.lib`, `.temp` and
+`alter vdd` cards around the committed deck). The endpoints drive `x1` as
+hard as the peak starts do over 16,384 clocks:
+
+| Input from reset | `x1` (V) | `x1` of VDD | `x1p` (V) | `x1p` of its 0.7158 Vpp range | `x2` (V) | Late-window disagreements |
+|---|---|---:|---|---:|---|---:|
+| +1.6 V DC | -1.3065 to 0.5353 | 88.0 % | 0.9854 to 1.9524 | 1.86 | -0.3378 to 0.2777 | 0 |
+| -1.6 V DC | -0.5342 to 1.2826 | 86.4 % | 1.3933 to 2.2804 | 1.76 | -0.2777 to 0.3374 | 0 |
+
+The envelope is asymmetric, toward the side opposite the input. At +1.6 V
+the first integrator takes its largest step, `b1·u - a1·y` = (1.6 + 2.0)/16
+= 0.225 V against 0.125 V at zero input, on every clock whose decision is
+against the input, and the charge-transfer excursion that follows a step is
+opposite to it (above). In 1,024 clocks `x1_min` reaches the -1.3055 V that
+the near-positive-peak start needs 16,384 clocks for at this anchor. Both
+endpoints miss row 2.9 on `x1`. Neither probe disagrees with its own `x2`.
 
 ## The FFT record (`pcm_capture_*`)
 
