@@ -28,6 +28,10 @@ from test_record_subblocks import STAMP, stamped  # noqa: E402
 
 VDD = {"tt_27C_3v30": 3.3, "ss_125C_2v97": 2.97, "ff_-40C_3v63": 3.63}
 REAL_BENCH = pcm_capture.BENCH  # the two-job tests point pcm_capture.BENCH at a temporary copy
+# a fleet worker's environment, as a collected deck-list report carries it: the PDK it ran by stamp
+# (a deck-list report has no ``provenance`` block) and no engine build comparison
+WORKER = {"pdk_stamp_comparison": {"status": "match"},
+          "pdk": {"variant": "gf180mcuD", "root": "/opt/pdk", "stamp_text": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7"}}
 STDOUT = """Doing analysis at TEMP = 27.000000 and TNOM = 27.000000
 
   Measurements for Transient Analysis
@@ -124,7 +128,8 @@ class RecordPcmTest(unittest.TestCase):
             "unit_count": len(self.units), "units": list(self.units.values()),
             "outdir": {"path": None, "scope": "external"},
             "environment": {"engine": "ngspice", "engine_version": "47", "engine_host": "worker", "klt_version": "0.10.14.dev18",
-                            "remote": {"job_id": "klt-sim-0123456789ab", "worker_environment": {"pdk_stamp_comparison": {"status": "match"}}}}}
+                            "remote": {"job_id": "klt-sim-0123456789ab", "client_klt_version": "0.10.14.dev20",
+                                       "worker_environment": WORKER}}}
 
     def record(self):
         report = self.root / "report.json"
@@ -147,6 +152,10 @@ class RecordPcmTest(unittest.TestCase):
         self.assertIn("PASS (3/3 anchors graded, 0 incomplete, 0 run problems)", text)
         self.assertIn("coherent tone bin 16 of 512 at 32 kS/s", text)
         self.assertIn("- **Batch job**: `klt-sim-0123456789ab`", text)
+        # the PDK by the worker's stamp and both klt versions; a deck-list report carries no engine build comparison
+        self.assertIn("- **PDK**: gf180mcuD, `\"open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7\"` (worker stamp vs client: match)", text)
+        self.assertIn("; klt `0.10.14.dev18` on the worker, `0.10.14.dev20` on the client", text)
+        self.assertNotIn("worker build vs client", text)
         self.assertIn("**Decision accounting**: the capture also reads the comparator's input `x2`", text)
         # every budget term beside the residual, with its basis, and the estimate labelled as one
         terms = noise_budget.terms()
@@ -356,7 +365,8 @@ class RecordPcmTest(unittest.TestCase):
         return {"schema_version": 4, "mode": "decks", "backend": "batch", "engine": "ngspice", "status": "pass",
                 "unit_count": len(units), "units": units, "outdir": {"path": None, "scope": "external"},
                 "environment": {"engine": "ngspice", "engine_version": "47", "engine_host": "worker", "klt_version": "0.10.14.dev18",
-                                "remote": {"job_id": job, "worker_environment": {"pdk_stamp_comparison": {"status": "match"}}}}}
+                                "remote": {"job_id": job, "client_klt_version": "0.10.14.dev20",
+                                           "worker_environment": WORKER}}}
 
     def two_job_record(self, round_a, round_b):
         self.artifacts.mkdir(exist_ok=True)
@@ -389,8 +399,114 @@ class RecordPcmTest(unittest.TestCase):
         self.assertEqual(int(cells[4]), -(-pcm_capture.CLOCKS // 4096))
         self.assertEqual(float(cells[16]), -0.65)
         archive = json.loads(gzip.decompress((self.records / name.replace(".md", ".report.json.gz")).read_bytes()))
-        self.assertEqual(sorted(archive), ["round_a", "round_b", "states_hex"])
-        self.assertEqual(bytes.fromhex(archive["states_hex"]["tt_27C_3v30"]), rounds[0][2])
+        self.assertEqual(sorted(archive), ["round_a", "round_b", "states_hex", "unit_records"])
+        self.assertEqual(archive["states_hex"]["tt_27C_3v30"], rounds[0][2].hex())
+        self.assertEqual(archive["unit_records"], {})  # the reports carried every unit's content hashes
+        self.assertIn("- **Unit records**: the report carries each graded unit's content hashes itself; no completion record was read", text)
+
+    def collected(self, unit, output="bits.txt", **overrides):
+        """Report unit ``unit`` as a client collects it from the fleet: its content hashes
+        ``null`` in the report and held by the completion record the worker wrote beside its
+        outputs (``<unit>/unit.json``), which is returned."""
+        data = (self.artifacts / unit["id"] / output).read_bytes()
+        record = {"record_version": 1,
+                  "key": {"engine": "ngspice", "deck": unit["deck"], "deck_sha256": unit["deck_sha256"], "inputs": {},
+                          "includes": unit["include_sha256"], "outputs": sorted(unit["outputs"]), "timeout_s": 7100.0},
+                  "output_sha256": {output: record_pcm.sha(data)},
+                  "result": {k: v for k, v in unit.items() if k not in ("output_sha256", "input_sha256", "include_sha256")}}
+        record.update(overrides)
+        (self.artifacts / unit["id"] / record_pcm.UNIT_RECORD).write_text(json.dumps(record))
+        unit.update(output_sha256={output: None}, input_sha256=None, include_sha256=None, stdout_sha256=None, stderr_sha256=None)
+        return record
+
+    def test_units_collected_from_the_fleet_bind_through_their_completion_records(self):
+        """A fleet report carries no content hashes; the units' ``unit.json`` records bind the
+        graded capture to the committed netlists and to the file on disk, and are archived."""
+        expected, records = {}, {}
+        for anchor_id, _, _, vdd, _ in pcm_capture.ANCHORS:
+            _, capture = self.unit(anchor_id, pcm_capture.CLOCKS)
+            expected[anchor_id] = pcm_eval.capture_figures(capture, vdd, pcm_capture.RESET_S, pcm_capture.RECORD_WORDS,
+                                                           steps=pcm_capture.CAPTURE_STEPS)["qd_sndr_db"]
+            records[anchor_id] = self.collected(self.units[anchor_id])
+        rc, text, name = self.record()
+        self.assertEqual(rc, 0)
+        self.assertIn("PASS (3/3 anchors graded, 0 incomplete, 0 run problems)", text)
+        rows = {line.split("|")[1].strip(): line for line in text.split("## Every point")[1].splitlines()
+                if line.startswith("| ") and "Anchor" not in line}
+        for anchor_id, sndr in expected.items():
+            cells = [c.strip() for c in rows[anchor_id].strip("|").split("|")][1:]
+            self.assertEqual(float(cells[6]), float(f"{sndr:.6g}"))
+            self.assertIn(f"`{anchor_id}` unit.json sha256 `{record_pcm.sha(json.dumps(records[anchor_id], sort_keys=True).encode())}`, "
+                          f"`bits.txt` `{records[anchor_id]['output_sha256']['bits.txt']}`", text)
+        self.assertIn("- **Unit records**: the report carries no content hashes for a unit the client collected from the fleet", text)
+        archive = json.loads(gzip.decompress((self.records / name.replace(".md", ".report.json.gz")).read_bytes()))
+        self.assertEqual(archive["unit_records"], records)
+        self.assertIsNone(archive["units"][0]["include_sha256"])  # the report is archived as collected
+
+    def test_a_two_job_capture_collected_from_the_fleet_grades_as_one(self):
+        rounds = [self.two_job(a[0]) for a in pcm_capture.ANCHORS]
+        round_a = [u for r in rounds for u in r[0]]
+        round_b = [u for r in rounds for u in r[1]]
+        self.records = self.root / "reference"
+        rc, reference, _ = self.two_job_record([dict(u) for u in round_a], [dict(u) for u in round_b])
+        self.assertEqual(rc, 0)
+        for unit in round_a + round_b:
+            output = pcm_capture.STATE_FILE if unit["id"].endswith("_state") else "bits.txt"
+            self.collected(unit, output)
+        self.records = self.root / "collected"
+        rc, text, name = self.two_job_record(round_a, round_b)
+        self.assertEqual(rc, 0)
+        self.assertEqual(text.split("## Every point")[1], reference.split("## Every point")[1])
+        self.assertEqual(text.count("` unit.json sha256 `"), 9)
+        archive = json.loads(gzip.decompress((self.records / name.replace(".md", ".report.json.gz")).read_bytes()))
+        self.assertEqual(sorted(archive["unit_records"]), sorted(u["id"] for u in round_a + round_b))
+        self.assertEqual(archive["unit_records"]["ss_125C_2v97_state"]["output_sha256"], {pcm_capture.STATE_FILE: record_pcm.sha(rounds[1][2])})
+
+    def test_a_collected_unit_without_its_own_completion_record_is_refused(self):
+        for anchor_id, *_ in pcm_capture.ANCHORS:
+            self.unit(anchor_id, pcm_capture.CLOCKS)
+            self.collected(self.units[anchor_id])
+        self.unit("ff_-40C_3v63", pcm_capture.CLOCKS)
+        good = self.collected(self.units["ff_-40C_3v63"])
+        path = self.artifacts / "ff_-40C_3v63" / record_pcm.UNIT_RECORD
+        foreign = dict(good, result=dict(good["result"], id="tt_27C_3v30"))
+        other_deck = json.loads(json.dumps(good))
+        other_deck["key"]["deck_sha256"] = "f" * 64
+        other_includes = json.loads(json.dumps(good))
+        other_includes["key"]["includes"] = dict(self.includes, **{"sd_mod.spice": "0" * 64})
+        other_status = json.loads(json.dumps(good))
+        other_status["result"]["status"] = "timeout"
+        for content, message in ((None, "ff_-40C_3v63: the report carries no content hashes and its unit.json is missing or unreadable"),
+                                 (json.dumps(foreign), "ff_-40C_3v63: unit.json is not this unit's completion record"),
+                                 (json.dumps(other_deck), "ff_-40C_3v63: unit.json is not this unit's completion record"),
+                                 (json.dumps(other_status), "ff_-40C_3v63: unit.json is not this unit's completion record"),
+                                 (json.dumps(other_includes), "ff_-40C_3v63: the unit's include closure differs from the committed netlists")):
+            if content is None:
+                path.unlink()
+            else:
+                path.write_text(content)
+            with self.assertRaisesRegex(SystemExit, re.escape(message)):
+                self.record()
+            self.assertFalse(self.records.exists() and list(self.records.glob("*.md")))
+        # the record's digest of the capture binds the file on disk
+        path.write_text(json.dumps(good))
+        (self.artifacts / "ff_-40C_3v63" / "bits.txt").write_text((self.artifacts / "ff_-40C_3v63" / "bits.txt").read_text() + "\n")
+        with self.assertRaisesRegex(SystemExit, "ff_-40C_3v63: bits.txt differs from its recorded digest"):
+            self.record()
+        self.assertFalse(self.records.exists() and list(self.records.glob("*.md")))
+
+    def test_a_collected_unit_that_failed_without_a_completion_record_is_incomplete(self):
+        """A unit the job's ceiling killed wrote no completion record; it is incomplete, as a
+        failed unit whose hashes the report carries is, and the other anchors still grade."""
+        for anchor_id, *_ in pcm_capture.ANCHORS:
+            self.unit(anchor_id, pcm_capture.CLOCKS)
+            self.collected(self.units[anchor_id])
+        self.units["ss_125C_2v97"].update(status="timeout", exit_code=None, outputs=[], missing_outputs=["bits.txt"])
+        (self.artifacts / "ss_125C_2v97" / record_pcm.UNIT_RECORD).unlink()
+        rc, text, _ = self.record()
+        self.assertEqual(rc, 1)
+        self.assertIn("FAIL (2/3 anchors graded, 1 incomplete, 1 run problems)", text)
+        self.assertIn("INCOMPLETE (unit status timeout (exit None))", text)
 
     def test_a_state_off_the_splice_is_incomplete(self):
         good = [self.two_job(a[0]) for a in pcm_capture.ANCHORS]

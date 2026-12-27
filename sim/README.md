@@ -7,7 +7,7 @@ Testbenches and PVT corner results (ngspice).
 | `behavioral/` | ideal-loop model and its records (`behavioral/README.md`): `python3 -I sim/behavioral/modulator_check.py`, standard library only, no SPICE |
 | `analysis/` | waveform and spectrum reductions with unit tests: non-overlap deadtime, integrator settling, closed-loop DAC step, integrator swing (row 2.9), bitstream to PCM through the DR-0003 chain, coherent SNDR/ENOB/SFDR (DR-0001 §4), the join of a transient's two halves (`splice`), analytic 125 C noise budget (DR-0001 §3) |
 | `clkgen/`, `comparator/`, `ota/` | transistor-level benches (`testbench/`) and append-only 45-point records (`records/`), including the loaded OTA linear range that the row 2.9 swing check needs and the comparator trip-region brackets (`comparator_trip`) |
-| `modulator/` | closed-loop benches on the assembled modulator: DAC step sign (`sd_mod`, one nominal point), `sd_mod` against `sd_mod_fast` from reset (`equiv_*`, three anchor points, over 120-clock windows and over the row 2.9 tone's first half-wave: `equiv_dc`, `equiv_tone`, `equiv_dc_fine`, `equiv_tone_half`), the row 2.9 swing record (`swing_tone`, 135 PVT x MIM points, all captured through their endpoint, every one over the limit) and the PCM capture decks for the FFT record (`pcm_capture_*`, three anchors, one decision and the comparator's input per clock; the run of 2026-12-27 exceeded the job ceiling, so the record now runs as two rounds: a head and state deck, then a tail deck restarted from that state) |
+| `modulator/` | closed-loop benches on the assembled modulator: DAC step sign (`sd_mod`, one nominal point), `sd_mod` against `sd_mod_fast` from reset (`equiv_*`, three anchor points, over 120-clock windows and over the row 2.9 tone's first half-wave: `equiv_dc`, `equiv_tone`, `equiv_dc_fine`, `equiv_tone_half`), the row 2.9 swing record (`swing_tone`, 135 PVT x MIM points, all captured through their endpoint, every one over the limit) and the PCM capture decks for the FFT record (`pcm_capture_*`, three anchors, one decision and the comparator's input per clock; the run of 2026-12-27 exceeded the job ceiling, so the record runs as two rounds: a head and state deck, then a tail deck restarted from that state; both rounds are recorded under `records/` as the `pcm_capture` record) |
 | `harness/` | generic sim-harness-core scaffold (`harness/README.md`); not used by the benches above, because multi-corner grids go through `klt sim` |
 
 ## Running a sub-block bench
@@ -223,9 +223,10 @@ windows report no fast-deck decision against its own `x2` outside ±5 mV at the
 three anchors, at every step run. The 2048-clock `equiv_tone_half` record
 extends that count over the row 2.9 tone's first half-wave, through its peak:
 no decision against its own `x2` at any anchor.
-The PCM capture decks now read `x2` in the hold before every strobe
-("The FFT record"), so the FFT record will carry the count over its 67,584
-clocks; over 1024 clocks at the capture's own 5 ns step the count is zero at
+The PCM capture decks read `x2` in the hold before every strobe
+("The FFT record"), and the FFT record carries the count over its 67,584
+clocks: no decision against `x2` by more than 5 mV at any of the three
+anchors. Over 1024 clocks at the capture's own 5 ns step the count is zero at
 the three anchors (a local probe, below). Decision accuracy over the
 16,384-clock swing run remains unmeasured. The 55 errors that
 the 5 ns and 1 ns `equiv_dc` records report for the transistor clock
@@ -689,7 +690,10 @@ through the DR-0003 chain (CIC4 divide by 32, 53-tap FIR divide by 4). Run
 once, the decks cost 0.12 to 0.14 s per clock on the shared host. The fleet
 run of 2026-12-27 (below) reached 71 to 73 % of the record in the job's
 7,100 s, which puts an anchor at about 9,700 to 10,000 s there: beyond the
-longest job ceiling (7200 s). No transistor-level FFT record exists.
+longest job ceiling (7200 s). The record therefore ran as two rounds
+("A transient that spans two jobs", below) and is
+[recorded](modulator/records/20261227-164734-9aa318b-pcm_capture.md) at all
+three anchors ("The FFT record", below).
 
 **Capture decks.** `python3 sim/modulator/pcm_capture.py` writes
 `testbench/pcm_capture_<anchor>.spice` for `tt/27C/3.30V`, `ss/125C/2.97V`
@@ -754,7 +758,25 @@ and the reduction modules by digest) and the decision accounting beside the
 figures, `decision_errors` and `decision_error_max_abs_x2_v` among them. No
 limit is applied: the SNDR, ENOB and SFDR rows are proposed.
 `test_record_pcm.py` exercises it on synthetic captures of the record's
-length; no real capture of that length exists.
+length, and on a unit collected from the fleet, whose content hashes are in
+its completion record (`unit.json`, below).
+
+A report the client collected from the fleet (`--attach`) carries each
+unit's deck digest but `null` for its content hashes: the worker wrote
+`output_sha256` (the digest of each declared output) and the include
+closure to `<unit>/unit.json` when the unit completed, after its outputs
+were on disk, and the merged report keeps the deck digest alone. A report
+of a local run carries them in `units[]`. The recorder reads each unit's
+hashes from the report, or from that completion record when the report has
+none; the record must name the unit and agree with the report on the deck
+digest, the status and the exit code, and the recorder then checks the
+include closure against the committed netlists and `bits.txt` (or
+`state.raw`) on disk against the recorded digest, as for a local report.
+Every completion record read is archived under `unit_records` and listed
+in the record's Markdown by digest. Before 2026-12-27 the recorder read
+`include_sha256` only from `units[]` and refused every collected fleet
+report ("the unit's include closure differs from the committed netlists");
+its tests built that shape by hand.
 
 **Local probe, not a record** (dispatch host, ngspice 47, `num_threads` 1,
 `klt sim` with the `local` backend, two workers, 2026-12-27): the three decks
@@ -910,11 +932,63 @@ the loop's state follows to within that. A probe of the same mechanism on a
 two-capacitor RC restarts within 0.6 µV of a 6-digit state. Each state file
 holds 90 node voltages at 41,259.765625 ns, the splice.
 
-## Reductions that have no bench yet
+**Round B on the fleet** (`klt-sim-712b8cf9b5d1`, on demand `m6i.4xlarge`,
+launched 14:33 UTC on 2026-12-27, done at 15:59 UTC after 5,127 s): three
+tail units in a pool of three, all passed, 4,876 to 5,115 s each. Collected
+at 16:06 UTC by `klt sim ... --attach` into `/tmp/gf180-sdadc-issue3-pcm/b`
+with round A's report and artifacts still under
+`/tmp/gf180-sdadc-issue3-pcm/a`. Every tail's `capture_end_s` is its end,
+8.249755859375 ms (33,791 clocks after the splice), and at the seam the
+tail's first row is the head's last within 0.66 µV on `q` and 3.9 µV on
+`x2` at every anchor (the recorder requires 10 µV). The head's and the
+tail's mean supply currents agree to within 1e-9 A at each anchor.
 
-`analysis/pcm_eval.py` (modulator FFT, with `analysis/noise_budget.py` beside
-it) grades synthetic data and the local captures above; no record exists
-(the fleet run of 2026-12-27 ran to its ceiling, above).
+**The FFT record**
+([record](modulator/records/20261227-164734-9aa318b-pcm_capture.md), written by
+`record_pcm.py --round-a`; PASS, 3/3 anchors graded, 0 incomplete). The
+DR-0001 drive, 1 kHz differential at -3 dBFS (1.4159 V peak) from a rising
+zero crossing at the reset release, on `mimcap_typical`; 67,584 post-reset
+clocks (16.5097656 ms) at the 5 ns largest step in two jobs; 16 words
+discarded, 512 retained, coherent at bin 16, graded over 0-8 kHz. The
+splice (8.26 ms) lies inside the graded window. Decisions against the
+deck's own `x2` by more than 5 mV: 0 of 67,584 at each anchor, the
+whole-capture count that the 120-clock and 2,048-clock `equiv` windows
+could not give. The figures:
+
+| Anchor | QD SNDR (dB) | ENOB (bits) | SFDR (dB) | Spur (kHz) | `x1` (V) | `x2` (V) | `idd_avg` (mA) | SNDR with budget (dB, estimate) |
+|---|---:|---:|---:|---:|---|---|---:|---:|
+| `tt/27C/3.30V` | 95.96 | 15.65 | 100.43 | 3.1875 | -1.2310 to 1.2311 | -0.3602 to 0.3606 | -0.650 | 78.53 |
+| `ss/125C/2.97V` | 95.48 | 15.57 | 103.35 | 5.9375 | -1.1324 to 1.1360 | -0.3344 to 0.3334 | -0.643 | 78.52 |
+| `ff/-40C/3.63V` | 92.68 | 15.10 | 94.95 | 2.875 | -1.2597 to 1.2615 | -0.3749 to 0.3754 | -0.660 | 78.45 |
+
+`qd_*` are quantization plus distortion of the ideal-phase deck, without
+noise. The last column adds the analytic 125 C budget (RSS 117.4 uV rms:
+`kT/C` 9.8, first-OTA thermal 73.9, flicker 56.3, second integrator 17.8
+and the jitter/reference/charge-injection/settling/decimator allocation
+69.0 uV rms; the record lists each term with its basis) to the residual;
+it is an estimate that errs low, since the allocation rows may overlap
+what the transient already carries. The OTA thermal term is a first-order
+estimate on a planning load, and three of the five rows are allocations,
+not extracted. Against the proposed rows (2.4 SNDR >= 74 dB, ENOB >=
+12.0 bits; 2.5 DR >= 78 dB; 2.6 SFDR >= 80 dB) the quantization-plus-distortion
+figures and the estimate are above row 2.4 and 2.6, but this is a 512-word
+record at three anchors on one MIM section with ideal references, no
+mismatch and no circuit noise: rows 2.4 to 2.6 stay pending on the
+protocol of spec section 4 and DR-0001 section 4 (2^17 samples, all 45
+points with model cross-checks, the `-2 dBFS` drive, the DR at -60 dBFS,
+a bound on MIM ratio distortion, local mismatch and post-layout anchors).
+At -3 dBFS the `x1` envelopes are 2.46, 2.27 and 2.52 Vpp differential and
+`x2` 0.72, 0.67 and 0.75 Vpp, 2.4 to 3.7 % and 1.4 to 1.9 % below the
+2.52, 2.34, 2.62 and 0.73, 0.68, 0.77 Vpp the `swing_tone` record measures
+at the same three points on typical MIM at -2 dBFS; the mean supply
+currents agree to four digits. `idd_avg` is kept for row 2.8.
+
+## The FFT reduction and its budget
+
+`analysis/pcm_eval.py` (modulator FFT, with `analysis/noise_budget.py`
+beside it) grades the `pcm_capture` record above, synthetic data and the
+local captures (the fleet run of 2026-12-27 that ran to its ceiling produced
+none).
 Its `decision_errors` is the FFT record's account of the comparator: the
 decisions the fast deck makes against its own input over the whole capture,
 which the `equiv_*` records establish only over their windows.
@@ -985,8 +1059,9 @@ transistor clock generator. The short overlap with `sd_mod` is characterized abo
   chosen for the bench, not a ratified spec row.
 - MIM: `ota_ac` and `ota_slew` select `mimcap_typical` only. `ota_settle` has
   `ff` and `ss` variants; a corner counts as covered only where `records/`
-  holds its record. The two swing shards sample all three MIM sections at
-  16 PVT/MIM combinations.
+  holds its record. `swing_tone` covers all three MIM sections at all 45
+  PVT points; the `equiv_*` and `pcm_capture` records are at
+  `mimcap_typical` only.
 - No mismatch: comparator offset and hysteresis are systematic values only.
 - Noise and layout parasitics are outside these runs. For row 2.9 the
   `ota_range` range is the OTA's at ideal common-mode feedback, not measured
@@ -996,12 +1071,12 @@ transistor clock generator. The short overlap with `sd_mod` is characterized abo
   the `equiv_dc`, `equiv_tone` and `equiv_dc_fine` records at three anchors
   over 120 clocks, the `equiv_tone_half` record over the row 2.9 tone's first
   half-wave (the negative half-wave, the other 42 PVT points and the other
-  MIM sections are not compared), and endpoint-verified captures at 80 of
-  135 `swing_tone` points (every one over the row 2.9 limit on the `x1`
-  nodes; the 16 archived extrema are among them) and none at the other
-  55. Full-interval swing
-  coverage, other drive cases and the FFT record are pending. The FFT decks
-  are validated over 1024 clocks only (the decisions against the comparator
-  input over that window), and the fleet run of 2026-12-27 was killed at the
-  7,200 s job ceiling at 71 to 73 % of the record (above). Spec rows 1.x and
-  2.x stay pending.
+  MIM sections are not compared), and endpoint-verified captures at all 135
+  `swing_tone` points (every one over the row 2.9 limit on the `x1` nodes;
+  the 16 archived extrema are among them). Other drive cases and the
+  decisions of the 16,384-clock swing run are pending. The FFT record is
+  the preliminary three-anchor evidence (512 words, typical MIM, ideal
+  phases): the `equiv_*` records bind the fast deck to `sd_mod` on
+  differential envelopes within 5 % but not on `x2` node envelopes, so its
+  figures describe the ideal-phase loop. Spec rows 1.x and 2.x stay
+  pending.
