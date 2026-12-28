@@ -19,8 +19,10 @@ point and the ``equiv_*`` benches three anchor points, not a PVT grid; the
 ``swing_*`` benches are the 45 PVT points at each of the three MIM sections,
 ``swing_tone`` and ``swing_decision`` on the row 2.9 drive from a rising zero
 crossing, ``swing_peak_pos`` and ``swing_peak_neg`` from its two peaks, and
-``swing_dc_pos`` and ``swing_dc_neg`` at its two DC endpoints (+1.6 V and
--1.6 V differential).  The decks of the last five also compare the latch
+the ``swing_dc_*`` benches on DC differential input: ``swing_dc_pos`` and
+``swing_dc_neg`` at its two endpoints (+1.6 V and -1.6 V), ``swing_dc_zero``
+at zero input and ``swing_dc_p08`` and ``swing_dc_n08`` halfway from zero to
+each endpoint.  The decks of the last eight also compare the latch
 threshold with the sign of the deck's own ``x2`` in the hold window of each
 clock.
 ``equiv_tone_half`` grades the first 2048 clocks of the row 2.9 drive from a
@@ -30,8 +32,8 @@ request asks.
 pass ``--range-report PATH`` to replay a specific range characterization.
 A grid whose remaining points ran from a reduced copy of the bench's request
 (``swing_tone_rest.request.json`` holds the points an earlier client left
-unmeasured; each ``swing_peak_<peak>_2v97.request.json`` holds the 45 points
-at 2.97 V of one peak phase) is recorded with ``--request PATH``: the run
+unmeasured; each ``swing_peak_<peak>_<supply>.request.json`` holds the 45
+points at one supply of one peak phase) is recorded with ``--request PATH``: the run
 request may differ from the bench's in ``corners`` and ``batch`` only, so the
 deck, measurements and limits that grade it are the bench's, and the record
 names both files.
@@ -85,9 +87,12 @@ SWING_DRIVES = {"swing_tone": "from a rising zero crossing",
                 "swing_peak_pos": "at the positive peak (+1.6 V differential, phase 90 deg)",
                 "swing_peak_neg": "at the negative peak (-1.6 V differential, phase 270 deg)"}
 # the B check's DC levels run from -0.8 to +0.8 V_REF; the behavioral loop's swing rises
-# toward both ends, so the transistor-level DC decks start at the two endpoints (volts).
-# They take the grid and the probe of the drives above and their record's wording from this.
-SWING_DC = {"swing_dc_pos": 1.6, "swing_dc_neg": -1.6}
+# toward both ends, so the transistor-level DC decks start at the two endpoints (volts),
+# at zero input and at the level halfway from zero to each endpoint. They take the grid
+# and the probe of the drives above and their record's wording from this.
+SWING_DC = {"swing_dc_pos": 1.6, "swing_dc_neg": -1.6, "swing_dc_zero": 0.0,
+            "swing_dc_p08": 0.8, "swing_dc_n08": -0.8}
+SWING_DC_ENDPOINT_V = 1.6  # the row 2.7 endpoint, -2 dBFS: the last level of the B check's sweep
 SWING_DRIVES = {**SWING_DRIVES, **dict.fromkeys(SWING_DC)}
 SWING_DECISION = frozenset(SWING_DRIVES) - {"swing_tone"}
 GRIDS = {"dac_sign": [("typical", 27, 3.3)], "equiv_dc": ANCHORS, "equiv_tone": ANCHORS,
@@ -633,9 +638,12 @@ def main(block: str, report_path: str, range_report: Path | None = None, superse
         head.append(f"- **Supersedes** {supersedes}")
     if block in VALUES_SWING:
         if block in SWING_DC:
-            drive = (f"on a DC differential input of {SWING_DC[block]:+.1f} V (the row 2.7 endpoint,"
-                     " -2 dBFS; an endpoint of the 129 DC levels of spec row 2.9's B check), at its"
-                     " level from the reset release on")
+            level = SWING_DC[block]
+            where = ("the row 2.7 endpoint, -2 dBFS; an endpoint of the 129 DC levels of"
+                     " spec row 2.9's B check" if abs(level) == SWING_DC_ENDPOINT_V else
+                     "one of the 129 DC levels of spec row 2.9's B check, between its endpoints"
+                     if level else "the centre of the 129 DC levels of spec row 2.9's B check")
+            drive = f"on a DC differential input of {level:+.1f} V ({where}), at its level from the reset release on"
         else:
             drive = (f"on the row 2.9 drive (a 1 kHz differential sine of 1.6 V peak) starting"
                      f" {SWING_DRIVES[block]} at the reset release")
