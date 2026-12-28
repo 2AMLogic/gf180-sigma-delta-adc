@@ -1347,7 +1347,7 @@ crossing at every point: 80.4 to 85.1 % at 3.30 V and 125 C, 83.2 to 87.7 % at
 and 125 C, 75.7 to 80.2 % at 3.63 V and -40 C and 74.7 to 79.5 % at 3.63 V and
 27 C. Both `x1` nodes exceed the 70 % limit at every point. Of the 180 node
 measurements, 23 exceed the full OTA linear range. The fractions are 0.974 to
-1.06 at 3.30 V and 125 C, 0.84 to 0.903 at 3.30 V and -40 C, 0.867 to 0.928 at
+1.062 at 3.30 V and 125 C, 0.84 to 0.903 at 3.30 V and -40 C, 0.867 to 0.928 at
 3.30 V and 27 C, 0.833 to 0.903 at 3.63 V and 125 C, 0.792 to 0.864 at 3.63 V
 and -40 C and 0.774 to 0.832 at 3.63 V and 27 C. The `x2` nodes pass at every
 point (0.271 to 0.465), and the differential `x2` swing is 19.4 to 23.5 % of VDD
@@ -1489,7 +1489,7 @@ crossing at every point: 80.4 to 85.1 % at 3.30 V and 125 C, 83.2 to 87.7 % at
 3.30 V and -40 C, 80.9 to 85.7 % at 3.30 V and 27 C, 73.3 to 78.5 % at 3.63 V
 and 125 C, 76.5 to 79.6 % at 3.63 V and -40 C and 75.7 to 78.9 % at 3.63 V and
 27 C. Both `x1` nodes exceed the 70 % limit at every point. Of the 180 node
-measurements, 21 exceed the full OTA linear range. The fractions are 0.973 to
+measurements, 21 exceed the full OTA linear range. The fractions are 0.972 to
 1.04 at 3.30 V and 125 C, 0.84 to 0.903 at 3.30 V and -40 C, 0.857 to 0.911 at
 3.30 V and 27 C, 0.833 to 0.883 at 3.63 V and 125 C, 0.798 to 0.858 at 3.63 V
 and -40 C and 0.774 to 0.826 at 3.63 V and 27 C. The `x2` nodes pass at every
@@ -1614,14 +1614,14 @@ is not a statement about every node voltage.
 **What the supplies show.** The peak start costs about the same swing in volts
 at every supply: `x1` is 2.65 to 2.81 Vpp at 3.30 V and 125 C, 2.75 to 2.89 Vpp
 at 3.30 V and -40 C, 2.67 to 2.83 Vpp at 3.30 V and 27 C, 2.66 to 2.85 Vpp at
-3.63 V and 125 C, 2.78 to 2.89 Vpp at 3.63 V and -40 C and 2.75 to 2.86 Vpp at
+3.63 V and 125 C, 2.75 to 2.91 Vpp at 3.63 V and -40 C and 2.71 to 2.89 Vpp at
 3.63 V and 27 C, against 2.53 to 2.87 Vpp at 2.97 V. Its share of VDD therefore
 falls with the supply, from 85.3 to 96.8 % at 2.97 V to 73.3 to 87.7 % here, and
 its margin over the rising zero crossing from 7.2 to 9.7 points to 5.7 to 8.8.
 The OTA's range grows faster than the node swing (0.72 to 1.21 Vpp at 2.97 V,
 1.31 to 1.76 Vpp at 3.30 V and above), so the `x1` node fractions fall from
-1.139 to 1.891 at 2.97 V to 0.774 to 1.043 here, and the `x2` nodes come under
-their limit. Both row 2.9 metrics still miss at every one of the 135 points, so
+1.132 to 1.891 at 2.97 V to 0.774 to 1.062 here, and the `x2` nodes come under
+their limit. Both row 2.9 metrics still miss at every one of the 180 points, so
 the exact peaks fail row 2.9 at all 270 points measured of 270 (every point of
 the grid).
 

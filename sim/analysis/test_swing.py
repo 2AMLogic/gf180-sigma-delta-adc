@@ -258,6 +258,52 @@ class SwingTest(unittest.TestCase):
         self.assertIn(f"with the positive start the wider at {WORDS[wider['positive']]} and the negative "
                       f"start at {WORDS[wider['negative']]}", against)
         self.assertIn(f"{min(points_of_vdd):.1f} to {max(points_of_vdd):.1f} points of VDD", against)
+        # the union over both peaks, against 2.97 V
+        low = readme.split("**The peak start phases at 2.97 V.**", 1)[1] \
+            .split("**The +1.6 V endpoint at the three anchors**", 1)[0]
+        buckets, share, margin, fraction, ota_range = {}, {}, {}, {}, {}
+        measured_points = Counter()
+        for supplies, text in (("low", low), ("high", section)):
+            for suffix in ("pos", "neg"):
+                for record in set(re.findall(rf"\((modulator/records/[^)]+-swing_peak_{suffix}\.md)\)", text)):
+                    range_name, = re.findall(r"`([^`]+-ota_range\.report\.json\.gz)`", (sim / record).read_text())
+                    ranges = ota_node_ranges(sim, range_name)
+                    for corner in report_corners(sim / record):
+                        values = measured(corner)
+                        if values["capture_end_s"] is None or values["capture_end_s"] < endpoint["limits"]["min"]:
+                            continue
+                        process, temp, vdd = corner["process"], corner["temperature_c"], corner["supply_v"]["vdd"]
+                        node_range = ranges[(process.split("_")[0], temp, vdd)]
+                        measured_points[supplies] += 1
+                        buckets.setdefault((vdd, temp), []).append(
+                            2 * max(abs(values["x1_min"]), abs(values["x1_max"])))
+                        share.setdefault(supplies, []).append(x1_vdd_percent(corner))
+                        margin.setdefault(supplies, []).append(x1_vdd_percent(corner) - rising[corner["corner_id"]])
+                        ota_range.setdefault(supplies, []).append(node_range)
+                        fraction.setdefault(supplies, []).extend(
+                            2 * max(abs(values[f"{node}_{extreme}"] - swing_eval.VCM_V)
+                                    for extreme in ("min", "max")) / node_range for node in ("x1p", "x1n"))
+        self.assertEqual(measured_points, {"low": 90, "high": sum(counts.values())})
+        supplies_show = " ".join(section.split("**What the supplies show.**", 1)[1].split())
+
+        def bounds(values, digits):
+            return f"{min(values):.{digits}f} to {max(values):.{digits}f}"
+
+        for vdd, temp in ((v, t) for v in (3.3, 3.63) for t in (125, -40, 27)):
+            self.assertIn(f"{bounds(buckets[(vdd, temp)], 2)} Vpp at {vdd:.2f} V and {temp} C", supplies_show)
+        low_vpp = [vpp for (vdd, _), group in buckets.items() if vdd == 2.97 for vpp in group]
+        self.assertIn(f"against {bounds(low_vpp, 2)} Vpp at 2.97 V", supplies_show)
+        self.assertIn(f"from {bounds(share['low'], 1)} % at 2.97 V to {bounds(share['high'], 1)} % here",
+                      supplies_show)
+        self.assertIn(f"from {bounds(margin['low'], 1)} points to {bounds(margin['high'], 1)}.", supplies_show)
+        self.assertIn(f"({bounds(ota_range['low'], 2)} Vpp at 2.97 V, {bounds(ota_range['high'], 2)} Vpp "
+                      "at 3.30 V and above)", supplies_show)
+        self.assertIn(f"from {bounds(fraction['low'], 3)} at 2.97 V to {bounds(fraction['high'], 3)} here",
+                      supplies_show)
+        self.assertIn(f"miss at every one of the {measured_points['high']} points", supplies_show)
+        total = sum(measured_points.values())
+        self.assertIn(f"at all {total} points measured of 270", supplies_show)
+
     def test_dc_half_level_summary_includes_all_three_anchors(self):
         sim = Path(__file__).resolve().parents[1]
         readme = (sim / "README.md").read_text()
