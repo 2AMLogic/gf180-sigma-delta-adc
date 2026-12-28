@@ -7,7 +7,7 @@ Testbenches and PVT corner results (ngspice).
 | `behavioral/` | ideal-loop model and its records (`behavioral/README.md`): `python3 -I sim/behavioral/modulator_check.py`, standard library only, no SPICE |
 | `analysis/` | waveform and spectrum reductions with unit tests: non-overlap deadtime, integrator settling, closed-loop DAC step, integrator swing (row 2.9), bitstream to PCM through the DR-0003 chain, coherent SNDR/ENOB/SFDR (DR-0001 §4), the join of a transient's two halves (`splice`), analytic 125 C noise budget (DR-0001 §3) |
 | `clkgen/`, `comparator/`, `ota/` | transistor-level benches (`testbench/`) and append-only 45-point records (`records/`), including the loaded OTA linear range that the row 2.9 swing check needs and the comparator trip-region brackets (`comparator_trip`) |
-| `modulator/` | closed-loop benches on the assembled modulator: DAC step sign (`sd_mod`, one nominal point), `sd_mod` against `sd_mod_fast` from reset (`equiv_*`, three anchor points, over 120-clock windows and over the row 2.9 tone's first half-wave: `equiv_dc`, `equiv_tone`, `equiv_dc_fine`, `equiv_tone_half`), the row 2.9 swing record (`swing_tone`, 135 PVT x MIM points, all captured through their endpoint, every one over the limit), swing with a late-window threshold probe at the drive's three start phases (`swing_decision`, `swing_peak_pos`, `swing_peak_neg`: three anchors each, near-peak for the two peak decks, and all 45 points at 2.97 V of each exact peak), at the drive's two DC endpoints (`swing_dc_pos`, `swing_dc_neg`: both endpoints at the three anchors), at zero input and at the sweep's two half-levels (`swing_dc_zero`, `swing_dc_p08`, `swing_dc_n08`: decks and requests, records pending), at the two exact peaks at 3.30 V and 3.63 V (39 and 24 of 45 points each) and the PCM capture decks for the FFT record (`pcm_capture_*`, three anchors, one decision and the comparator's input per clock; the run of 2026-12-27 exceeded the job ceiling, so the record runs as two rounds: a head and state deck, then a tail deck restarted from that state; both rounds are recorded under `records/` as the `pcm_capture` record) |
+| `modulator/` | closed-loop benches on the assembled modulator: DAC step sign (`sd_mod`, one nominal point), `sd_mod` against `sd_mod_fast` from reset (`equiv_*`, three anchor points, over 120-clock windows and over the row 2.9 tone's first half-wave: `equiv_dc`, `equiv_tone`, `equiv_dc_fine`, `equiv_tone_half`), the row 2.9 swing record (`swing_tone`, 135 PVT x MIM points, all captured through their endpoint, every one over the limit), swing with a late-window threshold probe at the drive's three start phases (`swing_decision`, `swing_peak_pos`, `swing_peak_neg`: three anchors each, near-peak for the two peak decks, and all 45 points at 2.97 V of each exact peak), at the drive's two DC endpoints (`swing_dc_pos`, `swing_dc_neg`: both endpoints at the three anchors), at zero input and at the sweep's two half-levels (`swing_dc_zero`, `swing_dc_p08`, `swing_dc_n08`: the -0.8 V level at the three anchors), at the two exact peaks at 3.30 V and 3.63 V (39 and 24 of 45 points each) and the PCM capture decks for the FFT record (`pcm_capture_*`, three anchors, one decision and the comparator's input per clock; the run of 2026-12-27 exceeded the job ceiling, so the record runs as two rounds: a head and state deck, then a tail deck restarted from that state; both rounds are recorded under `records/` as the `pcm_capture` record) |
 | `harness/` | generic sim-harness-core scaffold (`harness/README.md`); not used by the benches above, because multi-corner grids go through `klt sim` |
 
 ## Running a sub-block bench
@@ -856,12 +856,35 @@ provisioner has no cancel-queued
 so the three superseded jobs (`klt-sim-61071c612b85`,
 `klt-sim-dede670a974a`, `klt-sim-0914d7a2cda3`) were cancelled by hand at
 04:21 UTC. `swing_dc_n08` (`klt-sim-c13f7db538b7`) launched at 05:02 UTC and
-was still running when the step ended (collect it with `klt sim
-sim/modulator/testbench/swing_dc_n08_anchors.request.json --attach
-klt-sim-c13f7db538b7 -o <empty directory>`); `swing_dc_zero`
-(`klt-sim-8c141e172601`) and `swing_dc_p08` (`klt-sim-92fbe9cc60e2`) never
-launched and were cancelled at the end of the step. No DC level between the
-endpoints is recorded yet.
+ran 2,543 to 2,636 s per unit and was collected by `--attach` when it
+ended at 05:44 UTC; `swing_dc_zero` (`klt-sim-8c141e172601`) and
+`swing_dc_p08` (`klt-sim-92fbe9cc60e2`) never launched and were cancelled at
+the end of the step. Zero input and the +0.8 V level have no record yet.
+
+**The -0.8 V level at the three anchors**
+([record](modulator/records/20261228-054537-11d1c2c-swing_dc_n08.md), job
+`klt-sim-c13f7db538b7`, launched 05:02 UTC on 2026-12-28). All three units
+reached 4.01 ms and none disagreed with its own `x2` by more than 5 mV in
+16,384 clocks. The record covers 3/135 points; the slow and nominal anchors
+miss row 2.9 and the fast anchor passes every limit:
+
+| Anchor | `x1` (V) | `x1_vdd_frac` | `x1p` / `x1n` of range | `x2p` / `x2n` of range | `idd_avg` (mA) | -1.6 V endpoint, `x1_vdd_frac` | Missed |
+|---|---|---:|---|---|---:|---:|---|
+| `tt/27C/3.30V` | -0.7065 to 1.083 | 65.6 % | 0.7248 / 0.6706 | 0.320 / 0.331 | -0.650 | 83.5 % | `x1p_range_frac` |
+| `ss/125C/2.97V` | -0.6624 to 1.052 | 70.8 % | 1.474 / 1.464 | 0.646 / 0.668 | -0.643 | 86.4 % | `x1p_range_frac`, `x1n_range_frac`, `x1_vdd_frac` |
+| `ff/-40C/3.63V` | -0.738 to 1.167 | 64.3 % | 0.699 / 0.676 | 0.318 / 0.325 | -0.661 | 79.6 % | none |
+
+The half-level's swing sits between zero input's and the endpoint's, as the
+behavioral loop's does (0.6000 Vpp against 0.2500 and 0.8000 Vpp): at the
+slow anchor `x1` is 53.2 % of VDD at zero input over 1,024 clocks (the probe
+above), 70.8 % here and 86.4 % at -1.6 V, and at the nominal and fast anchors
+65.6 and 64.3 % here against 83.5 and 79.6 % at the endpoint. The envelope
+turns toward the side opposite the input as at the endpoint (`x1_max` 1.05 to
+1.17 V against `x1_min` -0.66 to -0.74 V). The fast anchor is the first point
+of any swing drive inside every row 2.9 limit, by 0.0013 of its range on
+`x1p`; at the nominal anchor `x1p` misses by 0.025 and at the slow anchor
+both `x1` nodes sit at 1.46 to 1.47 of theirs. The supply current is the
+rising zero crossing's at every anchor.
 
 **Local probe, not a record: four DC levels at the slow anchor** (dispatch
 host, ngspice 47, `num_threads` 1, 2026-12-27; `ss/125C/2.97V` on
@@ -1214,9 +1237,9 @@ so the endpoint is there the wider of the two; the exact peaks at
 `tt/27C/3.30V` are pending. The supply
 current is the rising zero crossing's at every anchor. At the slow
 anchor `x2p` misses the node limit (0.708), as `x2n` does at -1.6 V. Both
-DC endpoints are now recorded at the three anchors; the zero-input and
-half-level decks below are submitted, and the other 124 DC levels and the
-endpoints at the other 132 points are pending.
+DC endpoints are now recorded at the three anchors; of the levels between
+them the -0.8 V level is recorded there too (below), and the other 125 DC
+levels and the endpoints at the other 132 points are pending.
 
 **The exact peaks at 3.30 V and 3.63 V.** `swing_peak_pos_3v30.request.json`,
 `swing_peak_pos_3v63.request.json`, `swing_peak_neg_3v30.request.json` and
@@ -1777,12 +1800,12 @@ transistor clock generator. The short overlap with `sd_mod` is characterized abo
   (negative) of 45 points each, 73.3 to 87.7 % of VDD, every point over the
   `x1` node limit, none with a late-window disagreement. The zero-input and
   half-level DC decks (`swing_dc_zero`, `swing_dc_p08`, `swing_dc_n08`) are
-  committed with their requests but not yet recorded: their anchor jobs were
-  submitted on 2026-12-28 and only `swing_dc_n08`'s launched before the step
-  ended. The other 124 DC levels, zero input over more than 1,024 clocks, the
-  other 117 exact-peak points at 3.30 V and 3.63 V, the DC endpoints at
-  3.30 V and 3.63 V, and probe coverage at the other PVT points and the other
-  MIM sections are pending. The
+  committed, and the -0.8 V level is recorded at the three anchors (65.6 to
+  70.8 % of VDD, the fast anchor inside every limit); `swing_dc_zero` and
+  `swing_dc_p08` have no record. The other 126 DC levels, zero input over more
+  than 1,024 clocks, the other 117 exact-peak points at 3.30 V and 3.63 V, the
+  DC endpoints and the half-levels at the other 132 points, and probe coverage
+  at the other PVT points and the other MIM sections are pending. The
   FFT record is the preliminary three-anchor evidence (512 words, typical
   MIM, ideal phases): the `equiv_*` records bind the fast deck to `sd_mod` on
   differential envelopes within 5 % but not on `x2` node envelopes, so its
