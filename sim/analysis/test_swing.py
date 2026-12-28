@@ -197,17 +197,16 @@ class SwingTest(unittest.TestCase):
                       f"{anchors['positive'][1]} and the negative peak {anchors['negative'][1]}", start)
         self.assertIn(coverage, summary)
         self.assertIn(f"the other {180 - sum(counts.values())} exact-peak points", summary)
-        self.assertIn(f"({counts['positive']} and {counts['negative']} of 90 points each) and the PCM capture decks",
-                      " ".join(readme.split()))
+        self.assertIn(f"({coverage}) and the PCM capture decks", prose)
 
         # the two peaks against each other where both are measured
         positive, negative = extrema_by_phase["positive"], extrema_by_phase["negative"]
         both = sorted(set(positive) & set(negative))
-        differential, node, node_x2 = {}, {}, {}
+        differential, node_x1, node_x2 = {}, {}, {}
         for point in both:
             p, n = positive[point], negative[point]
             differential[point] = 1e3 * max(abs(p["x1_min"] + n["x1_max"]), abs(p["x1_max"] + n["x1_min"]))
-            for stage, apart_mv in (("x1", node), ("x2", node_x2)):
+            for stage, apart_mv in (("x1", node_x1), ("x2", node_x2)):
                 apart_mv[point] = 1e3 * max(abs(p[f"{stage}{side}_{extreme}"] - n[f"{stage}{other}_{extreme}"])
                                             for side, other in (("p", "n"), ("n", "p"))
                                             for extreme in ("min", "max"))
@@ -230,12 +229,19 @@ class SwingTest(unittest.TestCase):
                            f"{span(differential, mid)}", against)
         self.assertCountEqual(re.findall(r"`([^`]+)`", listed.group(1)), mid)
         self.assertIn(f"At the other {len(apart)} they differ by {span(differential, apart)}", against)
-        self.assertIn(f"(at most {math.ceil(100 * max(node[point] for point in mirror)) / 100:.2f} mV apart "
-                      f"at the {len(mirror)}, {span(node, mid)} at the {WORDS[len(mid)]}, "
-                      f"{span(node, apart)} at the other {len(apart)})", against)
+
+        def node_sentence(stage):
+            found = [sentence for sentence in against.split(". ")
+                     if sentence.startswith(f"The `{stage}` node voltages")]
+            self.assertEqual(len(found), 1, f"expected one node-voltage sentence for {stage}")
+            return found[0]
+
+        self.assertIn(f"(at most {math.ceil(100 * max(node_x1[point] for point in mirror)) / 100:.2f} mV apart "
+                      f"at the {len(mirror)}, {span(node_x1, mid)} at the {WORDS[len(mid)]}, "
+                      f"{span(node_x1, apart)} at the other {len(apart)})", node_sentence("x1"))
         self.assertIn(f"up to {math.ceil(10 * max(node_x2[point] for point in mirror)) / 10:.1f} mV apart "
                       f"at the {len(mirror)}, {span(node_x2, mid)} at the {WORDS[len(mid)]} and "
-                      f"{span(node_x2, apart)} at the other {len(apart)}", against)
+                      f"{span(node_x2, apart)} at the other {len(apart)}", node_sentence("x2"))
         wider = {"positive": 0, "negative": 0}
         points_of_vdd = []
         for point in apart:
