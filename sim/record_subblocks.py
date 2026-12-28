@@ -11,16 +11,18 @@ Usage (from the repository root, numpy not needed):
 ``ota_slew``, ``ota_range``, ``ota_settle``, ``ota_settle_mimff``,
 ``ota_settle_mimss``, ``dac_sign``, ``equiv_dc``, ``equiv_tone``,
 ``equiv_dc_fine``, ``equiv_tone_half``, ``swing_tone``, ``swing_decision``,
-``swing_peak_pos`` or ``swing_peak_neg``; the ``ota_*`` benches live under
-``sim/ota`` and the rest under ``sim/modulator``.  The two ``_mim*``
-requests run the ``ota_settle`` deck at the other two MIM corners (spec row
-1.4).  ``dac_sign`` is a single nominal point and the ``equiv_*`` benches
-three anchor points, not a PVT grid; the ``swing_*`` benches are the 45 PVT
-points at each of the three MIM sections, ``swing_tone`` and
-``swing_decision`` on the row 2.9 drive from a rising zero crossing,
-``swing_peak_pos`` and ``swing_peak_neg`` from its two peaks.  The decks of
-the last three also compare the latch threshold with the sign of the deck's
-own ``x2`` in the hold window of each clock.
+``swing_peak_pos``, ``swing_peak_neg``, ``swing_dc_pos`` or ``swing_dc_neg``;
+the ``ota_*`` benches live under ``sim/ota`` and the rest under
+``sim/modulator``.  The two ``_mim*`` requests run the ``ota_settle`` deck at
+the other two MIM corners (spec row 1.4).  ``dac_sign`` is a single nominal
+point and the ``equiv_*`` benches three anchor points, not a PVT grid; the
+``swing_*`` benches are the 45 PVT points at each of the three MIM sections,
+``swing_tone`` and ``swing_decision`` on the row 2.9 drive from a rising zero
+crossing, ``swing_peak_pos`` and ``swing_peak_neg`` from its two peaks, and
+``swing_dc_pos`` and ``swing_dc_neg`` at its two DC endpoints (+1.6 V and
+-1.6 V differential).  The decks of the last five also compare the latch
+threshold with the sign of the deck's own ``x2`` in the hold window of each
+clock.
 ``equiv_tone_half`` grades the first 2048 clocks of the row 2.9 drive from a
 decimated waveform and refuses a capture the worker did not decimate as its
 request asks.
@@ -28,9 +30,11 @@ request asks.
 pass ``--range-report PATH`` to replay a specific range characterization.
 A grid whose remaining points ran from a reduced copy of the bench's request
 (``swing_tone_rest.request.json`` holds the points an earlier client left
-unmeasured) is recorded with ``--request PATH``: the run request may differ
-from the bench's in ``corners`` and ``batch`` only, so the deck, measurements
-and limits that grade it are the bench's, and the record names both files.
+unmeasured; each ``swing_peak_<peak>_2v97.request.json`` holds the 45 points
+at 2.97 V of one peak phase) is recorded with ``--request PATH``: the run
+request may differ from the bench's in ``corners`` and ``batch`` only, so the
+deck, measurements and limits that grade it are the bench's, and the record
+names both files.
 Use ``--supersedes NOTE`` to name a prior record and explain a correction.
 Writes, without overwriting, ``sim/<dir>/records/<id>-<bench>.md``
 and ``<id>-<bench>.report.json.gz``.  A grid with a missing point, an errored
@@ -75,11 +79,16 @@ SWING_GRID = [(p + suffix, t, v) for p in ("typical", "ff", "ss", "fs", "sf")
               for _, suffix in MIM for t in (-40, 27, 125) for v in (2.97, 3.3, 3.63)]
 # the row 2.9 drive from reset at each of its three start phases (spec row 2.9, its B check):
 # a rising zero crossing, the positive peak and the negative peak. ``swing_tone`` is the
-# rising zero crossing without the decision probe; the other three decks carry it.
+# rising zero crossing without the decision probe; the other decks carry it.
 SWING_DRIVES = {"swing_tone": "from a rising zero crossing",
                 "swing_decision": "from a rising zero crossing",
                 "swing_peak_pos": "at the positive peak (+1.6 V differential, phase 90 deg)",
                 "swing_peak_neg": "at the negative peak (-1.6 V differential, phase 270 deg)"}
+# the B check's DC levels run from -0.8 to +0.8 V_REF; the behavioral loop's swing rises
+# toward both ends, so the transistor-level DC decks start at the two endpoints (volts).
+# They take the grid and the probe of the drives above and their record's wording from this.
+SWING_DC = {"swing_dc_pos": 1.6, "swing_dc_neg": -1.6}
+SWING_DRIVES = {**SWING_DRIVES, **dict.fromkeys(SWING_DC)}
 SWING_DECISION = frozenset(SWING_DRIVES) - {"swing_tone"}
 GRIDS = {"dac_sign": [("typical", 27, 3.3)], "equiv_dc": ANCHORS, "equiv_tone": ANCHORS,
          "equiv_dc_fine": ANCHORS, "equiv_tone_half": ANCHORS,
@@ -601,6 +610,9 @@ def main(block: str, report_path: str, range_report: Path | None = None, superse
     # an equal engine banner do not prove equal model closures or solver builds
     jobs, shards = shard_view(env)
     pdk_cmp = per_shard(shards, lambda w: (w.get("pdk_stamp_comparison") or {}).get("status") or "n/a") if shards else None
+    # a client that resolved an unstamped install records no version: the PDK that ran is then the worker's own stamp
+    pdk_version = (prov.get("pdk") or {}).get("version") or per_shard(
+        shards, lambda w: (w.get("pdk") or {}).get("stamp_text")) or None
     build = (per_shard(shards, lambda w: f"banner {(w.get('engine_build_comparison') or {}).get('status')}, "
                 f"binary {(w.get('engine_build_comparison') or {}).get('digest')}") if shards else "")
     mim = any("cap_mim" in text(data) for data in netlists.values())
@@ -620,8 +632,14 @@ def main(block: str, report_path: str, range_report: Path | None = None, superse
     if supersedes:
         head.append(f"- **Supersedes** {supersedes}")
     if block in VALUES_SWING:
-        head += ["- **Deck**: `sd_mod_fast` uses ideal phases, on the row 2.9 drive (a 1 kHz differential"
-                 f" sine of 1.6 V peak) starting {SWING_DRIVES[block]} at the reset release. Its"
+        if block in SWING_DC:
+            drive = (f"on a DC differential input of {SWING_DC[block]:+.1f} V (the row 2.7 endpoint,"
+                     " -2 dBFS; an endpoint of the 129 DC levels of spec row 2.9's B check), at its"
+                     " level from the reset release on")
+        else:
+            drive = (f"on the row 2.9 drive (a 1 kHz differential sine of 1.6 V peak) starting"
+                     f" {SWING_DRIVES[block]} at the reset release")
+        head += [f"- **Deck**: `sd_mod_fast` uses ideal phases, {drive}. Its"
                  " comparison with `sd_mod` at the"
                  " three typical-MIM anchors is in the `equiv_dc`, `equiv_tone`, `equiv_dc_fine`"
                  " and, where one is recorded, `equiv_tone_half` records; `sim/README.md` states"
@@ -685,7 +703,7 @@ def main(block: str, report_path: str, range_report: Path | None = None, superse
              f"- **Verdict**: {status} ({coverage}, {missed} with a missed limit, "
              f"{len(problems)} run problems)",
              "- **Evidence class**: transistor-level ngspice, pre-layout schematic netlist",
-             f"- **PDK**: gf180mcuD, `{json.dumps(prov.get('pdk', {}).get('version'))}`"
+             f"- **PDK**: gf180mcuD, `{json.dumps(pdk_version)}`"
              + (f" (worker stamp vs client: {pdk_cmp})" if pdk_cmp else ""),
              f"- **Simulator**: ngspice {env.get('engine_version')} on the {env.get('engine_host')} host"
              + (f" (worker build vs client: {build})" if build else "")

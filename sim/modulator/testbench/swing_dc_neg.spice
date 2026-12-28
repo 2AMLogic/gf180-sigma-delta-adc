@@ -1,0 +1,42 @@
+* Row 2.9 integrator swing from reset at the negative DC endpoint. The two input sources are
+* the only change from swing_decision.spice. Deck: sd_mod_fast (ideal phases, sim/modulator/ideal_clk.py).
+* The input is -1.6 V differential (the row 2.7 endpoint, -2 dBFS): vinp = VCM - 0.8 V and
+* vinn = VCM + 0.8 V from t = 0, so it is at its level when the reset is released (9785.625 ns,
+* after 40 clocks). Spec row 2.9's B check sweeps 129 DC levels from -0.8 to +0.8 V_REF; the
+* behavioral loop's swing rises toward both endpoints (sim/behavioral/modulator_check.py).
+* The record runs 2^14 clocks from the release; swing_dc_neg.request.json states the 135 PVT x MIM
+* points and the limits. The envelope is taken by .meas over every sample from the reset release
+* on, startup included (sim/analysis/swing_eval.from_extrema); the mean VDD current is kept for
+* row 2.8 accounting.
+* The probe compares q > VDD/2 with the sign of x2 from 100 to 140 ns of each clock, between
+* the phi1 strobe (28.19 ns) and phi2 integration (150.18 ns). It checks the late-window
+* threshold only. A resolved decision also requires a rail check and the input at the strobe.
+* Within the 5 mV trip region (sim/analysis/equiv_eval.TRIP_V) the sign source follows q.
+* Outside it, derr gates a disagreement by the window and derrx weights it by |x2|. The request
+* takes the maximum of each. The sources sense voltages without loading the nodes.
+.include "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice"
+.include "../../../design/netlist/sd_mod.spice"
+.include "sd_mod_ideal_clk.spice"
+Vdd vdd 0 3.3
+Vcm vcm 0 1.65
+Vrefp refp 0 2.65
+Vrefn refn 0 0.65
+Vinp vinp 0 0.85
+Vinn vinn 0 2.45
+Vclku clku 0 PULSE(0 1 20.0n 0.2n 0.2n 121.8703125n 244.140625n)
+Bclk clk 0 V=v(vdd)*v(clku)
+Iba1 vdd ib1 20u
+Iba2 vdd ib2 20u
+Vrst rstu 0 PWL(0 1 9785.625000n 1 9786.625000n 0)
+Brst rst 0 V=v(vdd)*v(rstu)
+Brstb rstb 0 V=v(vdd)*(1-v(rstu))
+Xmod clk vinp vinn refp refn vcm ib1 ib2 rst rstb q qb x1p x1n x2p x2n p1 p2 vdd 0 sd_mod_fast
+Ex1 x1 0 x1p x1n 1
+Ex2 x2 0 x2p x2n 1
+Vwin dwin 0 PULSE(0 1 100n 0.1n 0.1n 40n 244.140625n)
+Bdec dq 0 V=v(q) > v(vdd)/2 ? 1 : 0
+Bsgn ds 0 V=abs(v(x2p)-v(x2n)) > 5m ? ((v(x2p) > v(x2n)) ? 1 : 0) : ((v(q) > v(vdd)/2) ? 1 : 0)
+Berr derr 0 V=v(dwin)*abs(v(dq)-v(ds))
+Berrx derrx 0 V=v(derr)*abs(v(x2p)-v(x2n))
+.save v(x1p) v(x1n) v(x2p) v(x2n) v(x1) v(x2) i(vdd) v(derr) v(derrx)
+.end

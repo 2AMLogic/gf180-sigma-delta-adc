@@ -297,7 +297,8 @@ class SwingSourceTest(unittest.TestCase):
     def test_differential_voltage_at_reset_release(self):
         """Run the actual source cards without the PDK or the rest of the modulator."""
         testbench = REPO / "sim" / "modulator" / "testbench"
-        for bench, expected in (("swing_decision", 0.0), ("swing_peak_pos", 1.6), ("swing_peak_neg", -1.6)):
+        for bench, expected in (("swing_decision", 0.0), ("swing_peak_pos", 1.6), ("swing_peak_neg", -1.6),
+                                ("swing_dc_pos", 1.6), ("swing_dc_neg", -1.6)):
             with self.subTest(bench=bench):
                 deck = (testbench / f"{bench}.spice").read_text().splitlines()
                 sources = [line for line in deck if line.startswith(("Vinp ", "Vinn ", "Vrst "))]
@@ -329,7 +330,8 @@ class SwingDecisionProbeTest(RecorderFixture):
 
     def test_the_probe_decks_are_the_swing_deck_plus_the_probe_and_their_start_phase(self):
         """``swing_decision.spice`` is ``swing_tone.spice`` with five sources that sense voltages and load
-        nothing, and two more saved vectors. Only the sine sources change in the peak decks."""
+        nothing, and two more saved vectors. Only the sine sources change in the peak decks, and only
+        the input sources in the DC decks."""
         testbench = REPO / "sim" / "modulator" / "testbench"
         tone = self.cards(testbench / "swing_tone.spice")
         decision = self.cards(testbench / "swing_decision.spice")
@@ -345,6 +347,13 @@ class SwingDecisionProbeTest(RecorderFixture):
             self.assertEqual(peak, [line.replace(" 1k 9785.625n)", f" 1k 9785.625n 0 {deg})")
                                     for line in decision])
         self.assertIn('Vinp vinp 0 SIN(1.65 0.8 1k 9785.625n)', tone)
+        for name, sources in (("swing_dc_pos.spice", ("Vinp vinp 0 2.45", "Vinn vinn 0 0.85")),
+                              ("swing_dc_neg.spice", ("Vinp vinp 0 0.85", "Vinn vinn 0 2.45"))):
+            dc = self.cards(testbench / name)
+            self.assertEqual([line for line in dc if line not in sources],
+                             [line for line in decision if not line.startswith(("Vinp ", "Vinn "))])
+            self.assertEqual([line for line in dc if line in sources], list(sources))
+        self.assertEqual(record_subblocks.SWING_DC, {"swing_dc_pos": 1.6, "swing_dc_neg": -1.6})
         release = next(line for line in decision if line.startswith("Vrst ")).split()[5]
         self.assertEqual(float(release.rstrip("n")) * 1e-9, record_subblocks.equiv_eval.RESET_S)
 
@@ -367,7 +376,36 @@ class SwingDecisionProbeTest(RecorderFixture):
             self.assertEqual(strip(run), strip(grading))
             self.assertEqual(run["corners"]["units"], anchors)
             self.assertEqual(run["batch"]["max_units_per_job"], 3)
-        self.assertEqual(record_subblocks.SWING_DECISION, {"swing_decision", "swing_peak_pos", "swing_peak_neg"})
+        self.assertEqual(record_subblocks.SWING_DECISION,
+                         {"swing_decision", "swing_peak_pos", "swing_peak_neg", "swing_dc_pos", "swing_dc_neg"})
+
+    def test_the_2v97_copies_hold_the_297_v_points_of_each_peak_phase_worst_first(self):
+        """``swing_peak_<peak>_2v97.request.json`` is the bench's request with its corners narrowed to
+        the 45 points at 2.97 V, hot first, in shards of at most eight: the first two shards of each
+        hold its fifteen 125 C points (which shard the fleet admits first is not the list's)."""
+        testbench = REPO / "sim" / "modulator" / "testbench"
+        strip = lambda r: {k: v for k, v in r.items() if k not in record_subblocks.RUN_KEYS}  # noqa: E731
+        for bench in ("swing_peak_pos", "swing_peak_neg"):
+            with self.subTest(bench=bench):
+                grading = json.loads((testbench / f"{bench}.request.json").read_text())
+                run = json.loads((testbench / f"{bench}_2v97.request.json").read_text())
+                self.assertEqual(strip(run), strip(grading))
+                full = {(p["name"], t, v) for p in grading["corners"]["process"]
+                        for t in grading["corners"]["temperature_c"] for v in grading["corners"]["supply_v"]["vdd"]}
+                units = run["corners"]["units"]
+                points = [(u["process"]["name"], u["temperature_c"], u["supply_v"]["vdd"]) for u in units]
+                self.assertEqual(len(points), 45)
+                self.assertEqual(set(points), {point for point in full if point[2] == 2.97})
+                # every process name carries its MIM section (spec row 1.4)
+                self.assertEqual({u["process"]["name"]: u["process"]["sections"] for u in units},
+                                 {mos + suffix: [mos, mim] for mos in ("ss", "fs", "sf", "ff", "typical")
+                                  for mim, suffix in record_subblocks.MIM})
+                # hot, then cold, then 27 C, each block in the order ss, fs, sf, ff, typical
+                self.assertEqual([t for _, t, _ in points], sorted((t for _, t, _ in points),
+                                                                   key=lambda t: (125, -40, 27).index(t)))
+                self.assertEqual([p.split("_")[0] for p, _, _ in points[:15]], ["ss"] * 3 + ["fs"] * 3 + ["sf"] * 3
+                                 + ["ff"] * 3 + ["typical"] * 3)
+                self.assertEqual(run["batch"], dict(grading["batch"], max_units_per_job=8, max_concurrent_jobs=2))
 
     def probe_report(self, flags=(0.0, 1.0, 0.0), absent=()):
         """A three-anchor report of ``bench``: the archived shard's first corner at each anchor, with the
@@ -433,17 +471,39 @@ class SwingDecisionProbeTest(RecorderFixture):
 
     def test_each_peak_deck_is_graded_as_its_own_bench_and_names_its_start_phase(self):
         self.mirror(REPO / "sim" / "modulator" / "testbench")
+        dc = ("on a DC differential input of {v:+.1f} V (the row 2.7 endpoint, -2 dBFS; an endpoint of"
+              " the 129 DC levels of spec row 2.9's B check), at its level from the reset release on")
         for bench, phrase in (("swing_peak_pos", "starting at the positive peak (+1.6 V differential, phase 90 deg)"),
-                              ("swing_peak_neg", "starting at the negative peak (-1.6 V differential, phase 270 deg)")):
+                              ("swing_peak_neg", "starting at the negative peak (-1.6 V differential, phase 270 deg)"),
+                              ("swing_dc_pos", dc.format(v=1.6)), ("swing_dc_neg", dc.format(v=-1.6))):
             with self.subTest(bench=bench):
                 self.root.mkdir(exist_ok=True)
                 rc, text = self.grade(bench, self.probe_report(flags=(0.0, 0.0, 0.0)), run_request=False)
                 self.assertEqual(rc, 1, "the swing fractions still miss at these points")
                 self.assertIn(f"# {bench} PVT x MIM record", text)
                 self.assertIn(phrase, text)
+                if bench in record_subblocks.SWING_DC:
+                    self.assertNotIn("sine", text.splitlines()[2])
                 self.assertIn("3 without, 0 with, 132 unmeasured or incomplete", text)
                 shutil.rmtree(self.root / "sim")
                 (self.root / "report.json").unlink()
+
+    def test_a_client_without_a_pdk_version_names_the_stamp_of_the_pdk_that_ran(self):
+        """A client that resolved an unstamped install records ``provenance.pdk.version`` as null. The record then
+        names the worker's own PDK stamp, the PDK every unit ran on, and keeps the comparison that says so."""
+        rc, text = self.grade("swing_dc_pos", self.probe_report(flags=(0.0, 0.0, 0.0)), run_request=False)
+        self.assertIn('- **PDK**: gf180mcuD, `"open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7"`'
+                      " (worker stamp vs client: match)", text)
+        shutil.rmtree(self.root / "sim")
+        (self.root / "report.json").unlink()
+        report = self.probe_report(flags=(0.0, 0.0, 0.0))
+        report["provenance"]["pdk"]["version"] = None
+        report["environment"]["remote"] = {"fleet": [{"worker_environment": {
+            "pdk": {"stamp_text": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7"},
+            "pdk_stamp_comparison": {"status": "not_comparable", "reason": "client_stamp_unavailable"}}}]}
+        rc, text = self.grade("swing_dc_pos", report, run_request=False)
+        self.assertIn('- **PDK**: gf180mcuD, `"open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7"`'
+                      " (worker stamp vs client: not_comparable)", text)
 
     def test_a_point_without_the_decision_rows_is_incomplete_not_clean(self):
         self.mirror(REPO / "sim" / "modulator" / "testbench")
