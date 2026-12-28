@@ -221,9 +221,12 @@ class RecorderReadsOnceTest(RecorderFixture):
         name = "20261226-065003-bd63c20-ota_range.report.json.gz"
         selected = records / name
         selected.write_bytes((REPO / "sim" / "ota" / "records" / name).read_bytes())
-        shard = REPO / "sim/modulator/records/20261227-074635-3b162c8-swing_tone.report.json.gz"
+        # Replay a partial report from the 55 requested points.
+        merged = REPO / "sim/modulator/records/20261227-113456-098bb69-swing_tone.report.json.gz"
+        report = json.loads(gzip.decompress(merged.read_bytes()))
+        report["corners"] = report["corners"][:8]
         payload = self.root / "report.json"
-        payload.write_bytes(gzip.decompress(shard.read_bytes()))
+        payload.write_text(json.dumps(report))
         testbench = self.root / "sim" / "modulator" / "testbench"
         grading = testbench / "swing_tone.request.json"
         grading_bytes = grading.read_bytes()
@@ -808,6 +811,28 @@ class ArchiveReplayTest(RecorderFixture):
         super().setUp()
         self.mirror(REPO / "sim" / "ota" / "testbench")
         self.payload = REPO / "sim" / "ota" / "records" / SLEW_PAYLOAD
+
+    def test_run_request_must_include_every_reported_corner_before_either_file_is_written(self):
+        modulator = self.root / "sim/modulator"
+        self.mirror(REPO / "sim/modulator/testbench")
+        archive = REPO / "sim/modulator/records/20261228-072738-cbe390d-swing_peak_neg.report.json.gz"
+        range_report = REPO / "sim/ota/records/20261226-065003-bd63c20-ota_range.report.json.gz"
+        nominal = modulator / "testbench/swing_peak_neg_3v30_nominal.request.json"
+        with self.assertRaisesRegex(SystemExit, "outside run request"):
+            record_subblocks.main("swing_peak_neg", str(archive), range_report, run_request=nominal)
+        self.assertFalse((modulator / "records").exists())
+
+        # Keep the first seven corners valid and exclude only the last, one axis at a time.
+        shard = modulator / "testbench/swing_peak_neg_3v30_125c_b.request.json"
+        request = json.loads(shard.read_text())
+        last = request["corners"]["units"][-1]
+        for axis, value in (("process", "ss_mimff"), ("temperature_c", 125), ("supply_v", {"vdd": 3.63})):
+            with self.subTest(axis=axis):
+                request["corners"]["units"][-1] = dict(last, **{axis: value})
+                shard.write_text(json.dumps(request))
+                with self.assertRaisesRegex(SystemExit, "ss/3.300V/-40C.*outside run request"):
+                    record_subblocks.main("swing_peak_neg", str(archive), range_report, run_request=shard)
+                self.assertFalse((modulator / "records").exists())
 
     def test_reduced_swing_runs_report_the_requested_sections_and_grade_the_full_grid(self):
         modulator = Path("sim/modulator")

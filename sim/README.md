@@ -59,9 +59,11 @@ unmeasured, as 55 explicit units (`corners.units`, each naming its process
 bundle and MIM section) in seven jobs of eight. The recorder grades by the
 bench's own request and requires the run request to differ from it in
 `corners` and `batch` only, so the deck, the measurements and the limits are
-the bench's. The record names both files and the digest of each, lists the
-MOS and MIM sections selected by the run request, and grades the report's
-points against the full 135-point grid. `swing_peak_pos_2v97.request.json`
+the bench's. A partial report may cover a subset of the requested corners.
+The recorder rejects any other corner before writing either file. The record
+names both files and the digest of each, lists the MOS and MIM sections
+selected by the run request, and grades the report's points against the full
+135-point grid. `swing_peak_pos_2v97.request.json`
 and `swing_peak_neg_2v97.request.json` are the two peak decks' requests with
 their corners narrowed the same way, to the 45 points at 2.97 V (fifteen
 process x MIM bundles at each of three temperatures), listed hot first, so
@@ -1289,7 +1291,7 @@ fail row 2.9 at every point:
 | `sf_mimss/125C/3.63V` | -1.406 to 1.259 | 77.5 % | 0.8733 / 0.9027 | 0.3784 / 0.3771 | 69.9 % | -0.6562 |
 | `ff/125C/3.30V` | -1.403 to 1.26 | 85.1 % | 0.9866 / 1.021 | 0.4592 / 0.4601 | 76.9 % | -0.6569 |
 | `ff/125C/3.63V` | -1.388 to 1.264 | 76.5 % | 0.8352 / 0.8568 | 0.4004 / 0.4059 | 70.2 % | -0.6613 |
-| `ff_mimff/125C/3.30V` | -1.388 to 1.25 | 84.2 % | 0.9743 / 1.012 | 0.465 / 0.4614 | 75.9 % | -0.6569 |
+| `ff_mimff/125C/3.30V` | -1.388 to 1.25 | 84.1 % | 0.9743 / 1.012 | 0.465 / 0.4614 | 75.9 % | -0.6569 |
 | `ff_mimff/125C/3.63V` | -1.374 to 1.259 | 75.7 % | 0.8371 / 0.8493 | 0.4105 / 0.4101 | 69.4 % | -0.6613 |
 | `ff_mimss/125C/3.30V` | -1.391 to 1.271 | 84.3 % | 0.9835 / 1.006 | 0.4534 / 0.4519 | 77.5 % | -0.6569 |
 | `ff_mimss/125C/3.63V` | -1.399 to 1.285 | 77.1 % | 0.8445 / 0.8629 | 0.4 / 0.4019 | 70.9 % | -0.6613 |
@@ -1315,7 +1317,7 @@ fail row 2.9 at every point:
 | `typical/-40C/3.30V` | -1.419 to 1.272 | 86.0 % | 0.8755 / 0.8823 | 0.319 / 0.3146 | 77.7 % | -0.6488 |
 | `typical_mimff/-40C/3.30V` | -1.38 to 1.256 | 83.6 % | 0.8524 / 0.8566 | 0.3218 / 0.318 | 76.9 % | -0.6488 |
 | `typical_mimss/-40C/3.30V` | -1.406 to 1.282 | 85.2 % | 0.8691 / 0.8722 | 0.3155 / 0.3143 | 78.5 % | -0.6488 |
-| `ss/27C/3.30V` | -1.351 to 1.23 | 81.9 % | 0.8877 / 0.8876 | 0.3137 / 0.3181 | 75.1 % | -0.6448 |
+| `ss/27C/3.30V` | -1.351 to 1.23 | 81.9 % | 0.8877 / 0.8876 | 0.3137 / 0.3181 | 75.2 % | -0.6448 |
 
 The positive peak start costs 74.6 to 87.7 % of VDD over the 39 points,
 `ff_mimss/-40C/3.30V` the widest, 6.0 to 8.8 points of VDD above the rising
@@ -1346,12 +1348,12 @@ UTC, 2,564 to 2,661 s per unit) and at 3.30 V
 | `ss_mimss/125C/3.63V` | -1.24 to 1.359 | 74.9 % | 0.8713 / 0.8616 | 0.3462 / 0.3444 | 68.6 % | -0.6506 |
 | `fs/125C/3.63V` | -1.25 to 1.397 | 77.0 % | 0.8684 / 0.8488 | 0.3635 / 0.3677 | 69.4 % | -0.6554 |
 | `fs_mimff/125C/3.63V` | -1.235 to 1.381 | 76.1 % | 0.8596 / 0.8384 | 0.3663 / 0.3704 | 68.5 % | -0.6554 |
-| `fs_mimss/125C/3.63V` | -1.265 to 1.41 | 77.7 % | 0.8756 / 0.8574 | 0.3647 / 0.3646 | 70.0 % | -0.6554 |
+| `fs_mimss/125C/3.63V` | -1.265 to 1.41 | 77.7 % | 0.8756 / 0.8574 | 0.3647 / 0.3646 | 70.1 % | -0.6554 |
 | `sf/125C/3.63V` | -1.246 to 1.368 | 75.4 % | 0.875 / 0.8529 | 0.3797 / 0.3836 | 69.2 % | -0.6562 |
 | `sf_mimff/125C/3.63V` | -1.239 to 1.353 | 74.6 % | 0.8673 / 0.842 | 0.3865 / 0.3832 | 68.9 % | -0.6562 |
 | `sf_mimss/125C/3.30V` | -1.246 to 1.369 | 83.0 % | 1.004 / 0.9826 | 0.4167 / 0.4161 | 76.1 % | -0.6522 |
 | `ff/125C/3.30V` | -1.26 to 1.403 | 85.1 % | 1.021 / 0.9866 | 0.4601 / 0.4592 | 76.9 % | -0.6569 |
-| `ff_mimff/125C/3.30V` | -1.25 to 1.388 | 84.2 % | 1.012 / 0.9743 | 0.4614 / 0.465 | 75.9 % | -0.6569 |
+| `ff_mimff/125C/3.30V` | -1.25 to 1.388 | 84.1 % | 1.012 / 0.9743 | 0.4614 / 0.465 | 75.9 % | -0.6569 |
 | `ff_mimss/125C/3.30V` | -1.271 to 1.391 | 84.3 % | 1.006 / 0.9835 | 0.4519 / 0.4534 | 77.5 % | -0.6569 |
 | `typical/125C/3.30V` | -1.235 to 1.356 | 82.2 % | 1.011 / 0.9925 | 0.4285 / 0.4312 | 75.4 % | -0.6518 |
 | `typical_mimff/125C/3.30V` | -1.218 to 1.341 | 81.3 % | 1.001 / 0.9805 | 0.43 / 0.4319 | 74.4 % | -0.6518 |
@@ -1361,7 +1363,7 @@ UTC, 2,564 to 2,661 s per unit) and at 3.30 V
 | `ss_mimss/-40C/3.63V` | -1.299 to 1.402 | 77.2 % | 0.8075 / 0.8121 | 0.2767 / 0.2719 | 71.0 % | -0.6482 |
 | `fs/-40C/3.63V` | -1.287 to 1.408 | 77.6 % | 0.8263 / 0.8278 | 0.3053 / 0.3068 | 71.3 % | -0.6537 |
 | `fs_mimff/-40C/3.63V` | -1.295 to 1.419 | 78.2 % | 0.8346 / 0.8321 | 0.3154 / 0.3113 | 70.6 % | -0.6537 |
-| `fs_mimss/-40C/3.63V` | -1.32 to 1.42 | 78.2 % | 0.8334 / 0.835 | 0.3117 / 0.3061 | 72.1 % | -0.6537 |
+| `fs_mimss/-40C/3.63V` | -1.32 to 1.42 | 78.3 % | 0.8334 / 0.835 | 0.3117 / 0.3061 | 72.1 % | -0.6537 |
 | `sf/-40C/3.63V` | -1.278 to 1.405 | 77.4 % | 0.8159 / 0.8071 | 0.3027 / 0.3008 | 71.2 % | -0.6545 |
 | `sf_mimff/-40C/3.63V` | -1.265 to 1.39 | 76.6 % | 0.808 / 0.798 | 0.3041 / 0.3055 | 70.3 % | -0.6545 |
 | `sf_mimss/-40C/3.63V` | -1.292 to 1.417 | 78.1 % | 0.8226 / 0.8147 | 0.302 / 0.3018 | 71.8 % | -0.6545 |
@@ -1369,7 +1371,7 @@ UTC, 2,564 to 2,661 s per unit) and at 3.30 V
 The negative peak start costs 73.3 to 85.1 % of VDD over the 24 points, 5.7
 to 8.3 points of VDD above the rising zero crossing at every point: 81.3 to
 85.1 % at 3.30 V and 125 C, 73.3 to 77.7 % at 3.63 V and 125 C, 83.2 % at
-`ss/-40C/3.30V` and 76.6 to 78.2 % at 3.63 V and -40 C. Both `x1` nodes
+`ss/-40C/3.30V` and 76.6 to 78.3 % at 3.63 V and -40 C. Both `x1` nodes
 exceed the 70 % limit at every point. Of the 48 node measurements, 8 exceed
 the full OTA linear range. The fractions are 0.974 to 1.041 at 3.30 V and
 125 C, 0.798 to 0.883 at 3.63 V, and 0.854 to 0.858 at `ss/-40C/3.30V`.

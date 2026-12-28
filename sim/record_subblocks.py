@@ -33,8 +33,9 @@ pass ``--range-report PATH`` to replay a specific range characterization.
 A report from a reduced copy of the bench's request (for example, the
 ``swing_dc_n08_anchors.request.json`` three-anchor run) is recorded with
 ``--request PATH``. The run request may differ in ``corners`` and ``batch``
-only. The record pins both files, lists the model sections from the run
-request, and grades the captured points against the bench's full grid.
+only. Every reported corner must belong to the run request, including
+incomplete corners. The record pins both files, lists the model sections from
+the run request, and grades the captured points against the bench's full grid.
 Use ``--supersedes NOTE`` to name a prior record and explain a correction.
 Writes, without overwriting, ``sim/<dir>/records/<id>-<bench>.md``
 and ``<id>-<bench>.report.json.gz``.  A grid with a missing point, an errored
@@ -54,6 +55,7 @@ import re
 import subprocess
 import sys
 from functools import partial
+from itertools import product
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -304,6 +306,23 @@ def graded_request(run_request: Path | None, grading_path: Path) -> tuple[Path, 
     return run_request, request_data, grading_data
 
 
+def process_name(process):
+    return process["name"] if isinstance(process, dict) else process
+
+
+def point_key(corner):
+    return process_name(corner["process"]), corner["temperature_c"], corner["supply_v"]["vdd"]
+
+
+def requested_points(request):
+    """Expand a run's explicit units or Cartesian grid into the recorder's PVT keys."""
+    corners = request["corners"]
+    if "units" in corners:
+        return {point_key(unit) for unit in corners["units"]}
+    processes = map(process_name, corners["process"])
+    return set(product(processes, corners["temperature_c"], corners["supply_v"]["vdd"]))
+
+
 def measurement_specs(request):
     """klt names step-local measurements as <step>.<name> in each corner."""
     specs = {m["name"]: m for m in request["measurements"]}
@@ -361,7 +380,7 @@ def linear_ranges(path: Path | None) -> tuple[dict, str, str]:
     for c in report["corners"]:
         values, _ = corner_measurements(c, specs)
         node_range = range_eval.evaluate(values)["node_range_v"]
-        out[(c["process"], c["temperature_c"], c["supply_v"]["vdd"])] = dict.fromkeys(swing_eval.NODES, node_range)
+        out[point_key(c)] = dict.fromkeys(swing_eval.NODES, node_range)
     return out, path.name, sha(data)
 
 
@@ -523,13 +542,16 @@ def main(block: str, report_path: str, range_report: Path | None = None, superse
     payload, report = read_report(report_path)
     request_path, request_data, grading_data = graded_request(run_request, bench / f"{block}.request.json")
     request, _, netlists = bench_inputs(request_path, request_data, report)
+    requested = requested_points(request)
     specs = measurement_specs(request)
     trip = block == "comparator_trip"
     if trip:
         acquisition_source = verify_trip_acquisition(report, payload, request)
     points, problems, waves, incomplete = {}, [], {}, {}
     for c in report["corners"]:
-        key = (c["process"], c["temperature_c"], c["supply_v"]["vdd"])
+        key = point_key(c)
+        if key not in requested:
+            raise SystemExit(f"{c['corner_id']}: point {key} outside run request {request_path}")
         if key in points or key in incomplete:
             problems.append(f"duplicate point {c['corner_id']}")
         try:
