@@ -456,6 +456,40 @@ class SwingDecisionProbeTest(RecorderFixture):
         self.assertEqual(ondemand["corners"], anchors["corners"])
         self.assertEqual(ondemand["batch"], dict(anchors["batch"], capacity="on-demand"))
 
+    def test_the_nominal_copies_hold_the_nominal_anchor_of_each_peak_at_3v30(self):
+        """``swing_peak_<peak>_3v30_nominal.request.json`` holds the nominal anchor ``typical/27C/3.30V``
+        alone, as one job: the anchor sits in its request's last shard, and the exact peak there is what
+        the +1.6 V and -1.6 V endpoints at that anchor are compared with."""
+        testbench = REPO / "sim" / "modulator" / "testbench"
+        strip = lambda r: {k: v for k, v in r.items() if k not in record_subblocks.RUN_KEYS}  # noqa: E731
+        for bench in ("swing_peak_pos", "swing_peak_neg"):
+            with self.subTest(bench=bench):
+                run = json.loads((testbench / f"{bench}_3v30_nominal.request.json").read_text())
+                narrow = json.loads((testbench / f"{bench}_3v30.request.json").read_text())
+                self.assertEqual(strip(run), strip(narrow))
+                anchor = next(u for u in narrow["corners"]["units"] if u["process"]["name"] == "typical"
+                              and u["temperature_c"] == 27)
+                self.assertEqual(narrow["corners"]["units"].index(anchor), 42)
+                self.assertEqual(run["corners"], {"units": [anchor]})
+                self.assertEqual(run["batch"], dict(narrow["batch"], max_units_per_job=1, max_concurrent_jobs=1))
+        self.assertEqual({q.name for q in testbench.glob("swing_peak_*_nominal.request.json")},
+                         {"swing_peak_pos_3v30_nominal.request.json", "swing_peak_neg_3v30_nominal.request.json"})
+
+    def test_the_3v30_shard_copy_holds_the_second_hot_shard_of_the_negative_peak(self):
+        """``swing_peak_neg_3v30_125c_b.request.json`` is the 3.30 V negative-peak request narrowed to units
+        8-15, one job: that shard finished while its client was interrupted elsewhere in the member, so it
+        was collected by job id through this copy."""
+        testbench = REPO / "sim" / "modulator" / "testbench"
+        strip = lambda r: {k: v for k, v in r.items() if k not in record_subblocks.RUN_KEYS}  # noqa: E731
+        run = json.loads((testbench / "swing_peak_neg_3v30_125c_b.request.json").read_text())
+        narrow = json.loads((testbench / "swing_peak_neg_3v30.request.json").read_text())
+        self.assertEqual(strip(run), strip(narrow))
+        self.assertEqual(run["corners"], {"units": narrow["corners"]["units"][8:16]})
+        self.assertEqual([u["temperature_c"] for u in run["corners"]["units"]], [125] * 7 + [-40])
+        self.assertEqual(run["batch"], dict(narrow["batch"], max_concurrent_jobs=1))
+        self.assertEqual({q.name for q in testbench.glob("swing_peak_*_3v??_1*.request.json")},
+                         {"swing_peak_neg_3v30_125c_b.request.json"})
+
     def probe_report(self, flags=(0.0, 1.0, 0.0), absent=()):
         """A three-anchor report of ``bench``: the archived shard's first corner at each anchor, with the
         two decision rows (flag, largest |x2|) appended, except at the anchor indices in ``absent``."""
