@@ -905,6 +905,45 @@ toward the side opposite the input: `x1_max` grows by 0.106 to 0.131 V
 while `x1_min` moves by at most 0.011 V. The supply current is the rising
 zero crossing's at every point (0.6433 to 0.6484 mA).
 
+**The positive peak, first two shards**
+([record](modulator/records/20261228-000722-5bde968-swing_peak_pos.md), jobs
+`klt-sim-fdb036d7a26f`, launched 23:01 UTC, and `klt-sim-b43402e65a67`,
+launched 23:22 UTC, 2,546 to 2,631 s per unit; the client was interrupted
+after collecting them, as above). All 15 units reached 4.01 ms and none
+disagreed with its own `x2` by more than 5 mV in 16,384 clocks. The record
+grades 15/135 points, marks the request's other 30 points incomplete
+(`lost_shard`) and 90 missing, and fails row 2.9. The fleet admitted this
+request's cold shards first, so these are its -40 C points at 2.97 V and
+`ss/27C/2.97V`:
+
+| Point (2.97 V) | `x1` (V) | `x1_vdd_frac` | `x1p` / `x1n` of range | `x2p` / `x2n` of range | Rising zero crossing, `x1_vdd_frac` |
+|---|---|---:|---|---|---:|
+| `ff/-40C/2.97V` | -1.3992 to +1.2760 | 94.2 % | 1.153 / 1.165 | 0.453 / 0.454 | 86.7 % |
+| `ff_mimff/-40C/2.97V` | -1.3839 to +1.2695 | 93.2 % | 1.139 / 1.153 | 0.455 / 0.456 | 85.7 % |
+| `ff_mimss/-40C/2.97V` | -1.4121 to +1.2902 | 95.1 % | 1.164 / 1.175 | 0.450 / 0.447 | 87.2 % |
+| `fs/-40C/2.97V` | -1.4054 to +1.2557 | 94.6 % | 1.223 / 1.215 | 0.434 / 0.428 | 85.5 % |
+| `fs_mimff/-40C/2.97V` | -1.3903 to +1.2398 | 93.6 % | 1.209 / 1.202 | 0.435 / 0.431 | 84.5 % |
+| `fs_mimss/-40C/2.97V` | -1.4179 to +1.2722 | 95.5 % | 1.234 / 1.225 | 0.431 / 0.427 | 86.0 % |
+| `sf/-40C/2.97V` | -1.3792 to +1.2641 | 92.9 % | 1.145 / 1.152 | 0.405 / 0.408 | 85.2 % |
+| `sf_mimff/-40C/2.97V` | -1.3892 to +1.2440 | 93.6 % | 1.153 / 1.161 | 0.410 / 0.411 | 84.3 % |
+| `sf_mimss/-40C/2.97V` | -1.3919 to +1.2704 | 93.7 % | 1.156 / 1.162 | 0.404 / 0.406 | 86.2 % |
+| `ss_mimff/-40C/2.97V` | -1.3304 to +1.2105 | 89.6 % | 1.171 / 1.158 | 0.384 / 0.382 | 82.0 % |
+| `ss_mimss/-40C/2.97V` | -1.3838 to +1.2431 | 93.2 % | 1.218 / 1.204 | 0.381 / 0.378 | 84.0 % |
+| `typical/-40C/2.97V` | -1.4034 to +1.2652 | 94.5 % | 1.192 / 1.195 | 0.422 / 0.420 | 85.5 % |
+| `typical_mimff/-40C/2.97V` | -1.3632 to +1.2406 | 91.8 % | 1.158 / 1.160 | 0.421 / 0.423 | 84.4 % |
+| `typical_mimss/-40C/2.97V` | -1.3917 to +1.2702 | 93.7 % | 1.183 / 1.184 | 0.413 / 0.414 | 86.0 % |
+| `ss/27C/2.97V` | -1.3221 to +1.2014 | 89.0 % | 1.379 / 1.358 | 0.474 / 0.467 | 81.7 % |
+
+The positive peak start costs 7.4 to 9.5 points of VDD against the rising
+zero crossing at every point, 95.5 % of VDD at
+`fs_mimss/-40C/2.97V` (`x1` -1.4179 to +1.2722 V,
+its `x1` nodes 1.234 and 1.225 of their range). As
+from the negative peak, the envelope turns toward the side opposite the
+input: at `ff_mimss/-40C/2.97V`, the rising zero crossing's widest
+differential swing, `x1_min` goes from -1.2950 to -1.4121 V
+while `x1_max` moves from 1.2850 to +1.2902 V. The supply
+current matches the rising zero crossing's (0.6385 to 0.6495 mA).
+
 **Resuming a split run.** An interrupted client writes its merged report
 with every uncollected point `lost_shard` and keeps its shard map, but that
 map could not be resumed or attached here (`klt 0.10.14.dev1239`):
@@ -916,7 +955,15 @@ id>` with the whole 45-unit request is refused for a shard ("no result for
 37 of 45 requested corner(s)"), a form the client of that morning
 (`0.10.14.dev890`) still accepted
 ([klayout-tools #11581](https://github.com/2AMLogic/klayout-tools/issues/11581)).
-The negative peak's other five shards
+A finished shard can still be collected one at a time: `--attach <job id>`
+accepts a reduced copy of the request whose units are exactly that shard's
+(`corners.units`, a fresh `-o`), and the recorder grades the report with
+`--request` as for any reduced copy. The positive peak's third shard
+(`klt-sim-928215768b41`, seven 27 C points, launched 23:45 UTC) was still
+running when this step ended, and `klt-sim-f2e11cac4903` (the other seven
+27 C points) launched as this step ended; both are collected that way. Its
+two hot shards (`klt-sim-320c15a010c3`, `klt-sim-e343b0cd13fb`) were
+submitted and never launched. The negative peak's other five shards
 stay unmeasured, their jobs submitted and never launched
 (`klt-sim-3134fb093102`, `klt-sim-8b9c371f3678`, `klt-sim-fe66c87697d3`,
 `klt-sim-a6804bf6ad4f`, `klt-sim-03b7dea140d6`); a later increment re-runs
