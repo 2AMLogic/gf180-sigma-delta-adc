@@ -200,9 +200,9 @@ evidence remains due in #3.
 
 ## Records
 
-`records/<YYYYMMDD>-<HHMMSS>-<git short sha>.md`, the same id shape as
-`sim/harness/` mints, with the script's own SHA-256 and the run conditions
-in the header and a JSON block at the end. `--write-record` never
+`records/<YYYYMMDD>-<HHMMSS>-<git short sha>.md`, with the script's own
+SHA-256 and the run conditions in the header and a JSON block at the end.
+`--write-record` never
 overwrites an existing record; a later record supersedes an earlier one by
 saying why, never by editing it. The current record grades DC from reset
 and adds tones starting at either peak with the revised second-stage

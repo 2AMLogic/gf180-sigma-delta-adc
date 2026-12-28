@@ -13,6 +13,12 @@
   silicon evidence is pending.
 - **Spec lines affected**: `spec/target-spec.md` rows 2.4–2.7, 2.9
   (all new; this record originates them).
+- **Amended**: 2026-12-26, issue #17 (operator ruling). The simulation
+  runner this record named, the scaffolded `sim/harness` package, was never
+  run by a bench and is removed; `klt sim` requests are the runner. No
+  decision, bound or protocol step changes. The "Simulation runner" note in
+  §4 keeps each requirement the earlier text placed on that package and
+  states what meets it today.
 
 ## Context
 
@@ -407,8 +413,31 @@ non-idealities of #3 have to live on against the 74 dB row.
 - **Noise, settling, charge injection and finite gain** are characterized at
   the 45 PVT points in T. The spectral qualification uses the
   transistor-calibrated behavioral model and cross-check below. Pin the
-  model sections, device netlists, bench and toolchain in the existing
-  `sim/harness` framework.
+  model sections, device netlists, bench and toolchain in each `klt sim`
+  request and report (see "Simulation runner" below).
+
+**Simulation runner (amended 2026-12-26, issue #17; operator ruling).** The
+2026-12-20 text of this record named the scaffolded `sim/harness` package
+for three jobs: pinning the model sections, device netlists, bench and
+toolchain; extending its MOS-only corner families for MIM; and batching
+the 45-point grid through it. No bench, script or CI step ever ran that
+package. It had no manifest or PDK configuration to run, and its grid
+runner launched `ngspice` on the submitting host. It is removed, and a
+`klt sim` request is the one way this repository runs a circuit grid.
+Every requirement placed on it is kept. The table says what meets each
+today. The two open rows are work of #3 under step 1 below, as they were
+when the harness was named.
+
+| Requirement | How a `klt sim` request and report meet it | State |
+|---|---|---|
+| Pin the model sections | Each process corner of the request names its sections, and the deck `klt sim` generates for a corner carries one `.lib <models.lib> <section>` card per section. `record_subblocks.py` refuses a deck that instantiates a MIM capacitor at a corner naming no `mimcap_*` section | met |
+| Pin the model library | `models.lib` names the library; the report carries its SHA-256 and, for a batch run, the comparison of the batch runner's digest with the client's | met |
+| Pin the device netlists and bench | They are committed (`design/netlist/`, `sim/<bench>/testbench/`); the report's `netlist_closure` carries each repository file's SHA-256, and the recorder recomputes each from the checkout and refuses a difference | met |
+| Pin the toolchain | The report carries the PDK version and install digest, the executing host's ngspice version and binary digest, and the `klt` version and commit; each record archives the report | met, reported per record rather than enforced as a floor |
+| All three MIM sections at each of the 45 points | One process entry per MOS and MIM section pair (`swing_tone.request.json`: fifteen entries, 135 points; the three `ota_settle*` requests: one section each) | in use for the swing and first-integrator settling benches |
+| Record the resolved library sections in each deck | The generated deck's `.lib` cards are those sections | open: a record today carries the requested sections, the request digest and each point's process name, not the executed deck's `.lib` cards; a parameter-extraction record must keep and digest them |
+| MIM multipliers with a forced-typical negative control | The control keeps the corner names and selects `mimcap_typical` in every corner; it must not reproduce the 1.0/0.9/1.1 spread. Its result is recorded as a control, never as a corner result | open: the §3 check ran the three sections directly, with no control |
+| Batch the 45-point grid | One request with `backend: batch` and `capacity_wait_s` 600 goes to the batch fleet | met |
 
 ### Spectral qualification: transistor/behavioral evidence split (rows 2.4–2.7)
 
@@ -433,8 +462,8 @@ decimator from #2.
    switched-capacitor bench with the specified reference, common mode
    and MIM sections. In the pinned `sm141064.spice`, explicitly bind
    `mimcap_typical`, `mimcap_ff` and `mimcap_ss` (each imports
-   `cap_mim_new`) in addition to the MOS corner. Extend the generic
-   MOS-only harness corner families in #3. Exercise all three MIM
+   `cap_mim_new`) in addition to the MOS corner: name both in each process
+   corner's `sections` of the `klt sim` request in #3. Exercise all three MIM
    sections at each of the 45 MOS/supply/temperature points for
    loaded OTA linear range, startup swing and settling; record the worst
    MIM corner per metric and use the worst applicable corner in subsequent
@@ -482,7 +511,8 @@ decimator from #2.
    historical example only, the withdrawn 19th-order recursive schedule
    took 2,822,976 clocks (689.203125 ms) plus 256 clocks (62.5 µs) per
    analog blanking frame. Apply the same blanking and digital discard to both
-   captures. Batch the 45-point grid through `sim/harness`.
+   captures. Batch the 45-point grid through one `klt sim` request on the
+   batch fleet, never as local `ngspice` processes.
    Record elapsed time for the first T run to size the subsequent batch.
 3. **Compare on matched records.** Use the FFT convention below for both
    T and the model. Require absolute disagreement
