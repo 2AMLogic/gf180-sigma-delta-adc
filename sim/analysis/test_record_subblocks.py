@@ -809,6 +809,30 @@ class ArchiveReplayTest(RecorderFixture):
         self.mirror(REPO / "sim" / "ota" / "testbench")
         self.payload = REPO / "sim" / "ota" / "records" / SLEW_PAYLOAD
 
+    def test_reduced_swing_runs_report_the_requested_sections_and_grade_the_full_grid(self):
+        modulator = Path("sim/modulator")
+        self.mirror(REPO / modulator / "testbench")
+        range_report = REPO / "sim/ota/records/20261226-065003-bd63c20-ota_range.report.json.gz"
+        for block, archive, request, coverage, mos, mim in (
+            ("swing_dc_n08", "20261228-054537-11d1c2c-swing_dc_n08", "swing_dc_n08_anchors", 3,
+             "`typical` (tt) / `ff` / `ss`", "`mimcap_typical`"),
+            ("swing_peak_neg", "20261228-050550-c8f5bfe-swing_peak_neg", "swing_peak_neg_3v30_125c_b", 8,
+             "`typical` (tt) / `ff` / `ss` / `sf`", "`mimcap_ff`, `mimcap_ss`, `mimcap_typical`"),
+        ):
+            with self.subTest(block=block):
+                payload = REPO / modulator / "records" / f"{archive}.report.json.gz"
+                run = modulator / "testbench" / f"{request}.request.json"
+                digest = hashlib.sha256((self.root / run).read_bytes()).hexdigest()
+                with stamped(record_subblocks), contextlib.redirect_stdout(io.StringIO()):
+                    rc = record_subblocks.main(block, str(payload), range_report, run_request=self.root / run)
+                self.assertEqual(rc, 1)
+                record = self.root / modulator / "records" / f"{STAMP}-abc1234-{block}.md"
+                text = record.read_text()
+                self.assertIn(f"FAIL ({coverage}/135 points", text)
+                self.assertIn(f"run request `{run}` sha256 `{digest}`", text)
+                self.assertIn(f"- **Requested model sections**: MOS {mos} from "
+                              f"`libs.tech/ngspice/sm141064.ngspice` with `design.ngspice`; MIM: {mim}\n", text)
+
     def test_wrong_bench_rejected_before_writing(self):
         with self.assertRaisesRegex(SystemExit, "does not identify .*ota_ac.spice"):
             record_subblocks.main("ota_ac", str(self.payload))

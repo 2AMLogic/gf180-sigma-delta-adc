@@ -30,13 +30,11 @@ decimated waveform and refuses a capture the worker did not decimate as its
 request asks.
 ``swing_tone`` uses the newest ``ota_range.report.json.gz`` by default;
 pass ``--range-report PATH`` to replay a specific range characterization.
-A grid whose remaining points ran from a reduced copy of the bench's request
-(``swing_tone_rest.request.json`` holds the points an earlier client left
-unmeasured; each ``swing_peak_<peak>_<supply>.request.json`` holds the 45
-points at one supply of one peak phase) is recorded with ``--request PATH``: the run
-request may differ from the bench's in ``corners`` and ``batch`` only, so the
-deck, measurements and limits that grade it are the bench's, and the record
-names both files.
+A report from a reduced copy of the bench's request (for example, the
+``swing_dc_n08_anchors.request.json`` three-anchor run) is recorded with
+``--request PATH``. The run request may differ in ``corners`` and ``batch``
+only. The record pins both files, lists the model sections from the run
+request, and grades the captured points against the bench's full grid.
 Use ``--supersedes NOTE`` to name a prior record and explain a correction.
 Writes, without overwriting, ``sim/<dir>/records/<id>-<bench>.md``
 and ``<id>-<bench>.report.json.gz``.  A grid with a missing point, an errored
@@ -68,7 +66,8 @@ import range_eval  # noqa: E402
 import settling_eval  # noqa: E402
 import swing_eval  # noqa: E402
 
-GRID = [(p, t, v) for p in ("typical", "ff", "ss", "fs", "sf")
+MOS_SECTIONS = ("typical", "ff", "ss", "fs", "sf")
+GRID = [(p, t, v) for p in MOS_SECTIONS
         for t in (-40, 27, 125) for v in (2.97, 3.3, 3.63)]
 # The two original comparator_trip records share one archived report. Its
 # paired grading request is recorded in 20261226-174813-d0a894f-comparator_trip.md.
@@ -77,7 +76,7 @@ LEGACY_TRIP_REPORT = "607531ac967ee73624a8c67e84db73388b424e919158c6336852de0cd1
 LEGACY_TRIP_ACQUISITION = "ea0f829655bd3b254b16fc24e8bf70af6fd001062ab47cbd5f9b49211d37a1fe"
 ANCHORS = [("typical", 27, 3.3), ("ss", 125, 2.97), ("ff", -40, 3.63)]
 MIM = (("mimcap_typical", ""), ("mimcap_ff", "_mimff"), ("mimcap_ss", "_mimss"))
-SWING_GRID = [(p + suffix, t, v) for p in ("typical", "ff", "ss", "fs", "sf")
+SWING_GRID = [(p + suffix, t, v) for p in MOS_SECTIONS
               for _, suffix in MIM for t in (-40, 27, 125) for v in (2.97, 3.3, 3.63)]
 # the row 2.9 drive from reset at each of its three start phases (spec row 2.9, its B check):
 # a rising zero crossing, the positive peak and the negative peak. ``swing_tone`` is the
@@ -375,6 +374,12 @@ def swing_figures(values, vdd, linear_range_v):
     return out
 
 
+def requested_processes(request: dict) -> list:
+    """Process definitions from the matrix and explicit unit forms of a request."""
+    corners = request["corners"]
+    return [*corners.get("process", []), *(unit["process"] for unit in corners.get("units", []))]
+
+
 def mim_sections(request: dict) -> list:
     """The MIM library sections a request selects, over all its process corners.
 
@@ -384,9 +389,7 @@ def mim_sections(request: dict) -> list:
     that instantiates a MIM.
     """
     found = set()
-    corners = list(request["corners"].get("process", [])) + [
-        u["process"] for u in request["corners"].get("units", [])]
-    for p in corners:
+    for p in requested_processes(request):
         sections = p.get("sections", []) if isinstance(p, dict) else []
         mim = [s for s in sections if s.startswith("mimcap_")]
         if not mim:
@@ -620,13 +623,17 @@ def main(block: str, report_path: str, range_report: Path | None = None, superse
         shards, lambda w: (w.get("pdk") or {}).get("stamp_text")) or None
     build = (per_shard(shards, lambda w: f"banner {(w.get('engine_build_comparison') or {}).get('status')}, "
                 f"binary {(w.get('engine_build_comparison') or {}).get('digest')}") if shards else "")
+    requested_sections = {section for process in requested_processes(request)
+                          for section in (process.get("sections", []) if isinstance(process, dict) else [process])}
+    mos = " / ".join("`typical` (tt)" if section == "typical" else f"`{section}`"
+                     for section in MOS_SECTIONS if section in requested_sections)
     mim = any("cap_mim" in text(data) for data in netlists.values())
-    selected = ", ".join(f"`{s}`" for s in mim_sections(request)) if mim else ""
-    if grid is SWING_GRID:
-        sections = f"{selected}, one section per point (the process name's suffix)"
-    else:
-        sections = (f"{selected} only, at every point of this record"
-                    if mim else "none (no capacitor model instantiated; bench loads are ideal)")
+    mim_summary = "none (no capacitor model instantiated; bench loads are ideal)"
+    if mim:
+        selected = mim_sections(request)
+        mim_summary = ", ".join(f"`{section}`" for section in selected)
+        if grid is GRID and len(selected) == 1:
+            mim_summary += " only, at every point of this record"
     kind = ("PVT" if grid is GRID else "PVT x MIM" if grid is SWING_GRID
             else "anchor-points" if grid is ANCHORS else "single-point")
 
@@ -719,11 +726,8 @@ def main(block: str, report_path: str, range_report: Path | None = None, superse
              (f"- **Batch jobs**: " + ", ".join(f"`{j}`" for j in jobs) + f" ({len(jobs)} shards)"
               if len(jobs) > 1 else f"- **Batch job**: `{jobs[0]}`" if jobs
               else "- **Batch job**: none (run locally)"),
-             "- **Requested model sections**: MOS "
-              + ("`typical` (tt) / `ff` / `ss` / `fs` / `sf`" if grid is GRID or grid is SWING_GRID
-                 else "`typical` (tt) / `ss` / `ff`" if grid is ANCHORS else "`typical` (tt)")
-              + " from `libs.tech/ngspice/sm141064.ngspice` with `design.ngspice`; MIM: "
-              + (sections if grid is GRID or not mim else selected),
+             f"- **Requested model sections**: MOS {mos} from `libs.tech/ngspice/sm141064.ngspice`"
+             f" with `design.ngspice`; MIM: {mim_summary}",
               "- **Grid**: process x (-40, 27, 125) C x (2.97, 3.30, 3.63) V" if grid is GRID
               else "- **Grid**: process x (-40, 27, 125) C x (2.97, 3.30, 3.63) V x MIM (typical, ff, ss)"
               if grid is SWING_GRID
