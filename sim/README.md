@@ -1239,7 +1239,10 @@ at least two rows per clock so the held input can be sampled.
 `decision_errors` counts, as `equiv_eval` does, the decisions that a deck
 makes against its own `x2` by more than 5 mV, with the largest `|x2|` among
 them, and `capture_figures` grades the decisions through `figures` and
-carries both counts (`n/a` in a two-column file). The read is 3.78 ns before
+carries both counts (`n/a` in a two-column file). `read_rows` splits a
+capture into rows, and `capture_rows` and `capture_figures_rows` are
+`capture` and `capture_figures` on rows a caller already split, the way
+`sim/record_pcm.py` grades every capture. The read is 3.78 ns before
 the strobe, so the latch's kickback onto `x2`, 11 to 13 mV over the
 regeneration, is not in it. `sim/record_pcm.py`
 is the record's reduction (NumPy and SciPy, like the decimator model; the
@@ -1356,18 +1359,27 @@ fleet cost is two instance-rounds, the second after the first's states.
 Every request asks for `batch.capacity: on-demand`: a round runs about 83
 minutes and the fleet has seen Spot reclaims 60 to 70 minutes into a run,
 which would lose a transient that has no checkpoint.
-`analysis/pcm_eval.splice` joins a head's capture to its
-tail's: the tail's first row is the splice instant, which the head's last
-row already holds, and the two must agree within 10 µV or the tail did not
-restart from the head's state; the result is the text `pcm_eval.capture`
-reads, with the splice added to the tail's times. `record_pcm.py --round-a
-<round A report> <round B report>` grades the two rounds into one record: it
-binds every head, state and tail unit to the generator and the committed
-netlists, requires the tail deck to be the one the state writes and the
-state to end at the splice, joins the captures, combines the two halves'
-envelopes and weights their supply currents by their durations, and archives
-both reports and the states in hex (`test_record_pcm.py` exercises it on
-synthetic two-round captures whose figures equal the one-job record's).
+`analysis/pcm_eval.splice_rows` joins a head's capture to its tail's as
+rows (`read_rows`): the tail's first row is the splice instant, which the
+head's last row already holds, and the two must agree within 10 µV or the
+tail did not restart from the head's state; the splice is added to the
+tail's times from its second row on, printed to thirteen digits. `splice`
+is the same join as the text `pcm_eval.capture` reads. `record_pcm.py
+--round-a <round A report> <round B report>` grades the two rounds into
+one record: it binds every head, state and tail unit to the generator and
+the committed netlists, requires the tail deck to be the one the state
+writes and the state to end at the splice, joins the captures' rows and
+grades them as it grades a one-job capture's (`capture_figures_rows`),
+combines the two halves' envelopes and weights their supply currents by
+their durations, and archives both reports and the states in hex
+(`test_record_pcm.py` exercises it on synthetic two-round captures whose
+table is the one-job record's of the same loop). Until 2026-12-28 the
+recorder built the joined text and split it back into rows to grade it,
+with the text live through the grading; on the nominal anchor's real round
+A head (27 MB) joined to a synthetic tail of round B's length, grading
+from the rows took the peak RSS of the join and grade from 605 to 379 MiB
+and its time from 3.0 to 2.0 s, with the same figures and the same text
+from `splice`.
 The recorder compares a deck's `capture_end_s` with the exact decimal instant
 it must have reached (`measureprec` 12 prints every instant of this record
 without loss); the binary product and difference of the period sit an ulp

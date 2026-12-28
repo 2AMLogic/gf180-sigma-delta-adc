@@ -62,7 +62,17 @@ def capture(text, vdd, start_s, period_s=PERIOD_S, steps=1):
     or a latch read between 0.1 and 0.9 VDD is an error. ``x2`` is None in a
     two-column file.
     """
-    rows = [line.split() for line in text.splitlines() if line.strip()]
+    return capture_rows(read_rows(text), vdd, start_s, period_s, steps)
+
+
+def read_rows(text):
+    """The rows of a capture's text: the fields of each line that holds any."""
+    return [line.split() for line in text.splitlines() if line.strip()]
+
+
+def capture_rows(rows, vdd, start_s, period_s=PERIOD_S, steps=1):
+    """One ``(decision, x2)`` pair per clock from a capture's rows, as :func:`read_rows`
+    reads them or :func:`splice_rows` joins them (see :func:`capture`)."""
     width = len(rows[0]) if rows else 0
     if width not in (2, 4) or any(len(row) != width for row in rows):
         raise ValueError("capture rows must hold a time and one value, or the comparator's input too")
@@ -110,12 +120,26 @@ def splice(head_text, tail_text, period_s=PERIOD_S, steps=1):
     The tail's first row is the splice instant, which the head's last row
     already holds: the two must agree within :data:`SEAM_V`, or the tail did
     not restart from the head's state.  Returns the text :func:`capture` reads:
-    the head's rows as written, then the tail's from its second row with the
-    splice added to their times (printed to thirteen digits, one more than
-    ``wrdata`` gives at ``numdgt`` 12, so the sum stays on the grid).
+    the head's rows as written, then :func:`splice_rows`' tail rows.
     """
-    head = [row.split() for row in head_text.splitlines() if row.strip()]
-    tail = [row.split() for row in tail_text.splitlines() if row.strip()]
+    head = read_rows(head_text)
+    joined = splice_rows(head, read_rows(tail_text), period_s, steps)
+    lines = [line for line in head_text.splitlines() if line.strip()]
+    return "\n".join(lines + [" ".join(row) for row in joined[len(head):]]) + "\n"
+
+
+def splice_rows(head, tail, period_s=PERIOD_S, steps=1):
+    """One capture's rows from the two halves of a transient that spans two jobs.
+
+    ``head`` and ``tail`` are :func:`read_rows`' rows of the two captures
+    :func:`splice` joins.  The tail's first row is the splice instant, which
+    the head's last row already holds: the two must agree within
+    :data:`SEAM_V`, or the tail did not restart from the head's state.
+    Returns the rows :func:`capture_rows` reads: the head's, then the tail's
+    from its second row with the splice added to their times (printed to
+    thirteen digits, one more than ``wrdata`` gives at ``numdgt`` 12, so the
+    sum stays on the grid).
+    """
     width = len(head[0]) if head else 0
     if width not in (2, 4) or any(len(row) != width for row in head + tail):
         raise ValueError("capture rows must hold a time and one value, or the comparator's input too")
@@ -125,11 +149,11 @@ def splice(head_text, tail_text, period_s=PERIOD_S, steps=1):
     for a, b in zip(head[-1][1::2], tail[0][1::2]):
         if abs(float(a) - float(b)) > SEAM_V:
             raise ValueError(f"the tail's first row is not the head's last: {tail[0]} against {head[-1]}")
-    lines = [line for line in head_text.splitlines() if line.strip()]
+    joined = list(head)
     for row in tail[1:]:
-        t = float(row[0]) + t_a
-        lines.append(" ".join(f"{t:.13e}" if i % 2 == 0 else v for i, v in enumerate(row)))
-    return "\n".join(lines) + "\n"
+        t = f"{float(row[0]) + t_a:.13e}"
+        joined.append([t if i % 2 == 0 else v for i, v in enumerate(row)])
+    return joined
 
 
 def decision_errors(bits, x2, trip_v=TRIP_V):
@@ -162,10 +186,16 @@ def capture_figures(text, vdd, start_s, record_words, f_tone_hz=1000.0, period_s
     ``decision_error_max_abs_x2_v`` (:func:`decision_errors`); without it
     both are None.
     """
-    pairs = capture(text, vdd, start_s, period_s, steps)
+    return capture_figures_rows(read_rows(text), vdd, start_s, record_words, f_tone_hz, period_s, steps)
+
+
+def capture_figures_rows(rows, vdd, start_s, record_words, f_tone_hz=1000.0, period_s=PERIOD_S, steps=1):
+    """Grade a capture's rows (see :func:`capture_figures`): ``rows`` is what :func:`read_rows`
+    reads or :func:`splice_rows` joins."""
+    pairs = capture_rows(rows, vdd, start_s, period_s, steps)
     bits = [bit for bit, _ in pairs]
-    # the last row's time, whichever column wrdata repeated it in
-    last = float(text.rsplit(maxsplit=2)[-2])
+    # the last row's time; its second copy, where wrdata repeats it, was checked to agree
+    last = float(rows[-1][0])
     out = figures(bits, record_words, f_tone_hz)
     out.update(clocks=len(bits), capture_end_s=last)
     x2 = [v for _, v in pairs]
