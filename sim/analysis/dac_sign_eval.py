@@ -14,6 +14,7 @@ sign of row 3.6, and the ratio is the gain of that step.
 from __future__ import annotations
 
 from deadtime import crossings, interpolate
+from waveform import columns
 
 FIRST_CLOCK_S = 9.9e-6  # the integrator reset is released at 9.79 us
 GUARD_S = 1e-9
@@ -56,10 +57,7 @@ def figures(states, bits):
 
 
 def evaluate(waveform, vdd):
-    names = [v["name"] for v in waveform["variables"]]
-    cols = list(zip(*waveform["points"]))
-    time = cols[0]
-    col = {n: cols[names.index(f"v({n})")] for n in ("q", "x1", "x2", "p1", "p2")}
+    time, col = columns(waveform, ("q", "x1", "x2", "p1", "p2"))
     starts = [t - GUARD_S for t in _rises(time, col["p1"], 0.1 * vdd) if t > FIRST_CLOCK_S]
     reads = [t - GUARD_S for t in _rises(time, col["p2"], 0.1 * vdd) if t > FIRST_CLOCK_S]
     states = [(interpolate(time, col["x1"], t), interpolate(time, col["x2"], t)) for t in starts]
