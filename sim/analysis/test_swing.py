@@ -150,21 +150,48 @@ class SwingTest(unittest.TestCase):
 
     def test_probed_swing_captures_record_no_decision_disagreement(self):
         sim = Path(__file__).resolve().parents[1]
-        flags = {}
-        for path in sorted((sim / "modulator/records").glob("*-swing_*.report.json.gz")):
-            drive = path.name.split("-")[-1].split(".")[0]
-            for corner in report_corners(path.with_name(path.name.replace(".report.json.gz", ".md"))):
+        readme = (sim / "README.md").read_text()
+        link = r"\((modulator/records/[^)]+-swing_(?:decision|peak_pos|peak_neg|dc_[a-z0-9]+)\.md)\)"
+        cited = set(re.findall(link, readme))
+        # the near-peak starts share deck names and corner IDs with the exact peaks
+        near = set(re.findall(link, readme.split("**Archived near-peak starts.**", 1)[1]
+                              .split("**Captures through their endpoint", 1)[0]))
+        anchors = {"typical/3.300V/27C", "ss/2.970V/125C", "ff/3.630V/-40C"}
+
+        def probed(record, drive):
+            """Corner IDs of one record that reached the endpoint with both probe values and no disagreement."""
+            request = json.loads((sim / f"modulator/testbench/{drive}.request.json").read_text())
+            endpoint = next(m for m in request["measurements"] if m["name"] == "capture_end_s")["limits"]["min"]
+            found = []
+            for corner in report_corners(sim / record):
                 values = measured(corner)
-                if values.get("decision_error_flag") is not None:  # lost shards carry no value
-                    flags.setdefault(drive, {}).setdefault(corner["corner_id"], set()).add(
-                        values["decision_error_flag"])
+                end = values.get("capture_end_s")
+                if end is None or end < endpoint:  # lost or short captures count for nothing
+                    continue
+                where = f"{record} {corner['corner_id']}"
+                self.assertEqual(values.get("decision_error_flag"), 0, where)
+                self.assertIsNotNone(values.get("decision_error_max_abs_x2_v"), where)
+                found.append(corner["corner_id"])
+            return found
+
+        def records_of(drive, group):
+            return sorted(r for r in group if r.endswith(f"-{drive}.md"))
+
+        for drive, group in [(d, cited) for d in ("swing_decision", "swing_dc_pos", "swing_dc_neg",
+                                                  "swing_dc_zero", "swing_dc_p08", "swing_dc_n08")] + [
+                             (d, near) for d in ("swing_peak_pos", "swing_peak_neg")]:
+            records = records_of(drive, group)
+            self.assertTrue(records, drive)
+            for record in records:
+                self.assertCountEqual(probed(record, drive), anchors, record)
+
         for drive in ("swing_peak_pos", "swing_peak_neg"):
-            self.assertEqual(len(flags[drive]), 135, drive)
-        for drive in ("swing_decision", "swing_dc_pos", "swing_dc_neg", "swing_dc_zero", "swing_dc_p08",
-                      "swing_dc_n08"):
-            self.assertGreaterEqual(len(flags[drive]), 3, drive)
-        for drive, points in flags.items():
-            self.assertEqual(set().union(*points.values()), {0}, drive)
+            request = json.loads((sim / f"modulator/testbench/{drive}.request.json").read_text())["corners"]
+            grid = {f"{p['name']}/{vdd:.3f}V/{temp}C" for p in request["process"]
+                    for vdd in request["supply_v"]["vdd"] for temp in request["temperature_c"]}
+            self.assertEqual(len(grid), 135)
+            points = {c for record in records_of(drive, cited - near) for c in probed(record, drive)}
+            self.assertEqual(points, grid, drive)
 
     def test_exact_peak_coverage_matches_the_linked_reports(self):
         sim = Path(__file__).resolve().parents[1]

@@ -286,7 +286,7 @@ checked for it as follows:
   `swing_peak_neg`) carry the late-window probe at all 135 points each, and
   those from a rising zero crossing (`swing_decision`), at the DC endpoints
   (`swing_dc_pos`, `swing_dc_neg`), at zero input (`swing_dc_zero`) and at
-  ±0.8 V (`swing_dc_p08`, `swing_dc_n08`) at the three anchors. None records a disagreement with `x2` outside ±5 mV.
+  ±0.8 V (`swing_dc_p08`, `swing_dc_n08`) at the three anchors. None records a late-window threshold disagreement.
 - The PCM capture decks read `x2` in the hold before every strobe ("The FFT
   record"), and the FFT record counts no decision against `x2` by more than
   5 mV in its 67,584 clocks at the three anchors.
@@ -895,7 +895,7 @@ the end of that step. A later step ran both at the anchors (below).
 ([zero-input record](modulator/records/20261228-203539-c76210b-swing_dc_zero.md), job `klt-sim-46ae0ff64da7`,
 launched 19:40 UTC on 2026-12-28; [+0.8 V record](modulator/records/20261228-203540-c76210b-swing_dc_p08.md), job
 `klt-sim-202181256076`, launched 19:44 UTC). All six units reached 4.01 ms and
-none disagreed with its own `x2` by more than 5 mV in 16,384 clocks. Each
+had zero late-window threshold disagreements over 16,384 clocks. Each
 record covers 3/135 points:
 
 | Anchor | Level | `x1` (V) | `x1_vdd_frac` | `x1p` / `x1n` of range | `x2p` / `x2n` of range | `idd_avg` (mA) | Missed |
@@ -915,9 +915,8 @@ extrema mirror the -0.8 V ones; at the fast anchor +0.8 V swings less
 
 **The -0.8 V level at the three anchors**
 ([record](modulator/records/20261228-072738-cbe390d-swing_dc_n08.md), job
-`klt-sim-c13f7db538b7`, launched 05:02 UTC on 2026-12-28). All three units
-reached 4.01 ms and none disagreed with its own `x2` by more than 5 mV in
-16,384 clocks. The record covers 3/135 points; the slow and nominal anchors
+`klt-sim-c13f7db538b7`, launched 05:02 UTC on 2026-12-28). All three units reached 4.01 ms and
+had zero late-window threshold disagreements over 16,384 clocks. The record covers 3/135 points; the slow and nominal anchors
 miss row 2.9 and the fast anchor passes every limit:
 
 | Anchor | `x1` (V) | `x1_vdd_frac` | `x1p` / `x1n` of range | `x2p` / `x2n` of range | `idd_avg` (mA) | -1.6 V endpoint, `x1_vdd_frac` | Missed |
