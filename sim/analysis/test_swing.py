@@ -196,7 +196,13 @@ class SwingTest(unittest.TestCase):
                       "and at the nominal anchor `tt/27C/3.30V` the positive peak "
                       f"{anchors['positive'][1]} and the negative peak {anchors['negative'][1]}", start)
         self.assertIn(coverage, summary)
-        self.assertIn(f"the other {180 - sum(counts.values())} exact-peak points", summary)
+        pending = 180 - sum(counts.values())
+        if pending:
+            self.assertIn(f"the other {pending} exact-peak points", summary)
+        else:
+            # complete: nothing of the exact peaks is pending and the summary says so
+            self.assertNotIn("exact-peak points", summary)
+            self.assertIn("with the 45 at 2.97 V at all 270 points of the grid", summary)
         self.assertIn(f"({coverage}) and the PCM capture decks", prose)
 
         # the two peaks against each other where both are measured
