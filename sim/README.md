@@ -1238,7 +1238,7 @@ so the endpoint is there the wider of the two; the exact peaks at
 current is the rising zero crossing's at every anchor. At the slow
 anchor `x2p` misses the node limit (0.708), as `x2n` does at -1.6 V. Both
 DC endpoints are now recorded at the three anchors; of the levels between
-them the -0.8 V level is recorded there too (below), and the other 125 DC
+them the -0.8 V level is recorded there too (below), and the other 126 DC
 levels and the endpoints at the other 132 points are pending.
 
 **The exact peaks at 3.30 V and 3.63 V.** `swing_peak_pos_3v30.request.json`,
