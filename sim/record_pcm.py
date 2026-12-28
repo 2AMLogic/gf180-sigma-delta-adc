@@ -27,12 +27,13 @@ A capture that spans two jobs is recorded from its round B report with
 ``--round-a <round A report>`` (``sim/modulator/pcm_capture.py``): round A's
 head and state units and round B's tail units are bound to the generator as
 above, the tail deck must be the one the generator writes from the state
-round A brought home, and the head's and tail's captures are joined
-(``pcm_eval.splice``).  The archive holds both reports, the states in hex,
-so the tail decks can be regenerated from it, and every completion record
-read (``unit_records``).  Before round B has run,
-nothing is graded: a head alone holds 264 words, and the grader's tone-bin
-margin needs 512 (``spectrum.analyze``).
+round A brought home, and the head's and tail's captures are joined as
+rows (``pcm_eval.splice_rows``, the join behind the text helper
+``pcm_eval.splice``) and graded from them, as one capture's rows are.  The
+archive holds both reports, the states in hex, so the tail decks can be
+regenerated from it, and every completion record read (``unit_records``).
+Before round B has run, nothing is graded: a head alone holds 264 words, and
+the grader's tone-bin margin needs 512 (``spectrum.analyze``).
 
 No limit is applied: the SNDR, ENOB and SFDR rows of the spec are proposed.
 ``sndr_with_noise_budget_db`` is an estimate, a simulated quantization and
@@ -171,17 +172,25 @@ def unit_evidence(unit: dict, anchor: str, deck: bytes, includes: dict, artifact
     return data, text(stdout)
 
 
+def capture_rows(unit: dict, anchor: str, deck: bytes, includes: dict, artifacts: Path,
+                 records: dict | None = None) -> tuple[list, str]:
+    """A unit's ``bits.txt`` as the rows ``pcm_eval`` grades (``pcm_eval.read_rows``), and the
+    stdout text of a unit that ran the committed ``deck`` and netlists (``unit_evidence``)."""
+    data, stdout = unit_evidence(unit, anchor, deck, includes, artifacts, CAPTURE, records)
+    return pcm_eval.read_rows(text(data)), stdout
+
+
 def grade(unit: dict, deck: bytes, includes: dict, artifacts: Path, vdd: float, records: dict | None = None) -> dict:
     """One anchor's figures from its unit, or ``ValueError`` when the capture is incomplete."""
     anchor = unit.get("id")
-    data, stdout = unit_evidence(unit, anchor, deck, includes, artifacts, CAPTURE, records)
+    rows, stdout = capture_rows(unit, anchor, deck, includes, artifacts, records)
     meas = measurements(stdout)
     required = instant_s(pcm_capture.FIRST_SAMPLE + pcm_capture.CLOCKS - 1)
     end = meas["capture_end_s"]
     if not reached(end, pcm_capture.FIRST_SAMPLE + pcm_capture.CLOCKS - 1):
         raise ValueError(f"capture_end_s={end} (requires {required} s)")
-    out = pcm_eval.capture_figures(text(data), vdd, pcm_capture.RESET_S, pcm_capture.RECORD_WORDS,
-                                   steps=pcm_capture.CAPTURE_STEPS)
+    out = pcm_eval.capture_figures_rows(rows, vdd, pcm_capture.RESET_S, pcm_capture.RECORD_WORDS,
+                                        steps=pcm_capture.CAPTURE_STEPS)
     if out["clocks"] != pcm_capture.CLOCKS:
         raise ValueError(f"{out['clocks']} post-reset clocks (requires {pcm_capture.CLOCKS})")
     out.update(meas)
@@ -213,7 +222,10 @@ def grade_two_job(anchor_id: str, vdd: float, round_a: dict, round_b: dict, arti
     The state must end at the splice; the tail deck must be the one the
     generator writes from that state, so the tail restarted where the head
     stopped.  The head's and tail's envelopes cover the two halves of the
-    record and their means are weighted by their durations.
+    record and their means are weighted by their durations.  The captures
+    are joined as rows (``pcm_eval.splice_rows``) and graded from them
+    (``capture_figures_rows``), without the joined text ``pcm_eval.splice``
+    writes.
     """
     section, temperature_c = next((a[1], a[2]) for a in pcm_capture.ANCHORS if a[0] == anchor_id)
     units_a = {u.get("id"): u for u in round_a.get("units") or []}
@@ -226,20 +238,19 @@ def grade_two_job(anchor_id: str, vdd: float, round_a: dict, round_b: dict, arti
     t, ic = pcm_capture.read_state(data)
     if abs(t - t_a) > 1e-15:
         raise ValueError(f"state ends at {t} s (requires {t_a} s, the splice)")
-    head, head_stdout = unit_evidence(head_unit, f"{anchor_id}_head", heads[anchor_id], includes, artifacts_a, CAPTURE, records)
+    head, head_stdout = capture_rows(head_unit, f"{anchor_id}_head", heads[anchor_id], includes, artifacts_a, records)
     head_meas = measurements(head_stdout)
     head_stop = instant_s(pcm_capture.FIRST_SAMPLE + pcm_capture.HEAD_CLOCKS)  # the splice: one sample past the head's last decision
     if not reached(head_meas["capture_end_s"], pcm_capture.FIRST_SAMPLE + pcm_capture.HEAD_CLOCKS):
         raise ValueError(f"head capture_end_s={head_meas['capture_end_s']} (requires {head_stop} s)")
     tail_deck = pcm_capture.tail_deck(section, temperature_c, vdd, pcm_capture.HEAD_CLOCKS, pcm_capture.CLOCKS, ic).encode()
-    tail, tail_stdout = unit_evidence(tail_unit, f"{anchor_id}_tail", tail_deck, includes, artifacts_b, CAPTURE, records)
+    tail, tail_stdout = capture_rows(tail_unit, f"{anchor_id}_tail", tail_deck, includes, artifacts_b, records)
     tail_meas = measurements(tail_stdout)
     tail_stop = instant_s(pcm_capture.CLOCKS - 1 - pcm_capture.HEAD_CLOCKS)  # the tail counts its time from the splice
     if not reached(tail_meas["capture_end_s"], pcm_capture.CLOCKS - 1 - pcm_capture.HEAD_CLOCKS):
         raise ValueError(f"tail capture_end_s={tail_meas['capture_end_s']} (requires {tail_stop} s)")
-    spliced = pcm_eval.splice(text(head), text(tail), steps=pcm_capture.CAPTURE_STEPS)
-    out = pcm_eval.capture_figures(spliced, vdd, pcm_capture.RESET_S, pcm_capture.RECORD_WORDS,
-                                   steps=pcm_capture.CAPTURE_STEPS)
+    out = pcm_eval.capture_figures_rows(pcm_eval.splice_rows(head, tail, steps=pcm_capture.CAPTURE_STEPS),
+                                        vdd, pcm_capture.RESET_S, pcm_capture.RECORD_WORDS, steps=pcm_capture.CAPTURE_STEPS)
     if out["clocks"] != pcm_capture.CLOCKS:
         raise ValueError(f"{out['clocks']} post-reset clocks (requires {pcm_capture.CLOCKS})")
     weight_a, weight_b = t_a - pcm_capture.RESET_S, pcm_capture.stop_s(pcm_capture.CLOCKS) - t_a

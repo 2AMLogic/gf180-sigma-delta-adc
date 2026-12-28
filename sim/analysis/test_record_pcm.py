@@ -380,6 +380,11 @@ class RecordPcmTest(unittest.TestCase):
         return rc, files[0].read_text(), files[0].name
 
     def test_a_capture_that_spans_two_jobs_grades_as_one(self):
+        for anchor_id, *_ in pcm_capture.ANCHORS:  # the one-job record of the same loop
+            self.unit(anchor_id, pcm_capture.CLOCKS)
+        rc, one_job, _ = self.record()
+        self.assertEqual(rc, 0)
+        self.records = self.root / "two-jobs"
         rounds = [self.two_job(a[0]) for a in pcm_capture.ANCHORS]
         rc, text, name = self.two_job_record([u for r in rounds for u in r[0]], [u for r in rounds for u in r[1]])
         self.assertEqual(rc, 0)
@@ -391,13 +396,10 @@ class RecordPcmTest(unittest.TestCase):
         for a, *_ in pcm_capture.ANCHORS:
             for part in ("head", "state", "tail"):
                 self.assertIn(f"`sim/modulator/testbench/{pcm_capture.segment_name(a, part)}` sha256 `", text)
-        # the figures are those of the one-job capture of the same loop, and the archive holds both rounds and the states
-        rows = {line.split("|")[1].strip(): line for line in text.split("## Every point")[1].splitlines()
-                if line.startswith("| ") and "Anchor" not in line}
-        cells = [c.strip() for c in rows["tt_27C_3v30"].strip("|").split("|")][1:]
-        self.assertEqual((cells[0], cells[1], cells[2], cells[3]), (str(pcm_capture.CLOCKS), "512", "16", f"{pcm_capture.stop_s(pcm_capture.CLOCKS) * 1e3:.6g}"))
-        self.assertEqual(int(cells[4]), -(-pcm_capture.CLOCKS // 4096))
-        self.assertEqual(float(cells[16]), -0.65)
+        # the figures are those of the one-job capture of the same loop, cell for cell: the joined rows
+        # grade to its table; and the archive holds both rounds and the states
+        self.assertIn(f"| tt_27C_3v30 | {pcm_capture.CLOCKS} |", text)
+        self.assertEqual(text.split("## Every point")[1], one_job.split("## Every point")[1])
         archive = json.loads(gzip.decompress((self.records / name.replace(".md", ".report.json.gz")).read_bytes()))
         self.assertEqual(sorted(archive), ["round_a", "round_b", "states_hex", "unit_records"])
         self.assertEqual(archive["states_hex"]["tt_27C_3v30"], rounds[0][2].hex())
