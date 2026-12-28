@@ -404,7 +404,8 @@ class CaptureBitsTest(unittest.TestCase):
                 pcm_eval.decision_errors([1], [value])
 
 class SpliceTest(unittest.TestCase):
-    """``pcm_eval.splice``: the two halves of a transient that spans two jobs as one capture."""
+    """``pcm_eval.splice``: the two halves of a transient that spans two jobs as one capture, and
+    ``splice_rows``, the join of their parsed rows that the recorder grades from."""
 
     def halves(self, bits, seam_v=0.0):
         """``(head text, tail text)`` of ``bits``: the head reads the first ``len(bits) // 2`` strobes
@@ -449,6 +450,84 @@ class SpliceTest(unittest.TestCase):
         pcm_eval.splice(head, tail, steps=pcm_capture.CAPTURE_STEPS)  # within the seam tolerance
         with self.assertRaises(ValueError):
             pcm_eval.splice(head, "", steps=pcm_capture.CAPTURE_STEPS)
+
+    def test_the_rows_join_is_the_text_join_and_grades_as_the_whole_capture(self):
+        bits = sigma_delta(0.7, 128 * (512 + 16), 1 / 4096)
+        steps = pcm_capture.CAPTURE_STEPS
+        whole = capture_text(bits, x2=consistent_x2(bits))
+        head, tail = self.halves(bits)
+        joined = pcm_eval.splice_rows(pcm_eval.read_rows(head), pcm_eval.read_rows(tail), steps=steps)
+        # row for row what the text helper writes, read back; the seam instant appears once
+        self.assertEqual(joined, pcm_eval.read_rows(pcm_eval.splice(head, tail, steps=steps)))
+        self.assertEqual(len(joined), len(whole.splitlines()))
+        out = pcm_eval.capture_figures_rows(joined, VDD, START_S, 512, steps=steps)
+        self.assertEqual(out, pcm_eval.capture_figures(pcm_eval.splice(head, tail, steps=steps), VDD, START_S, 512, steps=steps))
+        expected = pcm_eval.capture_figures(whole, VDD, START_S, 512, steps=steps)
+        for key in out.keys() - {"capture_end_s"}:
+            self.assertEqual(out[key], expected[key], key)
+        # each half prints its own accumulated drift into the end, far below the record's six digits
+        self.assertAlmostEqual(out["capture_end_s"], expected["capture_end_s"], delta=1e-11)
+
+    def test_the_rows_join_takes_the_two_column_capture_too(self):
+        bits = [0, 1, 1, 0, 1, 0, 0, 1]
+        whole = capture_text(bits).splitlines(keepends=True)
+        k = pcm_capture.FIRST_SAMPLE + len(bits) // 2  # the splice: the head's last row and the tail's first
+        head, tail = "".join(whole[:k + 1]), "".join(f"{r * T:.12e} {line.split()[1]}\n" for r, line in enumerate(whole[k:]))
+        joined = pcm_eval.splice_rows(pcm_eval.read_rows(head), pcm_eval.read_rows(tail))
+        self.assertEqual(joined, pcm_eval.read_rows(pcm_eval.splice(head, tail)))
+        self.assertEqual(pcm_eval.capture_rows(joined, VDD, START_S), pcm_eval.capture("".join(whole), VDD, START_S))
+
+    @staticmethod
+    def text_of(rows):
+        return "".join(" ".join(row) + "\n" for row in rows)
+
+    def refusal(self, grade):
+        """The message of the ``ValueError`` ``grade`` raises."""
+        with self.assertRaises(ValueError) as caught:
+            grade()
+        return str(caught.exception)
+
+    def test_the_rows_join_refuses_what_the_text_join_refuses(self):
+        bits = [1, 0, 1, 0, 1, 0, 1, 0]
+        steps = pcm_capture.CAPTURE_STEPS
+        head, tail = (pcm_eval.read_rows(half) for half in self.halves(bits))
+        off = [row[:] for row in tail]
+        off[0][3] = f"{float(off[0][3]) + 2e-5:.12e}"  # the tail's first row is 20 uV off the head's last
+        ragged_head = [row[:] for row in head]
+        ragged_head[3] = ragged_head[3][:2]
+        ragged_tail = [row[:] for row in tail]
+        ragged_tail[5] = ragged_tail[5] + ["0"]
+        for name, bad_head, bad_tail, message in (
+                ("seam", head, off, "the tail's first row is not the head's last"),
+                ("short tail", head, tail[:1], "the tail holds nothing beyond the splice"),
+                ("no tail", head, [], "the tail holds nothing beyond the splice"),
+                ("ragged head", ragged_head, tail, "capture rows must hold a time and one value"),
+                ("ragged tail", head, ragged_tail, "capture rows must hold a time and one value"),
+                ("two-column tail", head, [row[:2] for row in tail], "capture rows must hold a time and one value"),
+                ("no head", [], tail, "capture rows must hold a time and one value")):
+            with self.subTest(name):
+                self.assertRegex(self.refusal(lambda: pcm_eval.splice_rows(bad_head, bad_tail, steps=steps)), message)
+                self.assertEqual(self.refusal(lambda: pcm_eval.splice_rows(bad_head, bad_tail, steps=steps)),
+                                 self.refusal(lambda: pcm_eval.splice(self.text_of(bad_head), self.text_of(bad_tail), steps=steps)))
+
+    def test_the_joined_rows_are_read_like_the_whole_capture_s_text(self):
+        bits = [1, 0, 1, 0, 1, 0, 1, 0]
+        steps = pcm_capture.CAPTURE_STEPS
+        head, tail = self.halves(bits)
+        joined = pcm_eval.splice_rows(pcm_eval.read_rows(head), pcm_eval.read_rows(tail), steps=steps)
+        self.assertEqual(pcm_eval.capture_rows(joined, VDD, START_S, steps=steps),
+                         pcm_eval.capture(capture_text(bits, x2=consistent_x2(bits)), VDD, START_S, steps=steps))
+        row = (pcm_capture.FIRST_SAMPLE + len(bits) // 2 + 1) * steps  # the tail's first decision, past the seam
+        hold = row - steps + 1  # the row that reads the comparator's input before it
+        for name, at, col, value, message in (("grid", row, 0, "0", "off the grid"), ("time", row, 2, "inf", "two times"),
+                                              ("decision", row, 1, f"{VDD / 2:.12e}", "unresolved decision"),
+                                              ("x2", hold, 3, "nan", "non-finite x2")):
+            with self.subTest(name):
+                bad = [r[:] for r in joined]
+                bad[at][col] = value
+                self.assertRegex(self.refusal(lambda: pcm_eval.capture_rows(bad, VDD, START_S, steps=steps)), message)
+                self.assertEqual(self.refusal(lambda: pcm_eval.capture_rows(bad, VDD, START_S, steps=steps)),
+                                 self.refusal(lambda: pcm_eval.capture(self.text_of(bad), VDD, START_S, steps=steps)))
 
 
 if __name__ == "__main__":
