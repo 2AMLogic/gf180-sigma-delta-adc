@@ -52,15 +52,16 @@ python3 sim/record_subblocks.py swing_tone sim/modulator/records/<shard>-swing_t
     --range-report sim/ota/records/<characterization>-ota_range.report.json.gz
 ```
 
-A grid whose remaining points ran from a reduced copy of the bench's request
-is recorded with `--request`: `swing_tone_rest.request.json` is the swing
-request with its 135 corners narrowed to the 55 an interrupted client left
+A report from a reduced copy of the bench's request is recorded with
+`--request <run-request.json>`. The `swing_tone_rest.request.json` swing
+request narrows its 135 corners to the 55 an interrupted client left
 unmeasured, as 55 explicit units (`corners.units`, each naming its process
 bundle and MIM section) in seven jobs of eight. The recorder grades by the
 bench's own request and requires the run request to differ from it in
 `corners` and `batch` only, so the deck, the measurements and the limits are
-the bench's; the record names both files and the digest of each, and grades
-the report's points against the full 135-point grid. `swing_peak_pos_2v97.request.json`
+the bench's. The record names both files and the digest of each, lists the
+MOS and MIM sections selected by the run request, and grades the report's
+points against the full 135-point grid. `swing_peak_pos_2v97.request.json`
 and `swing_peak_neg_2v97.request.json` are the two peak decks' requests with
 their corners narrowed the same way, to the 45 points at 2.97 V (fifteen
 process x MIM bundles at each of three temperatures), listed hot first, so
@@ -845,9 +846,9 @@ two input sources changed, to VCM, VCM ± 0.4 V and VCM ∓ 0.4 V from `t = 0`
 (zero: `vinp` and `vinn` 1.65 V; +0.8 V: 2.05 V and 1.25 V; -0.8 V:
 exchanged), so the input is at its level when the reset is released. The
 probe sources, the measurements, the 135-point grid and the limits are the
-endpoints'; `swing_dc_<level>_anchors.request.json` selects the three anchors
-and `record_subblocks.py swing_dc_zero`, `swing_dc_p08` or `swing_dc_n08`
-records one. The three anchor requests were submitted at 03:23 UTC on
+endpoints'. Each `swing_dc_<level>_anchors.request.json` selects the three
+typical-MIM anchors. Pass that file via `--request` when recording an anchor
+run. The three anchor requests were submitted at 03:23 UTC on
 2026-12-28 by one `--batch-set` client (`--wait-for-capacity 3300`,
 `--capacity-retries 2`); every launch was refused (`shared_vcpu_budget`, then
 `batch_concurrency_cap`) for 99 minutes. The set's retry pass re-submitted
@@ -863,7 +864,7 @@ ended at 05:44 UTC; `swing_dc_zero` (`klt-sim-8c141e172601`) and
 the end of the step. Zero input and the +0.8 V level have no record yet.
 
 **The -0.8 V level at the three anchors**
-([record](modulator/records/20261228-054537-11d1c2c-swing_dc_n08.md), job
+([record](modulator/records/20261228-072738-cbe390d-swing_dc_n08.md), job
 `klt-sim-c13f7db538b7`, launched 05:02 UTC on 2026-12-28). All three units
 reached 4.01 ms and none disagreed with its own `x2` by more than 5 mV in
 16,384 clocks. The record covers 3/135 points; the slow and nominal anchors
@@ -1320,16 +1321,19 @@ The positive peak start costs 74.6 to 87.7 % of VDD over the 39 points,
 `ff_mimss/-40C/3.30V` the widest, 6.0 to 8.8 points of VDD above the rising
 zero crossing at every point: 80.4 to 85.1 % at 3.30 V and 125 C, 83.2 to
 87.7 % at 3.30 V and -40 C, 74.6 to 77.5 % at 3.63 V and 125 C and 75.7 to
-79.6 % at 3.63 V and -40 C. Every `x1` node is over its range, 0.974 to
-1.062 at 3.30 V and 125 C (`fs_mimss`) and 0.792 to 0.903 elsewhere. Unlike at 2.97 V, the `x2` nodes pass at every point (0.270 to
-0.465), and the differential `x2` swing is 19.4 to 23.5 % of VDD. The supply
-current is the rising zero crossing's at every point (0.643 to 0.661 mA).
+79.6 % at 3.63 V and -40 C. Both `x1` nodes exceed the 70 % limit at every
+point. Of the 78 node measurements, 23 exceed the full OTA linear range.
+The fractions are 0.974 to 1.062 at 3.30 V and 125 C (`fs_mimss` the
+highest) and 0.792 to 0.903 elsewhere. The `x2` nodes pass at every point
+(0.270 to 0.465), and the differential `x2` swing is 19.4 to 23.5 % of VDD.
+The supply current is the rising zero crossing's at every point (0.643 to
+0.661 mA).
 
 **The negative peak at 3.30 V and 3.63 V: 24 points.** At 3.63 V
 ([record](modulator/records/20261228-050517-c8f5bfe-swing_peak_neg.md), jobs
 `klt-sim-2b96644cb203` and `klt-sim-9cb27d0efe2f`, launched 03:21 and 04:09
 UTC, 2,564 to 2,661 s per unit) and at 3.30 V
-([record](modulator/records/20261228-050550-c8f5bfe-swing_peak_neg.md), job
+([record](modulator/records/20261228-072738-cbe390d-swing_peak_neg.md), job
 `klt-sim-b5b7fb243390`, launched 04:17 UTC, 2,516 to 2,686 s per unit). All
 24 units reached 4.01 ms and none disagreed with its own `x2` by more than
 5 mV in 16,384 clocks. The records grade 16 and 8 of 135 points, mark 29
@@ -1365,10 +1369,12 @@ UTC, 2,564 to 2,661 s per unit) and at 3.30 V
 The negative peak start costs 73.3 to 85.1 % of VDD over the 24 points, 5.7
 to 8.3 points of VDD above the rising zero crossing at every point: 81.3 to
 85.1 % at 3.30 V and 125 C, 73.3 to 77.7 % at 3.63 V and 125 C, 83.2 % at
-`ss/-40C/3.30V` and 76.6 to 78.2 % at 3.63 V and -40 C. Every `x1` node is
-over its range, 0.974 to 1.041 at 3.30 V and 125 C, 0.798 to 0.883 at
-3.63 V and 0.854 to 0.858 at `ss/-40C/3.30V`; the `x2` nodes pass at every point (0.272 to 0.465). The supply
-current is the rising zero crossing's (0.643 to 0.657 mA).
+`ss/-40C/3.30V` and 76.6 to 78.2 % at 3.63 V and -40 C. Both `x1` nodes
+exceed the 70 % limit at every point. Of the 48 node measurements, 8 exceed
+the full OTA linear range. The fractions are 0.974 to 1.041 at 3.30 V and
+125 C, 0.798 to 0.883 at 3.63 V, and 0.854 to 0.858 at `ss/-40C/3.30V`.
+The `x2` nodes pass at every point (0.272 to 0.465). The supply current is
+the rising zero crossing's (0.643 to 0.657 mA).
 
 **The two peaks against each other at 3.30 V and 3.63 V.** Both peaks are
 measured at 16 points (seven at 125 C and one at -40 C on 3.30 V, eight at

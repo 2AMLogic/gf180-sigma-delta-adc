@@ -21,6 +21,12 @@ def measured(corner):
     return {m["name"]: m["value"] for m in corner["measurements"]}
 
 
+def ota_node_ranges(sim, report_name):
+    record = sim / "ota/records" / report_name.replace(".report.json.gz", ".md")
+    return {(c["process"], c["temperature_c"], c["supply_v"]["vdd"]):
+            range_eval.evaluate(measured(c))["node_range_v"] for c in report_corners(record)}
+
+
 def names(text):
     return re.findall(r"`(\w+)`", text)
 
@@ -58,11 +64,8 @@ class SwingTest(unittest.TestCase):
                 currents_ua.append(-1e6 * values["idd_avg"])
 
         # one range per PVT point serves every MIM section
-        self.assertEqual(len(range_inputs), 1)
-        ranges = {}
-        for corner in report_corners(sim / "ota/records" / range_inputs.pop().replace(".report.json.gz", ".md")):
-            key = (corner["process"], corner["temperature_c"], corner["supply_v"]["vdd"])
-            ranges[key] = range_eval.evaluate(measured(corner))["node_range_v"]
+        range_name, = range_inputs
+        ranges = ota_node_ranges(sim, range_name)
         node_ranges = []
         under_vdd_limit = set()
         x2_misses = {}
@@ -125,17 +128,32 @@ class SwingTest(unittest.TestCase):
             request = json.loads((sim / f"modulator/testbench/swing_peak_{suffix}.request.json").read_text())
             endpoint = next(m for m in request["measurements"] if m["name"] == "capture_end_s")
             points = []
+            x1_fractions = []
             for record in records:
+                range_name, = re.findall(r"`([^`]+-ota_range\.report\.json\.gz)`", (sim / record).read_text())
+                ranges = ota_node_ranges(sim, range_name)
                 for corner in report_corners(sim / record):
-                    end = measured(corner)["capture_end_s"]
+                    values = measured(corner)
+                    end = values["capture_end_s"]
                     if end is None or end < endpoint["limits"]["min"]:
                         continue
-                    vdd = corner["supply_v"]["vdd"]
-                    points.append(f"{corner['process']}/{corner['temperature_c']}C/{vdd:.2f}V")
+                    process, temp, vdd = corner["process"], corner["temperature_c"], corner["supply_v"]["vdd"]
+                    points.append(f"{process}/{temp}C/{vdd:.2f}V")
+                    node_range = ranges[(process.split("_")[0], temp, vdd)]
+                    for node in ("x1p", "x1n"):
+                        swing = 2 * max(abs(values[f"{node}_{extreme}"] - swing_eval.VCM_V)
+                                        for extreme in ("min", "max"))
+                        x1_fractions.append(swing / node_range)
             self.assertCountEqual(re.findall(r"^\| `([^`]+)` \|", peak, re.M), points)
             self.assertNotIn("ff/-40C/3.63V", points)
             self.assertNotIn("typical/27C/3.30V", points)
             counts[phase] = len(points)
+            self.assertGreater(min(x1_fractions), swing_eval.LIMIT)
+            peak_prose = " ".join(peak.split())
+            self.assertIn("Both `x1` nodes exceed the 70 % limit at every point.", peak_prose)
+            over_range = sum(fraction > 1.0 for fraction in x1_fractions)
+            self.assertIn(f"Of the {len(x1_fractions)} node measurements, {over_range} exceed "
+                          "the full OTA linear range.", peak_prose)
 
         prose = " ".join(readme.split())
         start = prose.split("**Exact peaks at reset release.**", 1)[1].split("**Archived near-peak starts.**", 1)[0]
