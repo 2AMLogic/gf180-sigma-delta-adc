@@ -132,12 +132,14 @@ class SwingTest(unittest.TestCase):
                   for c in report_corners(sim / record)}
         section = readme.split("**The exact peaks at 3.30 V and 3.63 V.**", 1)[1].split("## The FFT record", 1)[0]
         counts = {}
+        extrema_by_phase = {}
         for phase, suffix in (("positive", "pos"), ("negative", "neg")):
             peak = section.split(f"**The {phase} peak at 3.30 V and 3.63 V:", 1)[1].split("\n**", 1)[0]
             records = re.findall(rf"\((modulator/records/[^)]+-swing_peak_{suffix}\.md)\)", peak)
             request = json.loads((sim / f"modulator/testbench/swing_peak_{suffix}.request.json").read_text())
             endpoint = next(m for m in request["measurements"] if m["name"] == "capture_end_s")
             points = {}
+            extrema = {}
             margins = []
             x1_fractions = []
             for record in records:
@@ -154,6 +156,8 @@ class SwingTest(unittest.TestCase):
                     percent = x1_vdd_percent(corner)
                     baseline = rising[corner["corner_id"]]
                     points[point] = (f"{percent:.1f} %", f"{baseline:.1f} %")
+                    extrema[point] = {name: values[name] for name in
+                                      ("x1_min", "x1_max", "x1p_min", "x1p_max", "x1n_min", "x1n_max")}
                     margins.append(percent - baseline)
                     node_range = ranges[(process.split("_")[0], temp, vdd)]
                     for node in ("x1p", "x1n"):
@@ -165,9 +169,16 @@ class SwingTest(unittest.TestCase):
             for row in rows:
                 point = row[1].strip(" `")
                 self.assertEqual((row[3].strip(), row[6].strip()), points[point], point)
-            self.assertNotIn("ff/-40C/3.63V", points)
-            self.assertNotIn("typical/27C/3.30V", points)
+            # the fast anchor's positive peak and the nominal anchor's negative peak
+            # are measured; the other peak at each anchor is not
+            if phase == "positive":
+                fast_anchor = points["ff/-40C/3.63V"][0]
+                self.assertNotIn("typical/27C/3.30V", points)
+            else:
+                nominal_anchor = points["typical/27C/3.30V"][0]
+                self.assertNotIn("ff/-40C/3.63V", points)
             counts[phase] = len(points)
+            extrema_by_phase[phase] = extrema
             self.assertGreater(min(x1_fractions), swing_eval.LIMIT)
             peak_prose = " ".join(peak.split())
             self.assertIn(f"{min(margins):.1f} to {max(margins):.1f} points of VDD", peak_prose)
@@ -181,10 +192,35 @@ class SwingTest(unittest.TestCase):
         summary = prose.split("## What these records do not cover", 1)[1]
         coverage = f"{counts['positive']} (positive) and {counts['negative']} (negative) of 90 points each"
         self.assertIn(coverage, start)
-        self.assertIn("Both exact peaks are pending at the nominal anchor `tt/27C/3.30V` "
-                      "and the fast anchor `ff/-40C/3.63V`", start)
+        self.assertIn("The positive peak is pending at the nominal anchor and the negative peak "
+                      "at the fast anchor", start)
+        self.assertIn("The positive peak at the fast anchor `ff/-40C/3.63V` is measured at "
+                      f"{fast_anchor} of VDD and the negative peak at the nominal anchor "
+                      f"`tt/27C/3.30V` at {nominal_anchor}", start)
         self.assertIn(coverage, summary)
         self.assertIn(f"the other {180 - sum(counts.values())} exact-peak points", summary)
+
+        # the two peaks against each other where both are measured
+        positive, negative = extrema_by_phase["positive"], extrema_by_phase["negative"]
+        both = sorted(set(positive) & set(negative))
+        differential, node = {}, {}
+        for point in both:
+            p, n = positive[point], negative[point]
+            differential[point] = 1e3 * max(abs(p["x1_min"] + n["x1_max"]), abs(p["x1_max"] + n["x1_min"]))
+            node[point] = 1e3 * max(abs(p[f"x1{side}_{extreme}"] - n[f"x1{other}_{extreme}"])
+                                    for side, other in (("p", "n"), ("n", "p")) for extreme in ("min", "max"))
+        mirror = [point for point in both if differential[point] <= 1.4]
+        apart = [point for point in both if differential[point] > 1.4]
+        against = " ".join(section.split("**The two peaks against each other at 3.30 V and 3.63 V.**", 1)[1]
+                           .split("**What the supplies show.**", 1)[0].split())
+        self.assertIn(f"Both peaks are measured at {len(both)} points", against)
+        self.assertIn(f"At {len(mirror)} the differential `x1` extrema mirror within 1.4 mV", against)
+        self.assertCountEqual(re.findall(r"`([^`]+)`", re.search(r"at (`[^`]+`(?:, `[^`]+`)* and `[^`]+`) they differ by "
+                                              f"{min(map(differential.get, apart)):.1f} to "
+                                              f"{max(map(differential.get, apart)):.1f} mV", against).group(1)), apart)
+        self.assertIn(f"within {max(node[point] for point in mirror):.1f} mV at the {len(mirror)}, "
+                      f"{min(node[point] for point in apart):.1f} to {max(node[point] for point in apart):.1f} mV "
+                      f"at the other {WORDS[len(apart)]}", against)
 
     def test_dc_half_level_summary_includes_all_three_anchors(self):
         sim = Path(__file__).resolve().parents[1]
