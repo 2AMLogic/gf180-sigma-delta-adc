@@ -7,11 +7,17 @@ in ``[f / (1 + r), f / (1 - r)]``.  A metric is a ``miss`` when the whole
 interval is over the limit, a ``pass`` when none of it is, and ``open``
 otherwise.
 
-``r`` is the largest difference seen in the records of :data:`EQUIVALENCE`
+Each graded fraction takes the ``r`` of its own envelope; the two nodes of an
+integrator are classified separately and their verdicts combined.  ``r`` is the largest difference seen in the records of :data:`EQUIVALENCE`
 (0.25 ns step, three typical-MIM anchors, zero input and the tone up to its
 first half-wave).  It is an observation over those windows, not a proven bound:
 applying it to 16,384-clock captures, other PVT points, other MIM sections and
-other drives is an extrapolation.
+other drives is an extrapolation.  So is applying it to the swing captures'
+5 ns maximum step: the comparisons ran at 0.25 ns.
+
+A record voids a capture by naming it in a "Supersedes" line (directly or
+through the records that one superseded) and marking the point ``INCOMPLETE``.
+A ``MISSING`` point was not observed by that record and voids nothing.
 
 Reads the committed Markdown records; runs no simulation.  Standard library
 only.
@@ -21,6 +27,8 @@ only.
 
 from __future__ import annotations
 
+import re
+from decimal import Decimal
 from pathlib import Path
 
 LIMIT = 0.70  # swing_eval.LIMIT; repeated so that ``python3 -I`` runs this file alone
@@ -29,13 +37,15 @@ EQUIVALENCE = ("20261226-211836-dd7f1ef-equiv_dc_fine", "20261226-213203-073278d
                "20261227-010206-ff6b869-equiv_tone_half")
 DRIVES = ("swing_tone", "swing_peak_pos", "swing_peak_neg", "swing_dc_pos", "swing_dc_neg",
           "swing_dc_zero", "swing_dc_p08", "swing_dc_n08")
-# graded metric -> (record columns, envelopes whose difference bounds them)
+# graded metric -> (record column, envelope whose difference bounds it) pairs
 METRICS = {
-    "x1_vdd": (("x1_vdd_frac",), ("x1",)),
-    "x1 node": (("x1p_range_frac", "x1n_range_frac"), ("x1p", "x1n")),
-    "x2_vdd": (("x2_vdd_frac",), ("x2",)),
-    "x2 node": (("x2p_range_frac", "x2n_range_frac"), ("x2p", "x2n")),
+    "x1_vdd": (("x1_vdd_frac", "x1"),),
+    "x1 node": (("x1p_range_frac", "x1p"), ("x1n_range_frac", "x1n")),
+    "x2_vdd": (("x2_vdd_frac", "x2"),),
+    "x2 node": (("x2p_range_frac", "x2p"), ("x2n_range_frac", "x2n")),
 }
+PAIRS = tuple(pair for pairs in METRICS.values() for pair in pairs)
+SUPERSEDES = re.compile(r"\*\*Supersedes\*\* \[?(\d{8}-\d{6}-[0-9a-f]+-\w+)")
 VERDICTS = ("miss", "open", "pass")
 
 
@@ -55,47 +65,54 @@ def number(cell):
 
 
 def bounds(records=EQUIVALENCE, folder=RECORDS):
-    """``{metric: largest relative envelope difference}`` over ``records``."""
-    out = dict.fromkeys(METRICS, 0.0)
+    """``{envelope: largest relative difference}`` over ``records``."""
+    out = {envelope: 0.0 for _, envelope in PAIRS}
     for name in records:
         for point, row in rows(folder / f"{name}.md").items():
-            for metric, (_, envelopes) in METRICS.items():
-                for envelope in envelopes:
-                    value = number(row.get(f"{envelope}_envelope_diff_frac"))
-                    if value is None:
-                        raise ValueError(f"{name} {point}: no difference for {envelope}")
-                    out[metric] = max(out[metric], value)
+            for envelope in out:
+                value = number(row.get(f"{envelope}_envelope_diff_frac"))
+                if value is None:
+                    raise ValueError(f"{name} {point}: no difference for {envelope}")
+                out[envelope] = max(out[envelope], value)
     return out
 
 
 def latest(drive, folder=RECORDS):
-    """``{point: (record, row)}``: each point from its newest record holding every metric."""
-    out = {}
+    """``{point: (record, row)}``: each point from its newest unvoided record holding every metric."""
+    graded, superseded = {}, {}
     for record in sorted(folder.glob(f"*-{drive}.md")):  # ids start with the UTC time
+        older = SUPERSEDES.findall(record.read_text())
+        superseded[record.stem] = set(older).union(*(superseded.get(o, ()) for o in older))
         for point, row in rows(record).items():
-            if all(number(row.get(c)) is not None for columns, _ in METRICS.values() for c in columns):
-                out[point] = (record.stem, row)
-    return out
+            captures = graded.setdefault(point, {})
+            if all(number(row.get(column)) is not None for column, _ in PAIRS):
+                captures[record.stem] = row
+            elif any(str(cell).startswith("INCOMPLETE") for cell in row.values()):
+                for stem in superseded[record.stem]:
+                    captures.pop(stem, None)
+    return {point: list(captures.items())[-1] for point, captures in graded.items() if captures}
 
 
 def classify(fraction, difference, limit=LIMIT):
+    """Verdict of one fraction; decimal arithmetic keeps a figure on the limit there."""
     if not 0 <= difference < 1:
         raise ValueError(f"relative difference {difference} gives no interval")
-    if fraction / (1 + difference) > limit:
+    f, r, top = (Decimal(str(v)) for v in (fraction, difference, limit))
+    if f > top * (1 + r):
         return "miss"
-    return "pass" if fraction / (1 - difference) <= limit else "open"
-
-
-def point_verdicts(row, difference):
-    """``{metric: verdict}``; a two-node metric takes its larger fraction."""
-    return {metric: classify(max(float(row[c]) for c in columns), difference[metric])
-            for metric, (columns, _) in METRICS.items()}
+    return "pass" if f <= top * (1 - r) else "open"
 
 
 def overall(verdicts):
-    """A point misses row 2.9 if any metric misses, and passes only if all pass."""
-    values = set(verdicts.values())
+    """A miss if any part misses, and a pass only if all pass."""
+    values = set(verdicts)
     return next(v for v in VERDICTS if v in values)
+
+
+def point_verdicts(row, difference):
+    """``{metric: verdict}``; each node is classified with its own difference."""
+    return {metric: overall(classify(row[column], difference[envelope]) for column, envelope in pairs)
+            for metric, pairs in METRICS.items()}
 
 
 def summary(drive, difference, folder=RECORDS):
@@ -106,14 +123,15 @@ def summary(drive, difference, folder=RECORDS):
         verdicts = point_verdicts(row, difference)
         for metric, verdict in verdicts.items():
             counts[metric][verdict] += 1
-        counts["point"][overall(verdicts)] += 1
+        counts["point"][overall(verdicts.values())] += 1
     return len(points), counts
 
 
 def table(folder=RECORDS):
     difference = bounds(folder=folder)
-    lines = ["| Drive | Points | " + " | ".join(f"`{m}` (±{100 * difference[m]:.1f} %)" for m in METRICS)
-             + " | Point |", "|---|---:|" + "---:|" * (len(METRICS) + 1)]
+    heads = (f"`{m}` (±" + " / ".join(f"{100 * difference[e]:.1f}" for _, e in pairs) + " %)"
+             for m, pairs in METRICS.items())
+    lines = ["| Drive | Points | " + " | ".join(heads) + " | Point |", "|---|---:|" + "---:|" * (len(METRICS) + 1)]
     for drive in DRIVES:
         n, counts = summary(drive, difference, folder)
         lines.append(f"| `{drive}` | {n} | " + " | ".join(
