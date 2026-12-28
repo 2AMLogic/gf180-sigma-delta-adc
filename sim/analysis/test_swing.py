@@ -169,13 +169,14 @@ class SwingTest(unittest.TestCase):
             for row in rows:
                 point = row[1].strip(" `")
                 self.assertEqual((row[3].strip(), row[6].strip()), points[point], point)
-            # the fast anchor's positive peak is measured; its negative peak and
-            # both peaks at the nominal anchor are not
+            # the fast anchor's positive peak and the nominal anchor's negative peak
+            # are measured; the other peak at each anchor is not
             if phase == "positive":
                 fast_anchor = points["ff/-40C/3.63V"][0]
+                self.assertNotIn("typical/27C/3.30V", points)
             else:
+                nominal_anchor = points["typical/27C/3.30V"][0]
                 self.assertNotIn("ff/-40C/3.63V", points)
-            self.assertNotIn("typical/27C/3.30V", points)
             counts[phase] = len(points)
             extrema_by_phase[phase] = extrema
             self.assertGreater(min(x1_fractions), swing_eval.LIMIT)
@@ -191,10 +192,11 @@ class SwingTest(unittest.TestCase):
         summary = prose.split("## What these records do not cover", 1)[1]
         coverage = f"{counts['positive']} (positive) and {counts['negative']} (negative) of 90 points each"
         self.assertIn(coverage, start)
-        self.assertIn("Both exact peaks are pending at the nominal anchor `tt/27C/3.30V` "
-                      "and the negative peak at the fast anchor `ff/-40C/3.63V`", start)
+        self.assertIn("The positive peak is pending at the nominal anchor and the negative peak "
+                      "at the fast anchor", start)
         self.assertIn("The positive peak at the fast anchor `ff/-40C/3.63V` is measured at "
-                      f"{fast_anchor} of VDD", start)
+                      f"{fast_anchor} of VDD and the negative peak at the nominal anchor "
+                      f"`tt/27C/3.30V` at {nominal_anchor}", start)
         self.assertIn(coverage, summary)
         self.assertIn(f"the other {180 - sum(counts.values())} exact-peak points", summary)
 
