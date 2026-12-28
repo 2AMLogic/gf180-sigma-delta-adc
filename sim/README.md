@@ -7,7 +7,7 @@ Testbenches and PVT corner results (ngspice).
 | `behavioral/` | ideal-loop model and its records (`behavioral/README.md`): `python3 -I sim/behavioral/modulator_check.py`, standard library only, no SPICE |
 | `analysis/` | waveform and spectrum reductions with unit tests: non-overlap deadtime, integrator settling, closed-loop DAC step, integrator swing (row 2.9), bitstream to PCM through the DR-0003 chain, coherent SNDR/ENOB/SFDR (DR-0001 §4), the join of a transient's two halves (`splice`), analytic 125 C noise budget (DR-0001 §3) |
 | `clkgen/`, `comparator/`, `ota/` | transistor-level benches (`testbench/`) and append-only 45-point records (`records/`), including the loaded OTA linear range that the row 2.9 swing check needs and the comparator trip-region brackets (`comparator_trip`) |
-| `modulator/` | closed-loop benches on the assembled modulator: DAC step sign (`sd_mod`, one nominal point), `sd_mod` against `sd_mod_fast` from reset (`equiv_*`, three anchor points, over 120-clock windows and over the row 2.9 tone's first half-wave: `equiv_dc`, `equiv_tone`, `equiv_dc_fine`, `equiv_tone_half`), the row 2.9 swing record (`swing_tone`, 135 PVT x MIM points, all captured through their endpoint, every one over the limit), swing with a late-window threshold probe at the drive's three start phases (`swing_decision`, `swing_peak_pos`, `swing_peak_neg`: three anchors each, near-peak for the two peak decks, and all 45 points at 2.97 V of each exact peak), at the drive's two DC endpoints (`swing_dc_pos`, `swing_dc_neg`: both endpoints at the three anchors), at zero input and at the sweep's two half-levels (`swing_dc_zero`, `swing_dc_p08`, `swing_dc_n08`: the -0.8 V level at the three anchors), at the two exact peaks at 3.30 V and 3.63 V (39 and 24 of 45 points each) and the PCM capture decks for the FFT record (`pcm_capture_*`, three anchors, one decision and the comparator's input per clock; the run of 2026-12-27 exceeded the job ceiling, so the record runs as two rounds: a head and state deck, then a tail deck restarted from that state; both rounds are recorded under `records/` as the `pcm_capture` record) |
+| `modulator/` | closed-loop benches on the assembled modulator: DAC step sign (`sd_mod`, one nominal point), `sd_mod` against `sd_mod_fast` from reset (`equiv_*`, three anchor points, over 120-clock windows and over the row 2.9 tone's first half-wave: `equiv_dc`, `equiv_tone`, `equiv_dc_fine`, `equiv_tone_half`), the row 2.9 swing record (`swing_tone`, 135 PVT x MIM points, all captured through their endpoint, every one over the limit), swing with a late-window threshold probe at the drive's three start phases (`swing_decision`, `swing_peak_pos`, `swing_peak_neg`: three anchors each, near-peak for the two peak decks, and all 45 points at 2.97 V of each exact peak), at the drive's two DC endpoints (`swing_dc_pos`, `swing_dc_neg`: both endpoints at the three anchors), at zero input and at the sweep's two half-levels (`swing_dc_zero`, `swing_dc_p08`, `swing_dc_n08`: the -0.8 V level at the three anchors), at the two exact peaks at 3.30 V and 3.63 V (39 and 24 of 90 points each) and the PCM capture decks for the FFT record (`pcm_capture_*`, three anchors, one decision and the comparator's input per clock; the run of 2026-12-27 exceeded the job ceiling, so the record runs as two rounds: a head and state deck, then a tail deck restarted from that state; both rounds are recorded under `records/` as the `pcm_capture` record) |
 | `harness/` | generic sim-harness-core scaffold (`harness/README.md`); not used by the benches above, because multi-corner grids go through `klt sim` |
 
 ## Running a sub-block bench
@@ -1281,45 +1281,45 @@ fail row 2.9 at every point:
 
 | Point | `x1` (V) | `x1_vdd_frac` | `x1p` / `x1n` of range | `x2p` / `x2n` of range | Rising zero crossing, `x1_vdd_frac` | `idd_avg` (mA) |
 |---|---|---:|---|---|---:|---:|
-| `ss/125C` | -1.327 to 1.204 | 80.4 % | 1.011 / 1.02 | 0.4075 / 0.401 | 73.5 % | -0.647 |
-| `ss_mimff/125C` | -1.336 to 1.198 | 81.0 % | 1.014 / 1.03 | 0.4088 / 0.4115 | 72.2 % | -0.647 |
-| `ss_mimss/125C` | -1.34 to 1.222 | 81.2 % | 1.021 / 1.029 | 0.4014 / 0.4016 | 74.4 % | -0.647 |
-| `fs/125C` | -1.383 to 1.24 | 83.8 % | 1.036 / 1.053 | 0.4388 / 0.4389 | 75.5 % | -0.6515 |
-| `fs_mimff/125C` | -1.343 to 1.225 | 81.4 % | 1.008 / 1.021 | 0.4399 / 0.4429 | 74.6 % | -0.6515 |
-| `fs_mimss/125C` | -1.396 to 1.246 | 84.6 % | 1.047 / 1.062 | 0.4376 / 0.4326 | 76.3 % | -0.6515 |
-| `sf/125C` | -1.381 to 1.232 | 83.7 % | 0.9871 / 1.017 | 0.4251 / 0.423 | 75.3 % | -0.6522 |
-| `sf_mimff/125C` | -1.365 to 1.216 | 82.7 % | 0.9747 / 1.006 | 0.4288 / 0.4242 | 74.5 % | -0.6522 |
-| `sf_mimss/125C` | -1.369 to 1.245 | 83.0 % | 0.9826 / 1.004 | 0.421 / 0.4168 | 76.1 % | -0.6522 |
-| `sf_mimss/125C` | -1.406 to 1.259 | 77.5 % | 0.8733 / 0.9027 | 0.3784 / 0.3771 | 69.9 % | -0.6562 |
-| `ff/125C` | -1.403 to 1.26 | 85.1 % | 0.9866 / 1.021 | 0.4592 / 0.4601 | 76.9 % | -0.6569 |
-| `ff/125C` | -1.388 to 1.264 | 76.5 % | 0.8352 / 0.8568 | 0.4004 / 0.4059 | 70.2 % | -0.6613 |
-| `ff_mimff/125C` | -1.388 to 1.25 | 84.2 % | 0.9743 / 1.012 | 0.465 / 0.4614 | 75.9 % | -0.6569 |
-| `ff_mimff/125C` | -1.374 to 1.259 | 75.7 % | 0.8371 / 0.8493 | 0.4105 / 0.4101 | 69.4 % | -0.6613 |
-| `ff_mimss/125C` | -1.391 to 1.271 | 84.3 % | 0.9835 / 1.006 | 0.4534 / 0.4519 | 77.5 % | -0.6569 |
-| `ff_mimss/125C` | -1.399 to 1.285 | 77.1 % | 0.8445 / 0.8629 | 0.4 / 0.4019 | 70.9 % | -0.6613 |
-| `typical/125C` | -1.381 to 1.234 | 83.7 % | 1.007 / 1.033 | 0.4294 / 0.425 | 75.4 % | -0.6518 |
-| `typical/125C` | -1.37 to 1.248 | 75.5 % | 0.8433 / 0.8611 | 0.372 / 0.3731 | 69.3 % | -0.6557 |
-| `typical_mimff/125C` | -1.341 to 1.218 | 81.3 % | 0.9805 / 1.001 | 0.4319 / 0.4301 | 74.4 % | -0.6518 |
-| `typical_mimff/125C` | -1.355 to 1.233 | 74.6 % | 0.833 / 0.8524 | 0.3779 / 0.3784 | 68.4 % | -0.6557 |
-| `typical_mimss/125C` | -1.393 to 1.251 | 84.4 % | 1.017 / 1.041 | 0.4256 / 0.4262 | 76.2 % | -0.6518 |
-| `typical_mimss/125C` | -1.383 to 1.263 | 76.2 % | 0.8517 / 0.8683 | 0.3701 / 0.3706 | 70.0 % | -0.6557 |
-| `ss/-40C` | -1.374 to 1.253 | 83.2 % | 0.8583 / 0.8535 | 0.2861 / 0.2878 | 76.4 % | -0.6433 |
-| `ss/-40C` | -1.414 to 1.267 | 77.9 % | 0.8178 / 0.816 | 0.2755 / 0.2723 | 70.3 % | -0.6481 |
-| `ss_mimff/-40C` | -1.374 to 1.252 | 75.7 % | 0.7963 / 0.7918 | 0.2769 / 0.2756 | 69.7 % | -0.6481 |
-| `ss_mimss/-40C` | -1.402 to 1.299 | 77.2 % | 0.8121 / 0.8075 | 0.2705 / 0.2766 | 71.0 % | -0.6481 |
-| `fs/-40C` | -1.408 to 1.287 | 77.6 % | 0.8278 / 0.8263 | 0.3056 / 0.3052 | 71.3 % | -0.6537 |
-| `fs_mimff/-40C` | -1.419 to 1.295 | 78.2 % | 0.8321 / 0.8346 | 0.3113 / 0.3154 | 70.6 % | -0.6537 |
-| `fs_mimss/-40C` | -1.446 to 1.32 | 79.6 % | 0.848 / 0.8502 | 0.3079 / 0.3118 | 72.1 % | -0.6537 |
-| `sf/-40C` | -1.405 to 1.278 | 77.4 % | 0.8071 / 0.8159 | 0.3008 / 0.3027 | 71.2 % | -0.6545 |
-| `sf_mimff/-40C` | -1.39 to 1.265 | 76.6 % | 0.798 / 0.808 | 0.3055 / 0.3041 | 70.3 % | -0.6545 |
-| `sf_mimss/-40C` | -1.417 to 1.292 | 78.1 % | 0.8147 / 0.8226 | 0.3029 / 0.3006 | 71.8 % | -0.6545 |
-| `ff/-40C` | -1.41 to 1.296 | 85.5 % | 0.8668 / 0.8787 | 0.3501 / 0.354 | 78.8 % | -0.6547 |
-| `ff_mimff/-40C` | -1.421 to 1.282 | 86.1 % | 0.8696 / 0.8892 | 0.3569 / 0.3587 | 77.9 % | -0.6547 |
-| `ff_mimss/-40C` | -1.447 to 1.308 | 87.7 % | 0.8871 / 0.9031 | 0.3518 / 0.3516 | 79.5 % | -0.6547 |
-| `typical/-40C` | -1.419 to 1.272 | 86.0 % | 0.8755 / 0.8823 | 0.319 / 0.3146 | 77.7 % | -0.6488 |
-| `typical_mimff/-40C` | -1.38 to 1.256 | 83.6 % | 0.8524 / 0.8566 | 0.3218 / 0.318 | 76.9 % | -0.6488 |
-| `typical_mimss/-40C` | -1.406 to 1.282 | 85.2 % | 0.8691 / 0.8722 | 0.3155 / 0.3143 | 78.5 % | -0.6488 |
-| `ss/27C` | -1.351 to 1.23 | 81.9 % | 0.8877 / 0.8876 | 0.3137 / 0.3181 | 75.1 % | -0.6448 |
+| `ss/125C/3.30V` | -1.327 to 1.204 | 80.4 % | 1.011 / 1.02 | 0.4075 / 0.401 | 73.5 % | -0.647 |
+| `ss_mimff/125C/3.30V` | -1.336 to 1.198 | 81.0 % | 1.014 / 1.03 | 0.4088 / 0.4115 | 72.2 % | -0.647 |
+| `ss_mimss/125C/3.30V` | -1.34 to 1.222 | 81.2 % | 1.021 / 1.029 | 0.4014 / 0.4016 | 74.4 % | -0.647 |
+| `fs/125C/3.30V` | -1.383 to 1.24 | 83.8 % | 1.036 / 1.053 | 0.4388 / 0.4389 | 75.5 % | -0.6515 |
+| `fs_mimff/125C/3.30V` | -1.343 to 1.225 | 81.4 % | 1.008 / 1.021 | 0.4399 / 0.4429 | 74.6 % | -0.6515 |
+| `fs_mimss/125C/3.30V` | -1.396 to 1.246 | 84.6 % | 1.047 / 1.062 | 0.4376 / 0.4326 | 76.3 % | -0.6515 |
+| `sf/125C/3.30V` | -1.381 to 1.232 | 83.7 % | 0.9871 / 1.017 | 0.4251 / 0.423 | 75.3 % | -0.6522 |
+| `sf_mimff/125C/3.30V` | -1.365 to 1.216 | 82.7 % | 0.9747 / 1.006 | 0.4288 / 0.4242 | 74.5 % | -0.6522 |
+| `sf_mimss/125C/3.30V` | -1.369 to 1.245 | 83.0 % | 0.9826 / 1.004 | 0.421 / 0.4168 | 76.1 % | -0.6522 |
+| `sf_mimss/125C/3.63V` | -1.406 to 1.259 | 77.5 % | 0.8733 / 0.9027 | 0.3784 / 0.3771 | 69.9 % | -0.6562 |
+| `ff/125C/3.30V` | -1.403 to 1.26 | 85.1 % | 0.9866 / 1.021 | 0.4592 / 0.4601 | 76.9 % | -0.6569 |
+| `ff/125C/3.63V` | -1.388 to 1.264 | 76.5 % | 0.8352 / 0.8568 | 0.4004 / 0.4059 | 70.2 % | -0.6613 |
+| `ff_mimff/125C/3.30V` | -1.388 to 1.25 | 84.2 % | 0.9743 / 1.012 | 0.465 / 0.4614 | 75.9 % | -0.6569 |
+| `ff_mimff/125C/3.63V` | -1.374 to 1.259 | 75.7 % | 0.8371 / 0.8493 | 0.4105 / 0.4101 | 69.4 % | -0.6613 |
+| `ff_mimss/125C/3.30V` | -1.391 to 1.271 | 84.3 % | 0.9835 / 1.006 | 0.4534 / 0.4519 | 77.5 % | -0.6569 |
+| `ff_mimss/125C/3.63V` | -1.399 to 1.285 | 77.1 % | 0.8445 / 0.8629 | 0.4 / 0.4019 | 70.9 % | -0.6613 |
+| `typical/125C/3.30V` | -1.381 to 1.234 | 83.7 % | 1.007 / 1.033 | 0.4294 / 0.425 | 75.4 % | -0.6518 |
+| `typical/125C/3.63V` | -1.37 to 1.248 | 75.5 % | 0.8433 / 0.8611 | 0.372 / 0.3731 | 69.3 % | -0.6557 |
+| `typical_mimff/125C/3.30V` | -1.341 to 1.218 | 81.3 % | 0.9805 / 1.001 | 0.4319 / 0.4301 | 74.4 % | -0.6518 |
+| `typical_mimff/125C/3.63V` | -1.355 to 1.233 | 74.6 % | 0.833 / 0.8524 | 0.3779 / 0.3784 | 68.4 % | -0.6557 |
+| `typical_mimss/125C/3.30V` | -1.393 to 1.251 | 84.4 % | 1.017 / 1.041 | 0.4256 / 0.4262 | 76.2 % | -0.6518 |
+| `typical_mimss/125C/3.63V` | -1.383 to 1.263 | 76.2 % | 0.8517 / 0.8683 | 0.3701 / 0.3706 | 70.0 % | -0.6557 |
+| `ss/-40C/3.30V` | -1.374 to 1.253 | 83.2 % | 0.8583 / 0.8535 | 0.2861 / 0.2878 | 76.4 % | -0.6433 |
+| `ss/-40C/3.63V` | -1.414 to 1.267 | 77.9 % | 0.8178 / 0.816 | 0.2755 / 0.2723 | 70.3 % | -0.6481 |
+| `ss_mimff/-40C/3.63V` | -1.374 to 1.252 | 75.7 % | 0.7963 / 0.7918 | 0.2769 / 0.2756 | 69.7 % | -0.6481 |
+| `ss_mimss/-40C/3.63V` | -1.402 to 1.299 | 77.2 % | 0.8121 / 0.8075 | 0.2705 / 0.2766 | 71.0 % | -0.6481 |
+| `fs/-40C/3.63V` | -1.408 to 1.287 | 77.6 % | 0.8278 / 0.8263 | 0.3056 / 0.3052 | 71.3 % | -0.6537 |
+| `fs_mimff/-40C/3.63V` | -1.419 to 1.295 | 78.2 % | 0.8321 / 0.8346 | 0.3113 / 0.3154 | 70.6 % | -0.6537 |
+| `fs_mimss/-40C/3.63V` | -1.446 to 1.32 | 79.6 % | 0.848 / 0.8502 | 0.3079 / 0.3118 | 72.1 % | -0.6537 |
+| `sf/-40C/3.63V` | -1.405 to 1.278 | 77.4 % | 0.8071 / 0.8159 | 0.3008 / 0.3027 | 71.2 % | -0.6545 |
+| `sf_mimff/-40C/3.63V` | -1.39 to 1.265 | 76.6 % | 0.798 / 0.808 | 0.3055 / 0.3041 | 70.3 % | -0.6545 |
+| `sf_mimss/-40C/3.63V` | -1.417 to 1.292 | 78.1 % | 0.8147 / 0.8226 | 0.3029 / 0.3006 | 71.8 % | -0.6545 |
+| `ff/-40C/3.30V` | -1.41 to 1.296 | 85.5 % | 0.8668 / 0.8787 | 0.3501 / 0.354 | 78.8 % | -0.6547 |
+| `ff_mimff/-40C/3.30V` | -1.421 to 1.282 | 86.1 % | 0.8696 / 0.8892 | 0.3569 / 0.3587 | 77.9 % | -0.6547 |
+| `ff_mimss/-40C/3.30V` | -1.447 to 1.308 | 87.7 % | 0.8871 / 0.9031 | 0.3518 / 0.3516 | 79.5 % | -0.6547 |
+| `typical/-40C/3.30V` | -1.419 to 1.272 | 86.0 % | 0.8755 / 0.8823 | 0.319 / 0.3146 | 77.7 % | -0.6488 |
+| `typical_mimff/-40C/3.30V` | -1.38 to 1.256 | 83.6 % | 0.8524 / 0.8566 | 0.3218 / 0.318 | 76.9 % | -0.6488 |
+| `typical_mimss/-40C/3.30V` | -1.406 to 1.282 | 85.2 % | 0.8691 / 0.8722 | 0.3155 / 0.3143 | 78.5 % | -0.6488 |
+| `ss/27C/3.30V` | -1.351 to 1.23 | 81.9 % | 0.8877 / 0.8876 | 0.3137 / 0.3181 | 75.1 % | -0.6448 |
 
 The positive peak start costs 74.6 to 87.7 % of VDD over the 39 points,
 `ff_mimss/-40C/3.30V` the widest, 6.0 to 8.8 points of VDD above the rising
@@ -1342,30 +1342,30 @@ UTC, 2,564 to 2,661 s per unit) and at 3.30 V
 
 | Point | `x1` (V) | `x1_vdd_frac` | `x1p` / `x1n` of range | `x2p` / `x2n` of range | Rising zero crossing, `x1_vdd_frac` | `idd_avg` (mA) |
 |---|---|---:|---|---|---:|---:|
-| `ss/125C` | -1.222 to 1.371 | 75.5 % | 0.8829 / 0.8658 | 0.344 / 0.3482 | 67.9 % | -0.6506 |
-| `ss_mimff/125C` | -1.207 to 1.33 | 73.3 % | 0.854 / 0.8422 | 0.3489 / 0.3492 | 67.1 % | -0.6506 |
-| `ss_mimss/125C` | -1.24 to 1.359 | 74.9 % | 0.8713 / 0.8616 | 0.3462 / 0.3444 | 68.6 % | -0.6506 |
-| `fs/125C` | -1.25 to 1.397 | 77.0 % | 0.8684 / 0.8488 | 0.3635 / 0.3677 | 69.4 % | -0.6554 |
-| `fs_mimff/125C` | -1.235 to 1.381 | 76.1 % | 0.8596 / 0.8384 | 0.3663 / 0.3704 | 68.5 % | -0.6554 |
-| `fs_mimss/125C` | -1.265 to 1.41 | 77.7 % | 0.8756 / 0.8574 | 0.3647 / 0.3646 | 70.0 % | -0.6554 |
-| `sf/125C` | -1.246 to 1.368 | 75.4 % | 0.875 / 0.8529 | 0.3797 / 0.3836 | 69.2 % | -0.6562 |
-| `sf_mimff/125C` | -1.239 to 1.353 | 74.6 % | 0.8673 / 0.842 | 0.3865 / 0.3832 | 68.9 % | -0.6562 |
-| `sf_mimss/125C` | -1.246 to 1.369 | 83.0 % | 1.004 / 0.9826 | 0.4167 / 0.4161 | 76.1 % | -0.6522 |
-| `ff/125C` | -1.26 to 1.403 | 85.1 % | 1.021 / 0.9866 | 0.4601 / 0.4592 | 76.9 % | -0.6569 |
-| `ff_mimff/125C` | -1.25 to 1.388 | 84.2 % | 1.012 / 0.9743 | 0.4614 / 0.465 | 75.9 % | -0.6569 |
-| `ff_mimss/125C` | -1.271 to 1.391 | 84.3 % | 1.006 / 0.9835 | 0.4519 / 0.4534 | 77.5 % | -0.6569 |
-| `typical/125C` | -1.235 to 1.356 | 82.2 % | 1.011 / 0.9925 | 0.4285 / 0.4312 | 75.4 % | -0.6518 |
-| `typical_mimff/125C` | -1.218 to 1.341 | 81.3 % | 1.001 / 0.9805 | 0.43 / 0.4319 | 74.4 % | -0.6518 |
-| `typical_mimss/125C` | -1.251 to 1.393 | 84.4 % | 1.041 / 1.017 | 0.4261 / 0.4256 | 76.2 % | -0.6518 |
-| `ss/-40C` | -1.253 to 1.374 | 83.2 % | 0.8535 / 0.8583 | 0.2878 / 0.2861 | 76.4 % | -0.6433 |
-| `ss_mimff/-40C` | -1.252 to 1.399 | 77.1 % | 0.8076 / 0.8092 | 0.275 / 0.2769 | 69.7 % | -0.6481 |
-| `ss_mimss/-40C` | -1.299 to 1.402 | 77.2 % | 0.8075 / 0.8121 | 0.2767 / 0.2719 | 71.0 % | -0.6482 |
-| `fs/-40C` | -1.287 to 1.408 | 77.6 % | 0.8263 / 0.8278 | 0.3053 / 0.3068 | 71.3 % | -0.6537 |
-| `fs_mimff/-40C` | -1.295 to 1.419 | 78.2 % | 0.8346 / 0.8321 | 0.3154 / 0.3113 | 70.6 % | -0.6537 |
-| `fs_mimss/-40C` | -1.32 to 1.42 | 78.2 % | 0.8334 / 0.835 | 0.3117 / 0.3061 | 72.1 % | -0.6537 |
-| `sf/-40C` | -1.278 to 1.405 | 77.4 % | 0.8159 / 0.8071 | 0.3027 / 0.3008 | 71.2 % | -0.6545 |
-| `sf_mimff/-40C` | -1.265 to 1.39 | 76.6 % | 0.808 / 0.798 | 0.3041 / 0.3055 | 70.3 % | -0.6545 |
-| `sf_mimss/-40C` | -1.292 to 1.417 | 78.1 % | 0.8226 / 0.8147 | 0.302 / 0.3018 | 71.8 % | -0.6545 |
+| `ss/125C/3.63V` | -1.222 to 1.371 | 75.5 % | 0.8829 / 0.8658 | 0.344 / 0.3482 | 67.9 % | -0.6506 |
+| `ss_mimff/125C/3.63V` | -1.207 to 1.33 | 73.3 % | 0.854 / 0.8422 | 0.3489 / 0.3492 | 67.1 % | -0.6506 |
+| `ss_mimss/125C/3.63V` | -1.24 to 1.359 | 74.9 % | 0.8713 / 0.8616 | 0.3462 / 0.3444 | 68.6 % | -0.6506 |
+| `fs/125C/3.63V` | -1.25 to 1.397 | 77.0 % | 0.8684 / 0.8488 | 0.3635 / 0.3677 | 69.4 % | -0.6554 |
+| `fs_mimff/125C/3.63V` | -1.235 to 1.381 | 76.1 % | 0.8596 / 0.8384 | 0.3663 / 0.3704 | 68.5 % | -0.6554 |
+| `fs_mimss/125C/3.63V` | -1.265 to 1.41 | 77.7 % | 0.8756 / 0.8574 | 0.3647 / 0.3646 | 70.0 % | -0.6554 |
+| `sf/125C/3.63V` | -1.246 to 1.368 | 75.4 % | 0.875 / 0.8529 | 0.3797 / 0.3836 | 69.2 % | -0.6562 |
+| `sf_mimff/125C/3.63V` | -1.239 to 1.353 | 74.6 % | 0.8673 / 0.842 | 0.3865 / 0.3832 | 68.9 % | -0.6562 |
+| `sf_mimss/125C/3.30V` | -1.246 to 1.369 | 83.0 % | 1.004 / 0.9826 | 0.4167 / 0.4161 | 76.1 % | -0.6522 |
+| `ff/125C/3.30V` | -1.26 to 1.403 | 85.1 % | 1.021 / 0.9866 | 0.4601 / 0.4592 | 76.9 % | -0.6569 |
+| `ff_mimff/125C/3.30V` | -1.25 to 1.388 | 84.2 % | 1.012 / 0.9743 | 0.4614 / 0.465 | 75.9 % | -0.6569 |
+| `ff_mimss/125C/3.30V` | -1.271 to 1.391 | 84.3 % | 1.006 / 0.9835 | 0.4519 / 0.4534 | 77.5 % | -0.6569 |
+| `typical/125C/3.30V` | -1.235 to 1.356 | 82.2 % | 1.011 / 0.9925 | 0.4285 / 0.4312 | 75.4 % | -0.6518 |
+| `typical_mimff/125C/3.30V` | -1.218 to 1.341 | 81.3 % | 1.001 / 0.9805 | 0.43 / 0.4319 | 74.4 % | -0.6518 |
+| `typical_mimss/125C/3.30V` | -1.251 to 1.393 | 84.4 % | 1.041 / 1.017 | 0.4261 / 0.4256 | 76.2 % | -0.6518 |
+| `ss/-40C/3.30V` | -1.253 to 1.374 | 83.2 % | 0.8535 / 0.8583 | 0.2878 / 0.2861 | 76.4 % | -0.6433 |
+| `ss_mimff/-40C/3.63V` | -1.252 to 1.399 | 77.1 % | 0.8076 / 0.8092 | 0.275 / 0.2769 | 69.7 % | -0.6481 |
+| `ss_mimss/-40C/3.63V` | -1.299 to 1.402 | 77.2 % | 0.8075 / 0.8121 | 0.2767 / 0.2719 | 71.0 % | -0.6482 |
+| `fs/-40C/3.63V` | -1.287 to 1.408 | 77.6 % | 0.8263 / 0.8278 | 0.3053 / 0.3068 | 71.3 % | -0.6537 |
+| `fs_mimff/-40C/3.63V` | -1.295 to 1.419 | 78.2 % | 0.8346 / 0.8321 | 0.3154 / 0.3113 | 70.6 % | -0.6537 |
+| `fs_mimss/-40C/3.63V` | -1.32 to 1.42 | 78.2 % | 0.8334 / 0.835 | 0.3117 / 0.3061 | 72.1 % | -0.6537 |
+| `sf/-40C/3.63V` | -1.278 to 1.405 | 77.4 % | 0.8159 / 0.8071 | 0.3027 / 0.3008 | 71.2 % | -0.6545 |
+| `sf_mimff/-40C/3.63V` | -1.265 to 1.39 | 76.6 % | 0.808 / 0.798 | 0.3041 / 0.3055 | 70.3 % | -0.6545 |
+| `sf_mimss/-40C/3.63V` | -1.292 to 1.417 | 78.1 % | 0.8226 / 0.8147 | 0.302 / 0.3018 | 71.8 % | -0.6545 |
 
 The negative peak start costs 73.3 to 85.1 % of VDD over the 24 points, 5.7
 to 8.3 points of VDD above the rising zero crossing at every point: 81.3 to
