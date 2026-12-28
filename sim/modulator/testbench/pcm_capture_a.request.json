@@ -1,0 +1,72 @@
+{
+ "backend": "batch",
+ "engine": "ngspice",
+ "models": {
+  "pdk": "gf180mcuD"
+ },
+ "decks": [
+  {
+   "id": "tt_27C_3v30_head",
+   "deck": "pcm_capture_tt_27C_3v30_head.spice",
+   "outputs": [
+    "bits.txt"
+   ],
+   "timeout_s": 7100
+  },
+  {
+   "id": "tt_27C_3v30_state",
+   "deck": "pcm_capture_tt_27C_3v30_state.spice",
+   "outputs": [
+    "state.raw"
+   ],
+   "timeout_s": 7100
+  },
+  {
+   "id": "ss_125C_2v97_head",
+   "deck": "pcm_capture_ss_125C_2v97_head.spice",
+   "outputs": [
+    "bits.txt"
+   ],
+   "timeout_s": 7100
+  },
+  {
+   "id": "ss_125C_2v97_state",
+   "deck": "pcm_capture_ss_125C_2v97_state.spice",
+   "outputs": [
+    "state.raw"
+   ],
+   "timeout_s": 7100
+  },
+  {
+   "id": "ff_-40C_3v63_head",
+   "deck": "pcm_capture_ff_-40C_3v63_head.spice",
+   "outputs": [
+    "bits.txt"
+   ],
+   "timeout_s": 7100
+  },
+  {
+   "id": "ff_-40C_3v63_state",
+   "deck": "pcm_capture_ff_-40C_3v63_state.spice",
+   "outputs": [
+    "state.raw"
+   ],
+   "timeout_s": 7100
+  }
+ ],
+ "options": {
+  "ngspice_init": [
+   "set num_threads=1",
+   "set measureprec=12",
+   "set numdgt=12"
+  ],
+  "timeout_s": 7100,
+  "max_workers": 6
+ },
+ "batch": {
+  "capacity": "on-demand",
+  "image_profile": "simlong",
+  "job_timeout_s": 7200,
+  "capacity_wait_s": 600
+ }
+}

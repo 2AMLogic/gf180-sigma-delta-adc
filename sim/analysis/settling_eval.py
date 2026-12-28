@@ -10,6 +10,7 @@ end of the following ``phi1`` with the value at the end of that integrate phase.
 from __future__ import annotations
 
 from deadtime import crossings, interpolate
+from waveform import columns
 
 IDEAL_STEP_V = -0.225
 GUARD_S = 1e-9  # the complements switch slightly before the true phases
@@ -20,15 +21,14 @@ def _falls(time, values, level):
 
 
 def evaluate(waveform, vdd):
-    names = [v["name"] for v in waveform["variables"]]
-    cols = list(zip(*waveform["points"]))
-    time, d, ocm = cols[0], cols[names.index("v(d)")], cols[names.index("v(ocm)")]
+    time, col = columns(waveform, ("d", "ocm", "clk", "p2", "p1"))
+    d, ocm = col["d"], col["ocm"]
     half = vdd / 2
-    clk = _falls(time, cols[names.index("v(clk)")], half)
-    p2 = [t - GUARD_S for t in _falls(time, cols[names.index("v(p2)")], 0.9 * vdd)]
+    clk = _falls(time, col["clk"], half)
+    p2 = [t - GUARD_S for t in _falls(time, col["p2"], 0.9 * vdd)]
     # phases are read where they leave the rail (0.9 VDD): nothing has switched
     # yet, so no injection glitch is read as settling error
-    p1 = [t - GUARD_S for t in _falls(time, cols[names.index("v(p1)")], 0.9 * vdd)]
+    p1 = [t - GUARD_S for t in _falls(time, col["p1"], 0.9 * vdd)]
     last, prev = clk[-1], clk[-2]
     keep_prev = next(t for t in p2 if t > prev)
     nominal = last + (keep_prev - prev)

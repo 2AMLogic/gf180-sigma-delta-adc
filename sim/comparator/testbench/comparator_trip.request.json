@@ -1,0 +1,2535 @@
+{
+  "backend": "batch",
+  "engine": "ngspice",
+  "models": {
+    "pdk": "gf180mcuD",
+    "lib": "libs.tech/ngspice/sm141064.ngspice"
+  },
+  "corners": {
+    "process": [
+      "typical",
+      "ff",
+      "ss",
+      "fs",
+      "sf"
+    ],
+    "supply_v": {
+      "vdd": [
+        2.97,
+        3.3,
+        3.63
+      ]
+    },
+    "temperature_c": [
+      -40,
+      27,
+      125
+    ]
+  },
+  "options": {
+    "ngspice_init": [
+      "set num_threads=1",
+      "set measureprec=12",
+      "set numdgt=12"
+    ],
+    "timeout_s": 3000,
+    "waveforms": false,
+    "keep_artifacts": true,
+    "save_mode": "netlist",
+    "max_workers": 5
+  },
+  "netlist": "comparator_trip.spice",
+  "analysis": {
+    "kind": "tran",
+    "args": "0.5n 80078.125000n 0 0.050000n"
+  },
+  "measurements": [
+    {
+      "name": "a_up0_m100",
+      "spice": ".meas tran a_up0_m100 FIND v(qan) AT=354.140625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up1_m100",
+      "spice": ".meas tran a_up1_m100 FIND v(qan) AT=598.281250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up2_m100",
+      "spice": ".meas tran a_up2_m100 FIND v(qan) AT=842.421875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up0_m095",
+      "spice": ".meas tran a_up0_m095 FIND v(qan) AT=1330.703125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up1_m095",
+      "spice": ".meas tran a_up1_m095 FIND v(qan) AT=1574.843750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up2_m095",
+      "spice": ".meas tran a_up2_m095 FIND v(qan) AT=1818.984375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up0_m090",
+      "spice": ".meas tran a_up0_m090 FIND v(qan) AT=2307.265625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up1_m090",
+      "spice": ".meas tran a_up1_m090 FIND v(qan) AT=2551.406250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up2_m090",
+      "spice": ".meas tran a_up2_m090 FIND v(qan) AT=2795.546875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up0_m085",
+      "spice": ".meas tran a_up0_m085 FIND v(qan) AT=3283.828125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up1_m085",
+      "spice": ".meas tran a_up1_m085 FIND v(qan) AT=3527.968750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up2_m085",
+      "spice": ".meas tran a_up2_m085 FIND v(qan) AT=3772.109375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up0_m080",
+      "spice": ".meas tran a_up0_m080 FIND v(qan) AT=4260.390625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up1_m080",
+      "spice": ".meas tran a_up1_m080 FIND v(qan) AT=4504.531250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up2_m080",
+      "spice": ".meas tran a_up2_m080 FIND v(qan) AT=4748.671875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up0_m075",
+      "spice": ".meas tran a_up0_m075 FIND v(qan) AT=5236.953125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up1_m075",
+      "spice": ".meas tran a_up1_m075 FIND v(qan) AT=5481.093750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up2_m075",
+      "spice": ".meas tran a_up2_m075 FIND v(qan) AT=5725.234375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up0_m070",
+      "spice": ".meas tran a_up0_m070 FIND v(qan) AT=6213.515625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up1_m070",
+      "spice": ".meas tran a_up1_m070 FIND v(qan) AT=6457.656250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up2_m070",
+      "spice": ".meas tran a_up2_m070 FIND v(qan) AT=6701.796875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up0_m065",
+      "spice": ".meas tran a_up0_m065 FIND v(qan) AT=7190.078125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up1_m065",
+      "spice": ".meas tran a_up1_m065 FIND v(qan) AT=7434.218750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up2_m065",
+      "spice": ".meas tran a_up2_m065 FIND v(qan) AT=7678.359375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up0_m060",
+      "spice": ".meas tran a_up0_m060 FIND v(qan) AT=8166.640625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up1_m060",
+      "spice": ".meas tran a_up1_m060 FIND v(qan) AT=8410.781250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up2_m060",
+      "spice": ".meas tran a_up2_m060 FIND v(qan) AT=8654.921875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up0_m055",
+      "spice": ".meas tran a_up0_m055 FIND v(qan) AT=9143.203125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up1_m055",
+      "spice": ".meas tran a_up1_m055 FIND v(qan) AT=9387.343750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up2_m055",
+      "spice": ".meas tran a_up2_m055 FIND v(qan) AT=9631.484375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up0_m050",
+      "spice": ".meas tran a_up0_m050 FIND v(qan) AT=10119.765625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up1_m050",
+      "spice": ".meas tran a_up1_m050 FIND v(qan) AT=10363.906250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up2_m050",
+      "spice": ".meas tran a_up2_m050 FIND v(qan) AT=10608.046875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up0_m045",
+      "spice": ".meas tran a_up0_m045 FIND v(qan) AT=11096.328125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up1_m045",
+      "spice": ".meas tran a_up1_m045 FIND v(qan) AT=11340.468750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up2_m045",
+      "spice": ".meas tran a_up2_m045 FIND v(qan) AT=11584.609375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up0_m040",
+      "spice": ".meas tran a_up0_m040 FIND v(qan) AT=12072.890625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up1_m040",
+      "spice": ".meas tran a_up1_m040 FIND v(qan) AT=12317.031250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up2_m040",
+      "spice": ".meas tran a_up2_m040 FIND v(qan) AT=12561.171875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up0_m035",
+      "spice": ".meas tran a_up0_m035 FIND v(qan) AT=13049.453125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up1_m035",
+      "spice": ".meas tran a_up1_m035 FIND v(qan) AT=13293.593750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up2_m035",
+      "spice": ".meas tran a_up2_m035 FIND v(qan) AT=13537.734375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up0_m030",
+      "spice": ".meas tran a_up0_m030 FIND v(qan) AT=14026.015625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up1_m030",
+      "spice": ".meas tran a_up1_m030 FIND v(qan) AT=14270.156250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up2_m030",
+      "spice": ".meas tran a_up2_m030 FIND v(qan) AT=14514.296875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up0_m025",
+      "spice": ".meas tran a_up0_m025 FIND v(qan) AT=15002.578125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up1_m025",
+      "spice": ".meas tran a_up1_m025 FIND v(qan) AT=15246.718750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up2_m025",
+      "spice": ".meas tran a_up2_m025 FIND v(qan) AT=15490.859375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up0_m020",
+      "spice": ".meas tran a_up0_m020 FIND v(qan) AT=15979.140625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up1_m020",
+      "spice": ".meas tran a_up1_m020 FIND v(qan) AT=16223.281250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up2_m020",
+      "spice": ".meas tran a_up2_m020 FIND v(qan) AT=16467.421875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up0_m015",
+      "spice": ".meas tran a_up0_m015 FIND v(qan) AT=16955.703125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up1_m015",
+      "spice": ".meas tran a_up1_m015 FIND v(qan) AT=17199.843750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up2_m015",
+      "spice": ".meas tran a_up2_m015 FIND v(qan) AT=17443.984375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up0_m010",
+      "spice": ".meas tran a_up0_m010 FIND v(qan) AT=17932.265625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up1_m010",
+      "spice": ".meas tran a_up1_m010 FIND v(qan) AT=18176.406250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up2_m010",
+      "spice": ".meas tran a_up2_m010 FIND v(qan) AT=18420.546875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up0_m005",
+      "spice": ".meas tran a_up0_m005 FIND v(qan) AT=18908.828125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up1_m005",
+      "spice": ".meas tran a_up1_m005 FIND v(qan) AT=19152.968750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up2_m005",
+      "spice": ".meas tran a_up2_m005 FIND v(qan) AT=19397.109375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up0_p000",
+      "spice": ".meas tran a_up0_p000 FIND v(qan) AT=19885.390625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up1_p000",
+      "spice": ".meas tran a_up1_p000 FIND v(qan) AT=20129.531250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up2_p000",
+      "spice": ".meas tran a_up2_p000 FIND v(qan) AT=20373.671875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up0_p005",
+      "spice": ".meas tran a_up0_p005 FIND v(qan) AT=20861.953125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up1_p005",
+      "spice": ".meas tran a_up1_p005 FIND v(qan) AT=21106.093750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up2_p005",
+      "spice": ".meas tran a_up2_p005 FIND v(qan) AT=21350.234375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up0_p010",
+      "spice": ".meas tran a_up0_p010 FIND v(qan) AT=21838.515625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up1_p010",
+      "spice": ".meas tran a_up1_p010 FIND v(qan) AT=22082.656250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up2_p010",
+      "spice": ".meas tran a_up2_p010 FIND v(qan) AT=22326.796875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up0_p015",
+      "spice": ".meas tran a_up0_p015 FIND v(qan) AT=22815.078125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up1_p015",
+      "spice": ".meas tran a_up1_p015 FIND v(qan) AT=23059.218750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up2_p015",
+      "spice": ".meas tran a_up2_p015 FIND v(qan) AT=23303.359375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up0_p020",
+      "spice": ".meas tran a_up0_p020 FIND v(qan) AT=23791.640625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up1_p020",
+      "spice": ".meas tran a_up1_p020 FIND v(qan) AT=24035.781250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up2_p020",
+      "spice": ".meas tran a_up2_p020 FIND v(qan) AT=24279.921875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up0_p025",
+      "spice": ".meas tran a_up0_p025 FIND v(qan) AT=24768.203125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up1_p025",
+      "spice": ".meas tran a_up1_p025 FIND v(qan) AT=25012.343750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up2_p025",
+      "spice": ".meas tran a_up2_p025 FIND v(qan) AT=25256.484375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up0_p030",
+      "spice": ".meas tran a_up0_p030 FIND v(qan) AT=25744.765625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up1_p030",
+      "spice": ".meas tran a_up1_p030 FIND v(qan) AT=25988.906250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up2_p030",
+      "spice": ".meas tran a_up2_p030 FIND v(qan) AT=26233.046875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up0_p035",
+      "spice": ".meas tran a_up0_p035 FIND v(qan) AT=26721.328125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up1_p035",
+      "spice": ".meas tran a_up1_p035 FIND v(qan) AT=26965.468750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up2_p035",
+      "spice": ".meas tran a_up2_p035 FIND v(qan) AT=27209.609375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up0_p040",
+      "spice": ".meas tran a_up0_p040 FIND v(qan) AT=27697.890625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up1_p040",
+      "spice": ".meas tran a_up1_p040 FIND v(qan) AT=27942.031250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up2_p040",
+      "spice": ".meas tran a_up2_p040 FIND v(qan) AT=28186.171875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up0_p045",
+      "spice": ".meas tran a_up0_p045 FIND v(qan) AT=28674.453125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up1_p045",
+      "spice": ".meas tran a_up1_p045 FIND v(qan) AT=28918.593750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up2_p045",
+      "spice": ".meas tran a_up2_p045 FIND v(qan) AT=29162.734375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up0_p050",
+      "spice": ".meas tran a_up0_p050 FIND v(qan) AT=29651.015625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up1_p050",
+      "spice": ".meas tran a_up1_p050 FIND v(qan) AT=29895.156250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up2_p050",
+      "spice": ".meas tran a_up2_p050 FIND v(qan) AT=30139.296875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up0_p055",
+      "spice": ".meas tran a_up0_p055 FIND v(qan) AT=30627.578125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up1_p055",
+      "spice": ".meas tran a_up1_p055 FIND v(qan) AT=30871.718750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up2_p055",
+      "spice": ".meas tran a_up2_p055 FIND v(qan) AT=31115.859375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up0_p060",
+      "spice": ".meas tran a_up0_p060 FIND v(qan) AT=31604.140625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up1_p060",
+      "spice": ".meas tran a_up1_p060 FIND v(qan) AT=31848.281250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up2_p060",
+      "spice": ".meas tran a_up2_p060 FIND v(qan) AT=32092.421875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up0_p065",
+      "spice": ".meas tran a_up0_p065 FIND v(qan) AT=32580.703125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up1_p065",
+      "spice": ".meas tran a_up1_p065 FIND v(qan) AT=32824.843750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up2_p065",
+      "spice": ".meas tran a_up2_p065 FIND v(qan) AT=33068.984375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up0_p070",
+      "spice": ".meas tran a_up0_p070 FIND v(qan) AT=33557.265625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up1_p070",
+      "spice": ".meas tran a_up1_p070 FIND v(qan) AT=33801.406250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up2_p070",
+      "spice": ".meas tran a_up2_p070 FIND v(qan) AT=34045.546875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up0_p075",
+      "spice": ".meas tran a_up0_p075 FIND v(qan) AT=34533.828125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up1_p075",
+      "spice": ".meas tran a_up1_p075 FIND v(qan) AT=34777.968750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up2_p075",
+      "spice": ".meas tran a_up2_p075 FIND v(qan) AT=35022.109375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up0_p080",
+      "spice": ".meas tran a_up0_p080 FIND v(qan) AT=35510.390625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up1_p080",
+      "spice": ".meas tran a_up1_p080 FIND v(qan) AT=35754.531250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up2_p080",
+      "spice": ".meas tran a_up2_p080 FIND v(qan) AT=35998.671875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up0_p085",
+      "spice": ".meas tran a_up0_p085 FIND v(qan) AT=36486.953125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up1_p085",
+      "spice": ".meas tran a_up1_p085 FIND v(qan) AT=36731.093750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up2_p085",
+      "spice": ".meas tran a_up2_p085 FIND v(qan) AT=36975.234375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up0_p090",
+      "spice": ".meas tran a_up0_p090 FIND v(qan) AT=37463.515625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up1_p090",
+      "spice": ".meas tran a_up1_p090 FIND v(qan) AT=37707.656250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up2_p090",
+      "spice": ".meas tran a_up2_p090 FIND v(qan) AT=37951.796875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up0_p095",
+      "spice": ".meas tran a_up0_p095 FIND v(qan) AT=38440.078125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up1_p095",
+      "spice": ".meas tran a_up1_p095 FIND v(qan) AT=38684.218750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up2_p095",
+      "spice": ".meas tran a_up2_p095 FIND v(qan) AT=38928.359375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up0_p100",
+      "spice": ".meas tran a_up0_p100 FIND v(qan) AT=39416.640625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up1_p100",
+      "spice": ".meas tran a_up1_p100 FIND v(qan) AT=39660.781250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_up2_p100",
+      "spice": ".meas tran a_up2_p100 FIND v(qan) AT=39904.921875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn0_p100",
+      "spice": ".meas tran a_dn0_p100 FIND v(qan) AT=40393.203125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn1_p100",
+      "spice": ".meas tran a_dn1_p100 FIND v(qan) AT=40637.343750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn2_p100",
+      "spice": ".meas tran a_dn2_p100 FIND v(qan) AT=40881.484375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn0_p095",
+      "spice": ".meas tran a_dn0_p095 FIND v(qan) AT=41369.765625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn1_p095",
+      "spice": ".meas tran a_dn1_p095 FIND v(qan) AT=41613.906250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn2_p095",
+      "spice": ".meas tran a_dn2_p095 FIND v(qan) AT=41858.046875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn0_p090",
+      "spice": ".meas tran a_dn0_p090 FIND v(qan) AT=42346.328125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn1_p090",
+      "spice": ".meas tran a_dn1_p090 FIND v(qan) AT=42590.468750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn2_p090",
+      "spice": ".meas tran a_dn2_p090 FIND v(qan) AT=42834.609375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn0_p085",
+      "spice": ".meas tran a_dn0_p085 FIND v(qan) AT=43322.890625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn1_p085",
+      "spice": ".meas tran a_dn1_p085 FIND v(qan) AT=43567.031250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn2_p085",
+      "spice": ".meas tran a_dn2_p085 FIND v(qan) AT=43811.171875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn0_p080",
+      "spice": ".meas tran a_dn0_p080 FIND v(qan) AT=44299.453125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn1_p080",
+      "spice": ".meas tran a_dn1_p080 FIND v(qan) AT=44543.593750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn2_p080",
+      "spice": ".meas tran a_dn2_p080 FIND v(qan) AT=44787.734375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn0_p075",
+      "spice": ".meas tran a_dn0_p075 FIND v(qan) AT=45276.015625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn1_p075",
+      "spice": ".meas tran a_dn1_p075 FIND v(qan) AT=45520.156250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn2_p075",
+      "spice": ".meas tran a_dn2_p075 FIND v(qan) AT=45764.296875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn0_p070",
+      "spice": ".meas tran a_dn0_p070 FIND v(qan) AT=46252.578125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn1_p070",
+      "spice": ".meas tran a_dn1_p070 FIND v(qan) AT=46496.718750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn2_p070",
+      "spice": ".meas tran a_dn2_p070 FIND v(qan) AT=46740.859375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn0_p065",
+      "spice": ".meas tran a_dn0_p065 FIND v(qan) AT=47229.140625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn1_p065",
+      "spice": ".meas tran a_dn1_p065 FIND v(qan) AT=47473.281250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn2_p065",
+      "spice": ".meas tran a_dn2_p065 FIND v(qan) AT=47717.421875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn0_p060",
+      "spice": ".meas tran a_dn0_p060 FIND v(qan) AT=48205.703125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn1_p060",
+      "spice": ".meas tran a_dn1_p060 FIND v(qan) AT=48449.843750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn2_p060",
+      "spice": ".meas tran a_dn2_p060 FIND v(qan) AT=48693.984375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn0_p055",
+      "spice": ".meas tran a_dn0_p055 FIND v(qan) AT=49182.265625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn1_p055",
+      "spice": ".meas tran a_dn1_p055 FIND v(qan) AT=49426.406250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn2_p055",
+      "spice": ".meas tran a_dn2_p055 FIND v(qan) AT=49670.546875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn0_p050",
+      "spice": ".meas tran a_dn0_p050 FIND v(qan) AT=50158.828125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn1_p050",
+      "spice": ".meas tran a_dn1_p050 FIND v(qan) AT=50402.968750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn2_p050",
+      "spice": ".meas tran a_dn2_p050 FIND v(qan) AT=50647.109375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn0_p045",
+      "spice": ".meas tran a_dn0_p045 FIND v(qan) AT=51135.390625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn1_p045",
+      "spice": ".meas tran a_dn1_p045 FIND v(qan) AT=51379.531250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn2_p045",
+      "spice": ".meas tran a_dn2_p045 FIND v(qan) AT=51623.671875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn0_p040",
+      "spice": ".meas tran a_dn0_p040 FIND v(qan) AT=52111.953125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn1_p040",
+      "spice": ".meas tran a_dn1_p040 FIND v(qan) AT=52356.093750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn2_p040",
+      "spice": ".meas tran a_dn2_p040 FIND v(qan) AT=52600.234375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn0_p035",
+      "spice": ".meas tran a_dn0_p035 FIND v(qan) AT=53088.515625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn1_p035",
+      "spice": ".meas tran a_dn1_p035 FIND v(qan) AT=53332.656250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn2_p035",
+      "spice": ".meas tran a_dn2_p035 FIND v(qan) AT=53576.796875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn0_p030",
+      "spice": ".meas tran a_dn0_p030 FIND v(qan) AT=54065.078125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn1_p030",
+      "spice": ".meas tran a_dn1_p030 FIND v(qan) AT=54309.218750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn2_p030",
+      "spice": ".meas tran a_dn2_p030 FIND v(qan) AT=54553.359375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn0_p025",
+      "spice": ".meas tran a_dn0_p025 FIND v(qan) AT=55041.640625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn1_p025",
+      "spice": ".meas tran a_dn1_p025 FIND v(qan) AT=55285.781250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn2_p025",
+      "spice": ".meas tran a_dn2_p025 FIND v(qan) AT=55529.921875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn0_p020",
+      "spice": ".meas tran a_dn0_p020 FIND v(qan) AT=56018.203125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn1_p020",
+      "spice": ".meas tran a_dn1_p020 FIND v(qan) AT=56262.343750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn2_p020",
+      "spice": ".meas tran a_dn2_p020 FIND v(qan) AT=56506.484375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn0_p015",
+      "spice": ".meas tran a_dn0_p015 FIND v(qan) AT=56994.765625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn1_p015",
+      "spice": ".meas tran a_dn1_p015 FIND v(qan) AT=57238.906250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn2_p015",
+      "spice": ".meas tran a_dn2_p015 FIND v(qan) AT=57483.046875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn0_p010",
+      "spice": ".meas tran a_dn0_p010 FIND v(qan) AT=57971.328125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn1_p010",
+      "spice": ".meas tran a_dn1_p010 FIND v(qan) AT=58215.468750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn2_p010",
+      "spice": ".meas tran a_dn2_p010 FIND v(qan) AT=58459.609375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn0_p005",
+      "spice": ".meas tran a_dn0_p005 FIND v(qan) AT=58947.890625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn1_p005",
+      "spice": ".meas tran a_dn1_p005 FIND v(qan) AT=59192.031250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn2_p005",
+      "spice": ".meas tran a_dn2_p005 FIND v(qan) AT=59436.171875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn0_p000",
+      "spice": ".meas tran a_dn0_p000 FIND v(qan) AT=59924.453125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn1_p000",
+      "spice": ".meas tran a_dn1_p000 FIND v(qan) AT=60168.593750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn2_p000",
+      "spice": ".meas tran a_dn2_p000 FIND v(qan) AT=60412.734375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn0_m005",
+      "spice": ".meas tran a_dn0_m005 FIND v(qan) AT=60901.015625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn1_m005",
+      "spice": ".meas tran a_dn1_m005 FIND v(qan) AT=61145.156250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn2_m005",
+      "spice": ".meas tran a_dn2_m005 FIND v(qan) AT=61389.296875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn0_m010",
+      "spice": ".meas tran a_dn0_m010 FIND v(qan) AT=61877.578125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn1_m010",
+      "spice": ".meas tran a_dn1_m010 FIND v(qan) AT=62121.718750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn2_m010",
+      "spice": ".meas tran a_dn2_m010 FIND v(qan) AT=62365.859375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn0_m015",
+      "spice": ".meas tran a_dn0_m015 FIND v(qan) AT=62854.140625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn1_m015",
+      "spice": ".meas tran a_dn1_m015 FIND v(qan) AT=63098.281250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn2_m015",
+      "spice": ".meas tran a_dn2_m015 FIND v(qan) AT=63342.421875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn0_m020",
+      "spice": ".meas tran a_dn0_m020 FIND v(qan) AT=63830.703125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn1_m020",
+      "spice": ".meas tran a_dn1_m020 FIND v(qan) AT=64074.843750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn2_m020",
+      "spice": ".meas tran a_dn2_m020 FIND v(qan) AT=64318.984375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn0_m025",
+      "spice": ".meas tran a_dn0_m025 FIND v(qan) AT=64807.265625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn1_m025",
+      "spice": ".meas tran a_dn1_m025 FIND v(qan) AT=65051.406250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn2_m025",
+      "spice": ".meas tran a_dn2_m025 FIND v(qan) AT=65295.546875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn0_m030",
+      "spice": ".meas tran a_dn0_m030 FIND v(qan) AT=65783.828125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn1_m030",
+      "spice": ".meas tran a_dn1_m030 FIND v(qan) AT=66027.968750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn2_m030",
+      "spice": ".meas tran a_dn2_m030 FIND v(qan) AT=66272.109375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn0_m035",
+      "spice": ".meas tran a_dn0_m035 FIND v(qan) AT=66760.390625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn1_m035",
+      "spice": ".meas tran a_dn1_m035 FIND v(qan) AT=67004.531250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn2_m035",
+      "spice": ".meas tran a_dn2_m035 FIND v(qan) AT=67248.671875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn0_m040",
+      "spice": ".meas tran a_dn0_m040 FIND v(qan) AT=67736.953125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn1_m040",
+      "spice": ".meas tran a_dn1_m040 FIND v(qan) AT=67981.093750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn2_m040",
+      "spice": ".meas tran a_dn2_m040 FIND v(qan) AT=68225.234375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn0_m045",
+      "spice": ".meas tran a_dn0_m045 FIND v(qan) AT=68713.515625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn1_m045",
+      "spice": ".meas tran a_dn1_m045 FIND v(qan) AT=68957.656250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn2_m045",
+      "spice": ".meas tran a_dn2_m045 FIND v(qan) AT=69201.796875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn0_m050",
+      "spice": ".meas tran a_dn0_m050 FIND v(qan) AT=69690.078125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn1_m050",
+      "spice": ".meas tran a_dn1_m050 FIND v(qan) AT=69934.218750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn2_m050",
+      "spice": ".meas tran a_dn2_m050 FIND v(qan) AT=70178.359375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn0_m055",
+      "spice": ".meas tran a_dn0_m055 FIND v(qan) AT=70666.640625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn1_m055",
+      "spice": ".meas tran a_dn1_m055 FIND v(qan) AT=70910.781250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn2_m055",
+      "spice": ".meas tran a_dn2_m055 FIND v(qan) AT=71154.921875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn0_m060",
+      "spice": ".meas tran a_dn0_m060 FIND v(qan) AT=71643.203125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn1_m060",
+      "spice": ".meas tran a_dn1_m060 FIND v(qan) AT=71887.343750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn2_m060",
+      "spice": ".meas tran a_dn2_m060 FIND v(qan) AT=72131.484375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn0_m065",
+      "spice": ".meas tran a_dn0_m065 FIND v(qan) AT=72619.765625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn1_m065",
+      "spice": ".meas tran a_dn1_m065 FIND v(qan) AT=72863.906250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn2_m065",
+      "spice": ".meas tran a_dn2_m065 FIND v(qan) AT=73108.046875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn0_m070",
+      "spice": ".meas tran a_dn0_m070 FIND v(qan) AT=73596.328125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn1_m070",
+      "spice": ".meas tran a_dn1_m070 FIND v(qan) AT=73840.468750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn2_m070",
+      "spice": ".meas tran a_dn2_m070 FIND v(qan) AT=74084.609375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn0_m075",
+      "spice": ".meas tran a_dn0_m075 FIND v(qan) AT=74572.890625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn1_m075",
+      "spice": ".meas tran a_dn1_m075 FIND v(qan) AT=74817.031250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn2_m075",
+      "spice": ".meas tran a_dn2_m075 FIND v(qan) AT=75061.171875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn0_m080",
+      "spice": ".meas tran a_dn0_m080 FIND v(qan) AT=75549.453125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn1_m080",
+      "spice": ".meas tran a_dn1_m080 FIND v(qan) AT=75793.593750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn2_m080",
+      "spice": ".meas tran a_dn2_m080 FIND v(qan) AT=76037.734375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn0_m085",
+      "spice": ".meas tran a_dn0_m085 FIND v(qan) AT=76526.015625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn1_m085",
+      "spice": ".meas tran a_dn1_m085 FIND v(qan) AT=76770.156250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn2_m085",
+      "spice": ".meas tran a_dn2_m085 FIND v(qan) AT=77014.296875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn0_m090",
+      "spice": ".meas tran a_dn0_m090 FIND v(qan) AT=77502.578125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn1_m090",
+      "spice": ".meas tran a_dn1_m090 FIND v(qan) AT=77746.718750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn2_m090",
+      "spice": ".meas tran a_dn2_m090 FIND v(qan) AT=77990.859375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn0_m095",
+      "spice": ".meas tran a_dn0_m095 FIND v(qan) AT=78479.140625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn1_m095",
+      "spice": ".meas tran a_dn1_m095 FIND v(qan) AT=78723.281250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn2_m095",
+      "spice": ".meas tran a_dn2_m095 FIND v(qan) AT=78967.421875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn0_m100",
+      "spice": ".meas tran a_dn0_m100 FIND v(qan) AT=79455.703125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn1_m100",
+      "spice": ".meas tran a_dn1_m100 FIND v(qan) AT=79699.843750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "a_dn2_m100",
+      "spice": ".meas tran a_dn2_m100 FIND v(qan) AT=79943.984375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up0_m100",
+      "spice": ".meas tran b_up0_m100 FIND v(qbn) AT=354.140625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up1_m100",
+      "spice": ".meas tran b_up1_m100 FIND v(qbn) AT=598.281250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up2_m100",
+      "spice": ".meas tran b_up2_m100 FIND v(qbn) AT=842.421875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up0_m095",
+      "spice": ".meas tran b_up0_m095 FIND v(qbn) AT=1330.703125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up1_m095",
+      "spice": ".meas tran b_up1_m095 FIND v(qbn) AT=1574.843750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up2_m095",
+      "spice": ".meas tran b_up2_m095 FIND v(qbn) AT=1818.984375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up0_m090",
+      "spice": ".meas tran b_up0_m090 FIND v(qbn) AT=2307.265625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up1_m090",
+      "spice": ".meas tran b_up1_m090 FIND v(qbn) AT=2551.406250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up2_m090",
+      "spice": ".meas tran b_up2_m090 FIND v(qbn) AT=2795.546875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up0_m085",
+      "spice": ".meas tran b_up0_m085 FIND v(qbn) AT=3283.828125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up1_m085",
+      "spice": ".meas tran b_up1_m085 FIND v(qbn) AT=3527.968750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up2_m085",
+      "spice": ".meas tran b_up2_m085 FIND v(qbn) AT=3772.109375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up0_m080",
+      "spice": ".meas tran b_up0_m080 FIND v(qbn) AT=4260.390625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up1_m080",
+      "spice": ".meas tran b_up1_m080 FIND v(qbn) AT=4504.531250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up2_m080",
+      "spice": ".meas tran b_up2_m080 FIND v(qbn) AT=4748.671875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up0_m075",
+      "spice": ".meas tran b_up0_m075 FIND v(qbn) AT=5236.953125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up1_m075",
+      "spice": ".meas tran b_up1_m075 FIND v(qbn) AT=5481.093750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up2_m075",
+      "spice": ".meas tran b_up2_m075 FIND v(qbn) AT=5725.234375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up0_m070",
+      "spice": ".meas tran b_up0_m070 FIND v(qbn) AT=6213.515625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up1_m070",
+      "spice": ".meas tran b_up1_m070 FIND v(qbn) AT=6457.656250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up2_m070",
+      "spice": ".meas tran b_up2_m070 FIND v(qbn) AT=6701.796875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up0_m065",
+      "spice": ".meas tran b_up0_m065 FIND v(qbn) AT=7190.078125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up1_m065",
+      "spice": ".meas tran b_up1_m065 FIND v(qbn) AT=7434.218750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up2_m065",
+      "spice": ".meas tran b_up2_m065 FIND v(qbn) AT=7678.359375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up0_m060",
+      "spice": ".meas tran b_up0_m060 FIND v(qbn) AT=8166.640625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up1_m060",
+      "spice": ".meas tran b_up1_m060 FIND v(qbn) AT=8410.781250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up2_m060",
+      "spice": ".meas tran b_up2_m060 FIND v(qbn) AT=8654.921875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up0_m055",
+      "spice": ".meas tran b_up0_m055 FIND v(qbn) AT=9143.203125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up1_m055",
+      "spice": ".meas tran b_up1_m055 FIND v(qbn) AT=9387.343750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up2_m055",
+      "spice": ".meas tran b_up2_m055 FIND v(qbn) AT=9631.484375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up0_m050",
+      "spice": ".meas tran b_up0_m050 FIND v(qbn) AT=10119.765625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up1_m050",
+      "spice": ".meas tran b_up1_m050 FIND v(qbn) AT=10363.906250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up2_m050",
+      "spice": ".meas tran b_up2_m050 FIND v(qbn) AT=10608.046875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up0_m045",
+      "spice": ".meas tran b_up0_m045 FIND v(qbn) AT=11096.328125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up1_m045",
+      "spice": ".meas tran b_up1_m045 FIND v(qbn) AT=11340.468750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up2_m045",
+      "spice": ".meas tran b_up2_m045 FIND v(qbn) AT=11584.609375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up0_m040",
+      "spice": ".meas tran b_up0_m040 FIND v(qbn) AT=12072.890625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up1_m040",
+      "spice": ".meas tran b_up1_m040 FIND v(qbn) AT=12317.031250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up2_m040",
+      "spice": ".meas tran b_up2_m040 FIND v(qbn) AT=12561.171875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up0_m035",
+      "spice": ".meas tran b_up0_m035 FIND v(qbn) AT=13049.453125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up1_m035",
+      "spice": ".meas tran b_up1_m035 FIND v(qbn) AT=13293.593750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up2_m035",
+      "spice": ".meas tran b_up2_m035 FIND v(qbn) AT=13537.734375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up0_m030",
+      "spice": ".meas tran b_up0_m030 FIND v(qbn) AT=14026.015625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up1_m030",
+      "spice": ".meas tran b_up1_m030 FIND v(qbn) AT=14270.156250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up2_m030",
+      "spice": ".meas tran b_up2_m030 FIND v(qbn) AT=14514.296875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up0_m025",
+      "spice": ".meas tran b_up0_m025 FIND v(qbn) AT=15002.578125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up1_m025",
+      "spice": ".meas tran b_up1_m025 FIND v(qbn) AT=15246.718750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up2_m025",
+      "spice": ".meas tran b_up2_m025 FIND v(qbn) AT=15490.859375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up0_m020",
+      "spice": ".meas tran b_up0_m020 FIND v(qbn) AT=15979.140625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up1_m020",
+      "spice": ".meas tran b_up1_m020 FIND v(qbn) AT=16223.281250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up2_m020",
+      "spice": ".meas tran b_up2_m020 FIND v(qbn) AT=16467.421875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up0_m015",
+      "spice": ".meas tran b_up0_m015 FIND v(qbn) AT=16955.703125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up1_m015",
+      "spice": ".meas tran b_up1_m015 FIND v(qbn) AT=17199.843750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up2_m015",
+      "spice": ".meas tran b_up2_m015 FIND v(qbn) AT=17443.984375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up0_m010",
+      "spice": ".meas tran b_up0_m010 FIND v(qbn) AT=17932.265625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up1_m010",
+      "spice": ".meas tran b_up1_m010 FIND v(qbn) AT=18176.406250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up2_m010",
+      "spice": ".meas tran b_up2_m010 FIND v(qbn) AT=18420.546875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up0_m005",
+      "spice": ".meas tran b_up0_m005 FIND v(qbn) AT=18908.828125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up1_m005",
+      "spice": ".meas tran b_up1_m005 FIND v(qbn) AT=19152.968750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up2_m005",
+      "spice": ".meas tran b_up2_m005 FIND v(qbn) AT=19397.109375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up0_p000",
+      "spice": ".meas tran b_up0_p000 FIND v(qbn) AT=19885.390625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up1_p000",
+      "spice": ".meas tran b_up1_p000 FIND v(qbn) AT=20129.531250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up2_p000",
+      "spice": ".meas tran b_up2_p000 FIND v(qbn) AT=20373.671875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up0_p005",
+      "spice": ".meas tran b_up0_p005 FIND v(qbn) AT=20861.953125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up1_p005",
+      "spice": ".meas tran b_up1_p005 FIND v(qbn) AT=21106.093750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up2_p005",
+      "spice": ".meas tran b_up2_p005 FIND v(qbn) AT=21350.234375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up0_p010",
+      "spice": ".meas tran b_up0_p010 FIND v(qbn) AT=21838.515625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up1_p010",
+      "spice": ".meas tran b_up1_p010 FIND v(qbn) AT=22082.656250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up2_p010",
+      "spice": ".meas tran b_up2_p010 FIND v(qbn) AT=22326.796875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up0_p015",
+      "spice": ".meas tran b_up0_p015 FIND v(qbn) AT=22815.078125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up1_p015",
+      "spice": ".meas tran b_up1_p015 FIND v(qbn) AT=23059.218750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up2_p015",
+      "spice": ".meas tran b_up2_p015 FIND v(qbn) AT=23303.359375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up0_p020",
+      "spice": ".meas tran b_up0_p020 FIND v(qbn) AT=23791.640625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up1_p020",
+      "spice": ".meas tran b_up1_p020 FIND v(qbn) AT=24035.781250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up2_p020",
+      "spice": ".meas tran b_up2_p020 FIND v(qbn) AT=24279.921875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up0_p025",
+      "spice": ".meas tran b_up0_p025 FIND v(qbn) AT=24768.203125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up1_p025",
+      "spice": ".meas tran b_up1_p025 FIND v(qbn) AT=25012.343750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up2_p025",
+      "spice": ".meas tran b_up2_p025 FIND v(qbn) AT=25256.484375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up0_p030",
+      "spice": ".meas tran b_up0_p030 FIND v(qbn) AT=25744.765625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up1_p030",
+      "spice": ".meas tran b_up1_p030 FIND v(qbn) AT=25988.906250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up2_p030",
+      "spice": ".meas tran b_up2_p030 FIND v(qbn) AT=26233.046875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up0_p035",
+      "spice": ".meas tran b_up0_p035 FIND v(qbn) AT=26721.328125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up1_p035",
+      "spice": ".meas tran b_up1_p035 FIND v(qbn) AT=26965.468750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up2_p035",
+      "spice": ".meas tran b_up2_p035 FIND v(qbn) AT=27209.609375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up0_p040",
+      "spice": ".meas tran b_up0_p040 FIND v(qbn) AT=27697.890625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up1_p040",
+      "spice": ".meas tran b_up1_p040 FIND v(qbn) AT=27942.031250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up2_p040",
+      "spice": ".meas tran b_up2_p040 FIND v(qbn) AT=28186.171875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up0_p045",
+      "spice": ".meas tran b_up0_p045 FIND v(qbn) AT=28674.453125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up1_p045",
+      "spice": ".meas tran b_up1_p045 FIND v(qbn) AT=28918.593750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up2_p045",
+      "spice": ".meas tran b_up2_p045 FIND v(qbn) AT=29162.734375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up0_p050",
+      "spice": ".meas tran b_up0_p050 FIND v(qbn) AT=29651.015625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up1_p050",
+      "spice": ".meas tran b_up1_p050 FIND v(qbn) AT=29895.156250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up2_p050",
+      "spice": ".meas tran b_up2_p050 FIND v(qbn) AT=30139.296875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up0_p055",
+      "spice": ".meas tran b_up0_p055 FIND v(qbn) AT=30627.578125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up1_p055",
+      "spice": ".meas tran b_up1_p055 FIND v(qbn) AT=30871.718750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up2_p055",
+      "spice": ".meas tran b_up2_p055 FIND v(qbn) AT=31115.859375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up0_p060",
+      "spice": ".meas tran b_up0_p060 FIND v(qbn) AT=31604.140625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up1_p060",
+      "spice": ".meas tran b_up1_p060 FIND v(qbn) AT=31848.281250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up2_p060",
+      "spice": ".meas tran b_up2_p060 FIND v(qbn) AT=32092.421875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up0_p065",
+      "spice": ".meas tran b_up0_p065 FIND v(qbn) AT=32580.703125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up1_p065",
+      "spice": ".meas tran b_up1_p065 FIND v(qbn) AT=32824.843750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up2_p065",
+      "spice": ".meas tran b_up2_p065 FIND v(qbn) AT=33068.984375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up0_p070",
+      "spice": ".meas tran b_up0_p070 FIND v(qbn) AT=33557.265625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up1_p070",
+      "spice": ".meas tran b_up1_p070 FIND v(qbn) AT=33801.406250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up2_p070",
+      "spice": ".meas tran b_up2_p070 FIND v(qbn) AT=34045.546875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up0_p075",
+      "spice": ".meas tran b_up0_p075 FIND v(qbn) AT=34533.828125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up1_p075",
+      "spice": ".meas tran b_up1_p075 FIND v(qbn) AT=34777.968750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up2_p075",
+      "spice": ".meas tran b_up2_p075 FIND v(qbn) AT=35022.109375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up0_p080",
+      "spice": ".meas tran b_up0_p080 FIND v(qbn) AT=35510.390625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up1_p080",
+      "spice": ".meas tran b_up1_p080 FIND v(qbn) AT=35754.531250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up2_p080",
+      "spice": ".meas tran b_up2_p080 FIND v(qbn) AT=35998.671875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up0_p085",
+      "spice": ".meas tran b_up0_p085 FIND v(qbn) AT=36486.953125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up1_p085",
+      "spice": ".meas tran b_up1_p085 FIND v(qbn) AT=36731.093750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up2_p085",
+      "spice": ".meas tran b_up2_p085 FIND v(qbn) AT=36975.234375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up0_p090",
+      "spice": ".meas tran b_up0_p090 FIND v(qbn) AT=37463.515625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up1_p090",
+      "spice": ".meas tran b_up1_p090 FIND v(qbn) AT=37707.656250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up2_p090",
+      "spice": ".meas tran b_up2_p090 FIND v(qbn) AT=37951.796875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up0_p095",
+      "spice": ".meas tran b_up0_p095 FIND v(qbn) AT=38440.078125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up1_p095",
+      "spice": ".meas tran b_up1_p095 FIND v(qbn) AT=38684.218750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up2_p095",
+      "spice": ".meas tran b_up2_p095 FIND v(qbn) AT=38928.359375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up0_p100",
+      "spice": ".meas tran b_up0_p100 FIND v(qbn) AT=39416.640625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up1_p100",
+      "spice": ".meas tran b_up1_p100 FIND v(qbn) AT=39660.781250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_up2_p100",
+      "spice": ".meas tran b_up2_p100 FIND v(qbn) AT=39904.921875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn0_p100",
+      "spice": ".meas tran b_dn0_p100 FIND v(qbn) AT=40393.203125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn1_p100",
+      "spice": ".meas tran b_dn1_p100 FIND v(qbn) AT=40637.343750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn2_p100",
+      "spice": ".meas tran b_dn2_p100 FIND v(qbn) AT=40881.484375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn0_p095",
+      "spice": ".meas tran b_dn0_p095 FIND v(qbn) AT=41369.765625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn1_p095",
+      "spice": ".meas tran b_dn1_p095 FIND v(qbn) AT=41613.906250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn2_p095",
+      "spice": ".meas tran b_dn2_p095 FIND v(qbn) AT=41858.046875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn0_p090",
+      "spice": ".meas tran b_dn0_p090 FIND v(qbn) AT=42346.328125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn1_p090",
+      "spice": ".meas tran b_dn1_p090 FIND v(qbn) AT=42590.468750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn2_p090",
+      "spice": ".meas tran b_dn2_p090 FIND v(qbn) AT=42834.609375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn0_p085",
+      "spice": ".meas tran b_dn0_p085 FIND v(qbn) AT=43322.890625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn1_p085",
+      "spice": ".meas tran b_dn1_p085 FIND v(qbn) AT=43567.031250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn2_p085",
+      "spice": ".meas tran b_dn2_p085 FIND v(qbn) AT=43811.171875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn0_p080",
+      "spice": ".meas tran b_dn0_p080 FIND v(qbn) AT=44299.453125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn1_p080",
+      "spice": ".meas tran b_dn1_p080 FIND v(qbn) AT=44543.593750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn2_p080",
+      "spice": ".meas tran b_dn2_p080 FIND v(qbn) AT=44787.734375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn0_p075",
+      "spice": ".meas tran b_dn0_p075 FIND v(qbn) AT=45276.015625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn1_p075",
+      "spice": ".meas tran b_dn1_p075 FIND v(qbn) AT=45520.156250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn2_p075",
+      "spice": ".meas tran b_dn2_p075 FIND v(qbn) AT=45764.296875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn0_p070",
+      "spice": ".meas tran b_dn0_p070 FIND v(qbn) AT=46252.578125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn1_p070",
+      "spice": ".meas tran b_dn1_p070 FIND v(qbn) AT=46496.718750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn2_p070",
+      "spice": ".meas tran b_dn2_p070 FIND v(qbn) AT=46740.859375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn0_p065",
+      "spice": ".meas tran b_dn0_p065 FIND v(qbn) AT=47229.140625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn1_p065",
+      "spice": ".meas tran b_dn1_p065 FIND v(qbn) AT=47473.281250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn2_p065",
+      "spice": ".meas tran b_dn2_p065 FIND v(qbn) AT=47717.421875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn0_p060",
+      "spice": ".meas tran b_dn0_p060 FIND v(qbn) AT=48205.703125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn1_p060",
+      "spice": ".meas tran b_dn1_p060 FIND v(qbn) AT=48449.843750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn2_p060",
+      "spice": ".meas tran b_dn2_p060 FIND v(qbn) AT=48693.984375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn0_p055",
+      "spice": ".meas tran b_dn0_p055 FIND v(qbn) AT=49182.265625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn1_p055",
+      "spice": ".meas tran b_dn1_p055 FIND v(qbn) AT=49426.406250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn2_p055",
+      "spice": ".meas tran b_dn2_p055 FIND v(qbn) AT=49670.546875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn0_p050",
+      "spice": ".meas tran b_dn0_p050 FIND v(qbn) AT=50158.828125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn1_p050",
+      "spice": ".meas tran b_dn1_p050 FIND v(qbn) AT=50402.968750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn2_p050",
+      "spice": ".meas tran b_dn2_p050 FIND v(qbn) AT=50647.109375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn0_p045",
+      "spice": ".meas tran b_dn0_p045 FIND v(qbn) AT=51135.390625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn1_p045",
+      "spice": ".meas tran b_dn1_p045 FIND v(qbn) AT=51379.531250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn2_p045",
+      "spice": ".meas tran b_dn2_p045 FIND v(qbn) AT=51623.671875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn0_p040",
+      "spice": ".meas tran b_dn0_p040 FIND v(qbn) AT=52111.953125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn1_p040",
+      "spice": ".meas tran b_dn1_p040 FIND v(qbn) AT=52356.093750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn2_p040",
+      "spice": ".meas tran b_dn2_p040 FIND v(qbn) AT=52600.234375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn0_p035",
+      "spice": ".meas tran b_dn0_p035 FIND v(qbn) AT=53088.515625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn1_p035",
+      "spice": ".meas tran b_dn1_p035 FIND v(qbn) AT=53332.656250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn2_p035",
+      "spice": ".meas tran b_dn2_p035 FIND v(qbn) AT=53576.796875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn0_p030",
+      "spice": ".meas tran b_dn0_p030 FIND v(qbn) AT=54065.078125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn1_p030",
+      "spice": ".meas tran b_dn1_p030 FIND v(qbn) AT=54309.218750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn2_p030",
+      "spice": ".meas tran b_dn2_p030 FIND v(qbn) AT=54553.359375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn0_p025",
+      "spice": ".meas tran b_dn0_p025 FIND v(qbn) AT=55041.640625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn1_p025",
+      "spice": ".meas tran b_dn1_p025 FIND v(qbn) AT=55285.781250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn2_p025",
+      "spice": ".meas tran b_dn2_p025 FIND v(qbn) AT=55529.921875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn0_p020",
+      "spice": ".meas tran b_dn0_p020 FIND v(qbn) AT=56018.203125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn1_p020",
+      "spice": ".meas tran b_dn1_p020 FIND v(qbn) AT=56262.343750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn2_p020",
+      "spice": ".meas tran b_dn2_p020 FIND v(qbn) AT=56506.484375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn0_p015",
+      "spice": ".meas tran b_dn0_p015 FIND v(qbn) AT=56994.765625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn1_p015",
+      "spice": ".meas tran b_dn1_p015 FIND v(qbn) AT=57238.906250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn2_p015",
+      "spice": ".meas tran b_dn2_p015 FIND v(qbn) AT=57483.046875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn0_p010",
+      "spice": ".meas tran b_dn0_p010 FIND v(qbn) AT=57971.328125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn1_p010",
+      "spice": ".meas tran b_dn1_p010 FIND v(qbn) AT=58215.468750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn2_p010",
+      "spice": ".meas tran b_dn2_p010 FIND v(qbn) AT=58459.609375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn0_p005",
+      "spice": ".meas tran b_dn0_p005 FIND v(qbn) AT=58947.890625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn1_p005",
+      "spice": ".meas tran b_dn1_p005 FIND v(qbn) AT=59192.031250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn2_p005",
+      "spice": ".meas tran b_dn2_p005 FIND v(qbn) AT=59436.171875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn0_p000",
+      "spice": ".meas tran b_dn0_p000 FIND v(qbn) AT=59924.453125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn1_p000",
+      "spice": ".meas tran b_dn1_p000 FIND v(qbn) AT=60168.593750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn2_p000",
+      "spice": ".meas tran b_dn2_p000 FIND v(qbn) AT=60412.734375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn0_m005",
+      "spice": ".meas tran b_dn0_m005 FIND v(qbn) AT=60901.015625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn1_m005",
+      "spice": ".meas tran b_dn1_m005 FIND v(qbn) AT=61145.156250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn2_m005",
+      "spice": ".meas tran b_dn2_m005 FIND v(qbn) AT=61389.296875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn0_m010",
+      "spice": ".meas tran b_dn0_m010 FIND v(qbn) AT=61877.578125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn1_m010",
+      "spice": ".meas tran b_dn1_m010 FIND v(qbn) AT=62121.718750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn2_m010",
+      "spice": ".meas tran b_dn2_m010 FIND v(qbn) AT=62365.859375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn0_m015",
+      "spice": ".meas tran b_dn0_m015 FIND v(qbn) AT=62854.140625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn1_m015",
+      "spice": ".meas tran b_dn1_m015 FIND v(qbn) AT=63098.281250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn2_m015",
+      "spice": ".meas tran b_dn2_m015 FIND v(qbn) AT=63342.421875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn0_m020",
+      "spice": ".meas tran b_dn0_m020 FIND v(qbn) AT=63830.703125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn1_m020",
+      "spice": ".meas tran b_dn1_m020 FIND v(qbn) AT=64074.843750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn2_m020",
+      "spice": ".meas tran b_dn2_m020 FIND v(qbn) AT=64318.984375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn0_m025",
+      "spice": ".meas tran b_dn0_m025 FIND v(qbn) AT=64807.265625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn1_m025",
+      "spice": ".meas tran b_dn1_m025 FIND v(qbn) AT=65051.406250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn2_m025",
+      "spice": ".meas tran b_dn2_m025 FIND v(qbn) AT=65295.546875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn0_m030",
+      "spice": ".meas tran b_dn0_m030 FIND v(qbn) AT=65783.828125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn1_m030",
+      "spice": ".meas tran b_dn1_m030 FIND v(qbn) AT=66027.968750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn2_m030",
+      "spice": ".meas tran b_dn2_m030 FIND v(qbn) AT=66272.109375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn0_m035",
+      "spice": ".meas tran b_dn0_m035 FIND v(qbn) AT=66760.390625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn1_m035",
+      "spice": ".meas tran b_dn1_m035 FIND v(qbn) AT=67004.531250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn2_m035",
+      "spice": ".meas tran b_dn2_m035 FIND v(qbn) AT=67248.671875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn0_m040",
+      "spice": ".meas tran b_dn0_m040 FIND v(qbn) AT=67736.953125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn1_m040",
+      "spice": ".meas tran b_dn1_m040 FIND v(qbn) AT=67981.093750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn2_m040",
+      "spice": ".meas tran b_dn2_m040 FIND v(qbn) AT=68225.234375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn0_m045",
+      "spice": ".meas tran b_dn0_m045 FIND v(qbn) AT=68713.515625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn1_m045",
+      "spice": ".meas tran b_dn1_m045 FIND v(qbn) AT=68957.656250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn2_m045",
+      "spice": ".meas tran b_dn2_m045 FIND v(qbn) AT=69201.796875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn0_m050",
+      "spice": ".meas tran b_dn0_m050 FIND v(qbn) AT=69690.078125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn1_m050",
+      "spice": ".meas tran b_dn1_m050 FIND v(qbn) AT=69934.218750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn2_m050",
+      "spice": ".meas tran b_dn2_m050 FIND v(qbn) AT=70178.359375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn0_m055",
+      "spice": ".meas tran b_dn0_m055 FIND v(qbn) AT=70666.640625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn1_m055",
+      "spice": ".meas tran b_dn1_m055 FIND v(qbn) AT=70910.781250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn2_m055",
+      "spice": ".meas tran b_dn2_m055 FIND v(qbn) AT=71154.921875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn0_m060",
+      "spice": ".meas tran b_dn0_m060 FIND v(qbn) AT=71643.203125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn1_m060",
+      "spice": ".meas tran b_dn1_m060 FIND v(qbn) AT=71887.343750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn2_m060",
+      "spice": ".meas tran b_dn2_m060 FIND v(qbn) AT=72131.484375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn0_m065",
+      "spice": ".meas tran b_dn0_m065 FIND v(qbn) AT=72619.765625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn1_m065",
+      "spice": ".meas tran b_dn1_m065 FIND v(qbn) AT=72863.906250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn2_m065",
+      "spice": ".meas tran b_dn2_m065 FIND v(qbn) AT=73108.046875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn0_m070",
+      "spice": ".meas tran b_dn0_m070 FIND v(qbn) AT=73596.328125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn1_m070",
+      "spice": ".meas tran b_dn1_m070 FIND v(qbn) AT=73840.468750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn2_m070",
+      "spice": ".meas tran b_dn2_m070 FIND v(qbn) AT=74084.609375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn0_m075",
+      "spice": ".meas tran b_dn0_m075 FIND v(qbn) AT=74572.890625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn1_m075",
+      "spice": ".meas tran b_dn1_m075 FIND v(qbn) AT=74817.031250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn2_m075",
+      "spice": ".meas tran b_dn2_m075 FIND v(qbn) AT=75061.171875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn0_m080",
+      "spice": ".meas tran b_dn0_m080 FIND v(qbn) AT=75549.453125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn1_m080",
+      "spice": ".meas tran b_dn1_m080 FIND v(qbn) AT=75793.593750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn2_m080",
+      "spice": ".meas tran b_dn2_m080 FIND v(qbn) AT=76037.734375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn0_m085",
+      "spice": ".meas tran b_dn0_m085 FIND v(qbn) AT=76526.015625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn1_m085",
+      "spice": ".meas tran b_dn1_m085 FIND v(qbn) AT=76770.156250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn2_m085",
+      "spice": ".meas tran b_dn2_m085 FIND v(qbn) AT=77014.296875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn0_m090",
+      "spice": ".meas tran b_dn0_m090 FIND v(qbn) AT=77502.578125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn1_m090",
+      "spice": ".meas tran b_dn1_m090 FIND v(qbn) AT=77746.718750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn2_m090",
+      "spice": ".meas tran b_dn2_m090 FIND v(qbn) AT=77990.859375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn0_m095",
+      "spice": ".meas tran b_dn0_m095 FIND v(qbn) AT=78479.140625n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn1_m095",
+      "spice": ".meas tran b_dn1_m095 FIND v(qbn) AT=78723.281250n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn2_m095",
+      "spice": ".meas tran b_dn2_m095 FIND v(qbn) AT=78967.421875n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn0_m100",
+      "spice": ".meas tran b_dn0_m100 FIND v(qbn) AT=79455.703125n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn1_m100",
+      "spice": ".meas tran b_dn1_m100 FIND v(qbn) AT=79699.843750n",
+      "unit": "ratio"
+    },
+    {
+      "name": "b_dn2_m100",
+      "spice": ".meas tran b_dn2_m100 FIND v(qbn) AT=79943.984375n",
+      "unit": "ratio"
+    },
+    {
+      "name": "strobe_a_rise_s",
+      "spice": ".meas tran strobe_a_rise_s TRIG v(clka) VAL=0.1 RISE=1 TD=73242.187500n TARG v(clka) VAL=0.9 RISE=1 TD=73242.187500n",
+      "unit": "s"
+    },
+    {
+      "name": "strobe_b_lag_s",
+      "spice": ".meas tran strobe_b_lag_s TRIG v(clkb) VAL=0.5 RISE=1 TD=73242.187500n TARG v(p1n) VAL=0.5 RISE=1 TD=73242.187500n",
+      "unit": "s"
+    },
+    {
+      "name": "strobe_b_rise_s",
+      "spice": ".meas tran strobe_b_rise_s TRIG v(p1n) VAL=0.1 RISE=1 TD=73242.187500n TARG v(p1n) VAL=0.9 RISE=1 TD=73242.187500n",
+      "unit": "s"
+    },
+    {
+      "name": "strobe_b_high_s",
+      "spice": ".meas tran strobe_b_high_s TRIG v(p1n) VAL=0.5 RISE=1 TD=73242.187500n TARG v(p1n) VAL=0.5 FALL=1 TD=73242.187500n",
+      "unit": "s"
+    }
+  ],
+  "batch": {
+    "image_profile": "sim",
+    "job_timeout_s": 3600,
+    "max_units_per_job": 5,
+    "max_concurrent_jobs": 2,
+    "capacity_wait_s": 600
+  }
+}

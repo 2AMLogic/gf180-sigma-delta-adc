@@ -1,0 +1,10 @@
+{
+  "schema": "klt.drc.request/1",
+  "_comment": "issue #4 step 4. Needs flow/build/par/decimator.gds from flow/request-par.json. Re-run: klt drc flow/request-drc.json --format json > <report>. Curated klt deck (no klayout binary); the report names the deck and its content hash.",
+  "file": "build/par/decimator.gds",
+  "deck": "gf180mcu",
+  "engine": "curated",
+  "top": "decimator",
+  "pdk": "gf180mcuD",
+  "portable_paths": true
+}

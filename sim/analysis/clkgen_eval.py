@@ -3,16 +3,14 @@
 from __future__ import annotations
 
 from deadtime import active_intervals, deadtime, edge_lag
+from waveform import columns
 
 PHASE1 = ("phi1", "phi1b", "phi1d", "phi1db")
 PHASE2 = ("phi2", "phi2b", "phi2d", "phi2db")
 
 
 def evaluate(waveform, vdd):
-    names = [v["name"] for v in waveform["variables"]]
-    cols = list(zip(*waveform["points"]))
-    time = cols[0]
-    sig = {p: cols[names.index(f"v({p})")] for p in PHASE1 + PHASE2}
+    time, sig = columns(waveform, PHASE1 + PHASE2)
 
     def ivs(p, threshold):
         return active_intervals(time, sig[p], vdd, threshold, complement=p.endswith("b"))

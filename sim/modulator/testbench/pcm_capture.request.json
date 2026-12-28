@@ -1,0 +1,48 @@
+{
+ "backend": "batch",
+ "engine": "ngspice",
+ "models": {
+  "pdk": "gf180mcuD"
+ },
+ "decks": [
+  {
+   "id": "tt_27C_3v30",
+   "deck": "pcm_capture_tt27_3v30.spice",
+   "outputs": [
+    "bits.txt"
+   ],
+   "timeout_s": 7100
+  },
+  {
+   "id": "ss_125C_2v97",
+   "deck": "pcm_capture_ss125_2v97.spice",
+   "outputs": [
+    "bits.txt"
+   ],
+   "timeout_s": 7100
+  },
+  {
+   "id": "ff_-40C_3v63",
+   "deck": "pcm_capture_ffm40_3v63.spice",
+   "outputs": [
+    "bits.txt"
+   ],
+   "timeout_s": 7100
+  }
+ ],
+ "options": {
+  "ngspice_init": [
+   "set num_threads=1",
+   "set measureprec=12",
+   "set numdgt=12"
+  ],
+  "timeout_s": 7100,
+  "max_workers": 3
+ },
+ "batch": {
+  "capacity": "on-demand",
+  "image_profile": "simlong",
+  "job_timeout_s": 7200,
+  "capacity_wait_s": 600
+ }
+}

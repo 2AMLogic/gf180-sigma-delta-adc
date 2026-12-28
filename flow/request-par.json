@@ -1,15 +1,23 @@
 {
   "schema": "klt.place_and_route.request/1",
+  "_comment": "issue #4 step 2. Needs flow/build/syn/decimator_synth.v from flow/request-synth.json. Re-run from a clean checkout after clearing flow/build: klt place-and-route flow/request-par.json --pdk gf180mcuD --format json > <report>. Writes flow/build/par/. The starter's ORFS split_cuts {Metal3 0.128} is omitted: klt measures it DRC-dirty on this library (klayout-tools #4301, #9239); the gf180mcu_9t_6M preset omits it for the same reason. library.dont_use excludes the eight masters wider than the 28 um gap between tap cells at the 15 um pitch, which otherwise fail the place stage with DPL-0701 (klayout-tools #10883).",
   "engine": "openroad",
-  "netlist": ".klt/synthesize/sdm_decimator_synth_tied.v",
-  "hdl_toplevel": "sdm_sinc3_decimator",
+  "netlist": "build/syn/decimator_synth.v",
+  "hdl_toplevel": "decimator",
   "pdk": {
     "cell_library": "gf180mcu_fd_sc_mcu9t5v0",
-    "corner": "tt_025C_3v30"
+    "corner": "tt_025C_3v30",
+    "sweep_corners": [
+      "tt_025C_3v30",
+      "ss_n40C_3v00",
+      "ss_125C_3v00",
+      "ff_n40C_3v60",
+      "ff_125C_3v60"
+    ]
   },
   "floorplan": {
     "method": "utilization",
-    "utilization_pct": 40,
+    "utilization_pct": 70,
     "aspect_ratio": 1,
     "core_margin_um": 6,
     "site": "GF018hv5v_green_sc9"
@@ -54,18 +62,31 @@
           "Metal2",
           "Metal3",
           "Metal4"
-        ],
-        "split_cuts": {
-          "layer": "Metal3",
-          "width_um": 0.128
-        }
+        ]
       }
     ]
   },
   "constraints": {
-    "clock_port": "clk_mod",
-    "clock_period_ns": 244.14
+    "clock_port": "clk",
+    "clock_period_ns": 244.140625
   },
+  "library": {
+    "dont_use": [
+      "gf180mcu_fd_sc_mcu9t5v0__buf_20",
+      "gf180mcu_fd_sc_mcu9t5v0__bufz_16",
+      "gf180mcu_fd_sc_mcu9t5v0__clkbuf_20",
+      "gf180mcu_fd_sc_mcu9t5v0__invz_12",
+      "gf180mcu_fd_sc_mcu9t5v0__invz_16",
+      "gf180mcu_fd_sc_mcu9t5v0__oai222_4",
+      "gf180mcu_fd_sc_mcu9t5v0__oai33_4",
+      "gf180mcu_fd_sc_mcu9t5v0__sdffrsnq_4"
+    ]
+  },
+  "post_route_spef": true,
+  "portable_paths": true,
   "seed": 1,
-  "target_stage": "route"
+  "target_stage": "route",
+  "outputs": {
+    "dir": "build/par"
+  }
 }

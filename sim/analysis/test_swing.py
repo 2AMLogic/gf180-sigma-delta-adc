@@ -1,10 +1,42 @@
+from collections import Counter
+import gzip
 import json
+import math
+import re
 import unittest
 from pathlib import Path
 
+import range_eval
 import swing_eval
 
 RANGE = {n: 1.4 for n in swing_eval.NODES}
+WORDS = ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
+         "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty")
+
+
+def report_corners(record):
+    with gzip.open(record.with_suffix(".report.json.gz"), "rt") as stream:
+        return json.load(stream)["corners"]
+
+
+def measured(corner):
+    return {m["name"]: m["value"] for m in corner["measurements"]}
+
+
+def x1_vdd_percent(corner):
+    values = measured(corner)
+    swing = 2 * max(abs(values["x1_min"]), abs(values["x1_max"]))
+    return 100 * swing / corner["supply_v"]["vdd"]
+
+
+def ota_node_ranges(sim, report_name):
+    record = sim / "ota/records" / report_name.replace(".report.json.gz", ".md")
+    return {(c["process"], c["temperature_c"], c["supply_v"]["vdd"]):
+            range_eval.evaluate(measured(c))["node_range_v"] for c in report_corners(record)}
+
+
+def names(text):
+    return re.findall(r"`(\w+)`", text)
 
 
 def waveform(x1p_peak, x2p_peak=1.75):
@@ -17,6 +49,218 @@ def waveform(x1p_peak, x2p_peak=1.75):
 
 
 class SwingTest(unittest.TestCase):
+    def test_first_endpoint_summary_matches_its_shard_reports(self):
+        sim = Path(__file__).resolve().parents[1]
+        section = (sim / "README.md").read_text().split("**Captures through their endpoint", 1)[1]
+        sources, table = section.split("| Batch job |", 1)
+        cells = [cell.strip() for cell in table.splitlines()[2].strip("|").split("|")]
+        node_swings = []
+        diff_swings = []
+        currents_ua = []
+        points = {}
+        range_inputs = set()
+        for record in re.findall(r"\((modulator/records/[^)]+-swing_tone\.md)\)", sources):
+            range_inputs.update(re.findall(r"`([^`]+-ota_range\.report\.json\.gz)`", (sim / record).read_text()))
+            for corner in report_corners(sim / record):
+                self.assertNotIn(corner["corner_id"], points)
+                values = measured(corner)
+                points[corner["corner_id"]] = (corner, values)
+                for node in ("x1p", "x1n"):
+                    lo, hi = values[f"{node}_min"], values[f"{node}_max"]
+                    node_swings.append(2 * max(abs(lo - swing_eval.VCM_V), abs(hi - swing_eval.VCM_V)))
+                diff_swings.append(2 * max(abs(values["x1_min"]), abs(values["x1_max"])))
+                currents_ua.append(-1e6 * values["idd_avg"])
+
+        # one range per PVT point serves every MIM section
+        range_name, = range_inputs
+        ranges = ota_node_ranges(sim, range_name)
+        node_ranges = []
+        under_vdd_limit = set()
+        x2_misses = {}
+        tally = {}
+        for corner_id, (corner, values) in points.items():
+            process, temp, vdd = corner["process"], corner["temperature_c"], corner["supply_v"]["vdd"]
+            node_range = ranges[(process.split("_")[0], temp, vdd)]
+            node_ranges.append(node_range)
+            tally[process] = tally.get(process, 0) + 1
+            extrema = {n: (values[f"{n}_min"], values[f"{n}_max"])
+                       for n in swing_eval.NODES + swing_eval.INTEGRATORS}
+            figures = swing_eval.from_extrema(extrema, vdd, dict.fromkeys(swing_eval.NODES, node_range))
+            if figures["x1_vdd_frac"] <= swing_eval.LIMIT:
+                under_vdd_limit.add(corner_id)
+            missed = {n for n in ("x2p", "x2n") if f"{n}_range_frac" in figures["failed"]}
+            if missed:
+                x2_misses[corner_id] = missed
+
+        self.assertEqual(cells[1], str(len(points)))
+        self.assertEqual(cells[2], f"{min(node_swings):.3f}–{max(node_swings):.3f}")
+        self.assertEqual(cells[3], f"{min(diff_swings):.3f}–{max(diff_swings):.3f}")
+        self.assertEqual(cells[4], f"{min(node_ranges):.3f}–{max(node_ranges):.3f}")
+        self.assertEqual(cells[-1], f"{min(currents_ua):.1f}–{max(currents_ua):.1f}")
+
+        prose = " ".join(section.split())
+        # the per-family point tally
+        stated = re.search(rf"The {len(points)} points are: (.+?)\.", prose)
+        claimed = {name: int(count) for name, count in re.findall(r"`(\w+)` (\d+)", stated.group(1))}
+        self.assertEqual(claimed, tally)
+        if len(points) < 135:
+            unmeasured = re.search(rf"(\d+) of the 135 points remain unmeasured", prose).group(1)
+            self.assertEqual(int(unmeasured), 135 - len(points))
+        else:
+            self.assertIn("every point of the grid is measured", prose)
+
+        # the points whose differential x1 swing is within the limit
+        count, listed = re.search(r"under 70 % only at (\w+) 3\.63 V points \(([^;]+);", prose).groups()
+        claimed = [f"{name}/3.630V/{temp}C"
+                   for group, temp in re.findall(r"((?:`\w+`(?:, | and )?)+) at (-?\d+)C", listed)
+                   for name in names(group)]
+        self.assertEqual(sorted(claimed), sorted(under_vdd_limit))
+        self.assertEqual(count, WORDS[len(under_vdd_limit)])
+
+        # the x2 node misses: both nodes at some hot points, one node alone at others
+        count, both = re.search(r"miss at (\w+) hot 2\.97 V points: both nodes at (.+?) at 125C", prose).groups()
+        claimed = {f"{name}/2.970V/125C": {"x2p", "x2n"} for name in names(both)}
+        for node, corner_id in re.findall(r"`(x2[pn])` alone at `([^`]+)`", prose):
+            claimed[corner_id.replace("/125C/2.97V", "/2.970V/125C")] = {node}
+        self.assertEqual(claimed, x2_misses)
+        self.assertEqual(count, WORDS[len(x2_misses)])
+
+    def test_exact_peak_coverage_matches_the_linked_reports(self):
+        sim = Path(__file__).resolve().parents[1]
+        readme = (sim / "README.md").read_text()
+        crossing = readme.split("**Captures through their endpoint", 1)[1].split("| Batch job |", 1)[0]
+        rising = {c["corner_id"]: x1_vdd_percent(c)
+                  for record in re.findall(r"\((modulator/records/[^)]+-swing_tone\.md)\)", crossing)
+                  for c in report_corners(sim / record)}
+        section = readme.split("**The exact peaks at 3.30 V and 3.63 V.**", 1)[1].split("## The FFT record", 1)[0]
+        counts = {}
+        extrema_by_phase = {}
+        anchors = {}
+        for phase, suffix in (("positive", "pos"), ("negative", "neg")):
+            peak = section.split(f"**The {phase} peak at 3.30 V and 3.63 V:", 1)[1].split("\n**", 1)[0]
+            records = re.findall(rf"\((modulator/records/[^)]+-swing_peak_{suffix}\.md)\)", peak)
+            request = json.loads((sim / f"modulator/testbench/swing_peak_{suffix}.request.json").read_text())
+            endpoint = next(m for m in request["measurements"] if m["name"] == "capture_end_s")
+            points = {}
+            extrema = {}
+            margins = []
+            x1_fractions = []
+            for record in records:
+                range_name, = re.findall(r"`([^`]+-ota_range\.report\.json\.gz)`", (sim / record).read_text())
+                ranges = ota_node_ranges(sim, range_name)
+                for corner in report_corners(sim / record):
+                    values = measured(corner)
+                    end = values["capture_end_s"]
+                    if end is None or end < endpoint["limits"]["min"]:
+                        continue
+                    process, temp, vdd = corner["process"], corner["temperature_c"], corner["supply_v"]["vdd"]
+                    point = f"{process}/{temp}C/{vdd:.2f}V"
+                    self.assertNotIn(point, points)
+                    percent = x1_vdd_percent(corner)
+                    baseline = rising[corner["corner_id"]]
+                    points[point] = (f"{percent:.1f} %", f"{baseline:.1f} %")
+                    extrema[point] = {name: values[name] for name in
+                                      ("x1_min", "x1_max", "x1p_min", "x1p_max", "x1n_min", "x1n_max",
+                                       "x2p_min", "x2p_max", "x2n_min", "x2n_max")}
+                    margins.append(percent - baseline)
+                    node_range = ranges[(process.split("_")[0], temp, vdd)]
+                    for node in ("x1p", "x1n"):
+                        swing = 2 * max(abs(values[f"{node}_{extreme}"] - swing_eval.VCM_V)
+                                        for extreme in ("min", "max"))
+                        x1_fractions.append(swing / node_range)
+            rows = [line.split("|") for line in peak.splitlines() if line.startswith("| `")]
+            self.assertCountEqual([row[1].strip(" `") for row in rows], points)
+            for row in rows:
+                point = row[1].strip(" `")
+                self.assertEqual((row[3].strip(), row[6].strip()), points[point], point)
+            # both exact peaks are measured at the fast and at the nominal anchor
+            anchors[phase] = (points["ff/-40C/3.63V"][0], points["typical/27C/3.30V"][0])
+            counts[phase] = len(points)
+            extrema_by_phase[phase] = extrema
+            self.assertGreater(min(x1_fractions), swing_eval.LIMIT)
+            peak_prose = " ".join(peak.split())
+            self.assertIn(f"{min(margins):.1f} to {max(margins):.1f} points of VDD", peak_prose)
+            self.assertIn("Both `x1` nodes exceed the 70 % limit at every point.", peak_prose)
+            over_range = sum(fraction > 1.0 for fraction in x1_fractions)
+            self.assertIn(f"Of the {len(x1_fractions)} node measurements, {over_range} exceed "
+                          "the full OTA linear range.", peak_prose)
+
+        prose = " ".join(readme.split())
+        start = prose.split("**Exact peaks at reset release.**", 1)[1].split("**Archived near-peak starts.**", 1)[0]
+        summary = prose.split("## What these records do not cover", 1)[1]
+        coverage = f"{counts['positive']} (positive) and {counts['negative']} (negative) of 90 points each"
+        self.assertIn(coverage, start)
+        self.assertIn("Both exact peaks are measured at both anchors: at the fast anchor "
+                      "`ff/-40C/3.63V` the positive peak costs "
+                      f"{anchors['positive'][0]} of VDD and the negative peak {anchors['negative'][0]}, "
+                      "and at the nominal anchor `tt/27C/3.30V` the positive peak "
+                      f"{anchors['positive'][1]} and the negative peak {anchors['negative'][1]}", start)
+        self.assertIn(coverage, summary)
+        self.assertIn(f"the other {180 - sum(counts.values())} exact-peak points", summary)
+        self.assertIn(f"({coverage}) and the PCM capture decks", prose)
+
+        # the two peaks against each other where both are measured
+        positive, negative = extrema_by_phase["positive"], extrema_by_phase["negative"]
+        both = sorted(set(positive) & set(negative))
+        differential, node_x1, node_x2 = {}, {}, {}
+        for point in both:
+            p, n = positive[point], negative[point]
+            differential[point] = 1e3 * max(abs(p["x1_min"] + n["x1_max"]), abs(p["x1_max"] + n["x1_min"]))
+            for stage, apart_mv in (("x1", node_x1), ("x2", node_x2)):
+                apart_mv[point] = 1e3 * max(abs(p[f"{stage}{side}_{extreme}"] - n[f"{stage}{other}_{extreme}"])
+                                            for side, other in (("p", "n"), ("n", "p"))
+                                            for extreme in ("min", "max"))
+        mirror = [point for point in both if differential[point] <= 1.4]
+        mid = [point for point in both if 1.4 < differential[point] <= 20.0]
+        apart = [point for point in both if differential[point] > 20.0]
+        against = " ".join(section.split("**The two peaks against each other at 3.30 V and 3.63 V.**", 1)[1]
+                           .split("**What the supplies show.**", 1)[0].split())
+        self.assertIn(f"Both peaks are measured at {len(both)} points", against)
+        temperatures = Counter(point.rsplit("/", 2)[1] for point in both)
+        self.assertIn(f"({temperatures['125C']} at 125 C, {temperatures['-40C']} at -40 C and "
+                      f"{temperatures['27C']} at 27 C)", against)
+        self.assertIn(f"At {len(mirror)} the differential `x1` extrema mirror within 1.4 mV", against)
+        # quoted bounds round outward, so they contain the unrounded measurements
+        def span(values, group):
+            picked = [values[point] for point in group]
+            return f"{math.floor(10 * min(picked)) / 10:.1f} to {math.ceil(10 * max(picked)) / 10:.1f} mV"
+
+        listed = re.search(r"At (`[^`]+`(?:, `[^`]+`)* and `[^`]+`) they differ by "
+                           f"{span(differential, mid)}", against)
+        self.assertCountEqual(re.findall(r"`([^`]+)`", listed.group(1)), mid)
+        self.assertIn(f"At the other {len(apart)} they differ by {span(differential, apart)}", against)
+
+        def node_sentence(stage):
+            found = [sentence for sentence in against.split(". ")
+                     if sentence.startswith(f"The `{stage}` node voltages")]
+            self.assertEqual(len(found), 1, f"expected one node-voltage sentence for {stage}")
+            return found[0]
+
+        self.assertIn(f"(at most {math.ceil(100 * max(node_x1[point] for point in mirror)) / 100:.2f} mV apart "
+                      f"at the {len(mirror)}, {span(node_x1, mid)} at the {WORDS[len(mid)]}, "
+                      f"{span(node_x1, apart)} at the other {len(apart)})", node_sentence("x1"))
+        self.assertIn(f"up to {math.ceil(10 * max(node_x2[point] for point in mirror)) / 10:.1f} mV apart "
+                      f"at the {len(mirror)}, {span(node_x2, mid)} at the {WORDS[len(mid)]} and "
+                      f"{span(node_x2, apart)} at the other {len(apart)}", node_sentence("x2"))
+        wider = {"positive": 0, "negative": 0}
+        points_of_vdd = []
+        for point in apart:
+            share = {phase: 100 * 2 * max(abs(e["x1_min"]), abs(e["x1_max"])) / float(point.rsplit("/", 1)[1].rstrip("V"))
+                     for phase, e in (("positive", positive[point]), ("negative", negative[point]))}
+            wider["positive" if share["positive"] > share["negative"] else "negative"] += 1
+            points_of_vdd.append(abs(share["positive"] - share["negative"]))
+        self.assertIn(f"with the positive start the wider at {WORDS[wider['positive']]} and the negative "
+                      f"start at {WORDS[wider['negative']]}", against)
+        self.assertIn(f"{min(points_of_vdd):.1f} to {max(points_of_vdd):.1f} points of VDD", against)
+    def test_dc_half_level_summary_includes_all_three_anchors(self):
+        sim = Path(__file__).resolve().parents[1]
+        readme = (sim / "README.md").read_text()
+        record, = re.findall(r"\((modulator/records/[^)]+-swing_dc_n08\.md)\)", readme)
+        percentages = [x1_vdd_percent(corner) for corner in report_corners(sim / record)]
+        self.assertEqual(len(percentages), 3)
+        summary = " ".join(readme.split("## What these records do not cover", 1)[1].split())
+        self.assertIn(f"{min(percentages):.1f} to {max(percentages):.1f} % of VDD", summary)
+
     def test_endpoint_measures_elapsed_time_through_the_last_requested_clock(self):
         path = Path(__file__).resolve().parents[1] / "modulator/testbench/swing_tone.request.json"
         request = json.loads(path.read_text())

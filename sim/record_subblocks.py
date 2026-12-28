@@ -7,16 +7,35 @@ Usage (from the repository root, numpy not needed):
         --portable-paths -o <scratch> --report-out <scratch>/report.json
     python3 sim/record_subblocks.py <bench> <scratch>/report.json
 
-``<bench>`` is ``clkgen``, ``comparator``, ``ota_ac``, ``ota_slew``,
-``ota_range``, ``ota_settle``, ``ota_settle_mimff``, ``ota_settle_mimss``,
-``dac_sign``, ``equiv_dc``, ``equiv_tone``, ``equiv_dc_fine`` or
-``swing_tone``; the ``ota_*`` benches live under ``sim/ota`` and the last
-five under ``sim/modulator``.  The two ``_mim*`` requests run the
-``ota_settle`` deck at the other two MIM corners.  ``dac_sign`` is a single
-nominal point and the ``equiv_*`` benches three anchor points, not a PVT
-grid; ``swing_tone`` is the 45 PVT points at each of the three MIM sections.
+``<bench>`` is ``clkgen``, ``comparator``, ``comparator_trip``, ``ota_ac``,
+``ota_slew``, ``ota_range``, ``ota_settle``, ``ota_settle_mimff``,
+``ota_settle_mimss``, ``dac_sign``, ``equiv_dc``, ``equiv_tone``,
+``equiv_dc_fine``, ``equiv_tone_half``, ``swing_tone``, ``swing_decision``,
+``swing_peak_pos``, ``swing_peak_neg``, ``swing_dc_pos`` or ``swing_dc_neg``;
+the ``ota_*`` benches live under ``sim/ota`` and the rest under
+``sim/modulator``.  The two ``_mim*`` requests run the ``ota_settle`` deck at
+the other two MIM corners (spec row 1.4).  ``dac_sign`` is a single nominal
+point and the ``equiv_*`` benches three anchor points, not a PVT grid; the
+``swing_*`` benches are the 45 PVT points at each of the three MIM sections,
+``swing_tone`` and ``swing_decision`` on the row 2.9 drive from a rising zero
+crossing, ``swing_peak_pos`` and ``swing_peak_neg`` from its two peaks, and
+the ``swing_dc_*`` benches on DC differential input: ``swing_dc_pos`` and
+``swing_dc_neg`` at its two endpoints (+1.6 V and -1.6 V), ``swing_dc_zero``
+at zero input and ``swing_dc_p08`` and ``swing_dc_n08`` halfway from zero to
+each endpoint.  The decks of the last eight also compare the latch
+threshold with the sign of the deck's own ``x2`` in the hold window of each
+clock.
+``equiv_tone_half`` grades the first 2048 clocks of the row 2.9 drive from a
+decimated waveform and refuses a capture the worker did not decimate as its
+request asks.
 ``swing_tone`` uses the newest ``ota_range.report.json.gz`` by default;
 pass ``--range-report PATH`` to replay a specific range characterization.
+A report from a reduced copy of the bench's request (for example, the
+``swing_dc_n08_anchors.request.json`` three-anchor run) is recorded with
+``--request PATH``. The run request may differ in ``corners`` and ``batch``
+only. Every reported corner must belong to the run request, including
+incomplete corners. The record pins both files, lists the model sections from
+the run request, and grades the captured points against the bench's full grid.
 Use ``--supersedes NOTE`` to name a prior record and explain a correction.
 Writes, without overwriting, ``sim/<dir>/records/<id>-<bench>.md``
 and ``<id>-<bench>.report.json.gz``.  A grid with a missing point, an errored
@@ -35,25 +54,51 @@ import math
 import re
 import subprocess
 import sys
+from functools import partial
+from itertools import product
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "sim" / "analysis"))
 import clkgen_eval  # noqa: E402
+import comparator_eval  # noqa: E402
 import dac_sign_eval  # noqa: E402
 import equiv_eval  # noqa: E402
 import range_eval  # noqa: E402
 import settling_eval  # noqa: E402
 import swing_eval  # noqa: E402
 
-GRID = [(p, t, v) for p in ("typical", "ff", "ss", "fs", "sf")
+MOS_SECTIONS = ("typical", "ff", "ss", "fs", "sf")
+GRID = [(p, t, v) for p in MOS_SECTIONS
         for t in (-40, 27, 125) for v in (2.97, 3.3, 3.63)]
+# The two original comparator_trip records share one archived report. Its
+# paired grading request is recorded in 20261226-174813-d0a894f-comparator_trip.md.
+# These canonical JSON digests pin that pair because it predates deck capture.
+LEGACY_TRIP_REPORT = "607531ac967ee73624a8c67e84db73388b424e919158c6336852de0cd13b37d8"
+LEGACY_TRIP_ACQUISITION = "ea0f829655bd3b254b16fc24e8bf70af6fd001062ab47cbd5f9b49211d37a1fe"
 ANCHORS = [("typical", 27, 3.3), ("ss", 125, 2.97), ("ff", -40, 3.63)]
 MIM = (("mimcap_typical", ""), ("mimcap_ff", "_mimff"), ("mimcap_ss", "_mimss"))
-SWING_GRID = [(p + suffix, t, v) for p in ("typical", "ff", "ss", "fs", "sf")
+SWING_GRID = [(p + suffix, t, v) for p in MOS_SECTIONS
               for _, suffix in MIM for t in (-40, 27, 125) for v in (2.97, 3.3, 3.63)]
+# the row 2.9 drive from reset at each of its three start phases (spec row 2.9, its B check):
+# a rising zero crossing, the positive peak and the negative peak. ``swing_tone`` is the
+# rising zero crossing without the decision probe; the other decks carry it.
+SWING_DRIVES = {"swing_tone": "from a rising zero crossing",
+                "swing_decision": "from a rising zero crossing",
+                "swing_peak_pos": "at the positive peak (+1.6 V differential, phase 90 deg)",
+                "swing_peak_neg": "at the negative peak (-1.6 V differential, phase 270 deg)"}
+# the B check's DC levels run from -0.8 to +0.8 V_REF; the behavioral loop's swing rises
+# toward both ends, so the transistor-level DC decks start at the two endpoints (volts),
+# at zero input and at the level halfway from zero to each endpoint. They take the grid
+# and the probe of the drives above and their record's wording from this.
+SWING_DC = {"swing_dc_pos": 1.6, "swing_dc_neg": -1.6, "swing_dc_zero": 0.0,
+            "swing_dc_p08": 0.8, "swing_dc_n08": -0.8}
+SWING_DC_ENDPOINT_V = 1.6  # the row 2.7 endpoint, -2 dBFS: the last level of the B check's sweep
+SWING_DRIVES = {**SWING_DRIVES, **dict.fromkeys(SWING_DC)}
+SWING_DECISION = frozenset(SWING_DRIVES) - {"swing_tone"}
 GRIDS = {"dac_sign": [("typical", 27, 3.3)], "equiv_dc": ANCHORS, "equiv_tone": ANCHORS,
-         "equiv_dc_fine": ANCHORS, "swing_tone": SWING_GRID}
+         "equiv_dc_fine": ANCHORS, "equiv_tone_half": ANCHORS,
+         **{bench: SWING_GRID for bench in SWING_DRIVES}}
 
 # (name, unit, scale, lower limit, upper limit) in SI units.  Deadtime is the
 # issue #3 requirement; the others are design targets of this bench, not
@@ -103,14 +148,62 @@ RANGE = [
 # grid). The first split may occur within the trip region. Every decision on
 # each deck must agree with its own x2 outside that region. Both per-node and
 # differential envelopes may differ by 5 % of the reference.
-EQUIV = [("clocks", "", 1, equiv_eval.BENCH_CLOCKS, equiv_eval.BENCH_CLOCKS),
-         ("matched_clocks", "", 1, None, None),
-         ("x1_diff_max_v", "mV", 1e3, None, 1e-3), ("x2_diff_max_v", "mV", 1e3, None, 1e-3),
-         ("decision_mismatches", "", 1, None, None),
-         ("ref_decision_errors", "", 1, None, 0), ("fast_decision_errors", "", 1, None, 0),
-         ("first_mismatch_abs_x2_v", "mV", 1e3, None, equiv_eval.TRIP_V)] + [
-    (f"{n}_envelope_diff_v", "mV", 1e3, None, None) for n in equiv_eval.ENVELOPES] + [
-    (f"{n}_envelope_diff_frac", "", 1, None, 0.05) for n in equiv_eval.ENVELOPES]
+def equiv_figures(clocks):
+    """The equivalence figures for a bench that captures ``clocks`` after reset."""
+    return [("clocks", "", 1, clocks, clocks),
+            ("matched_clocks", "", 1, None, None),
+            ("x1_diff_max_v", "mV", 1e3, None, 1e-3), ("x2_diff_max_v", "mV", 1e3, None, 1e-3),
+            ("decision_mismatches", "", 1, None, None),
+            ("ref_unresolved", "", 1, None, 0), ("fast_unresolved", "", 1, None, 0),
+            ("ref_decision_errors", "", 1, None, 0), ("fast_decision_errors", "", 1, None, 0),
+            ("first_mismatch_abs_x2_v", "mV", 1e3, None, equiv_eval.TRIP_V),
+            # the reference loop's decision error by the decision before it, and its strobe timing
+            ("ref_error_max_abs_x2_v", "mV", 1e3, None, None), ("ref_error_repeats", "", 1, None, None),
+            ("ref_error_reversals", "", 1, None, None), ("ref_error_unclassified", "", 1, None, None),
+            ("ref_reversal_min_abs_x2_v", "mV", 1e3, None, None),
+            ("strobe_lag_min_s", "ns", 1e9, None, None), ("strobe_lag_max_s", "ns", 1e9, None, None),
+            # the reference's errors against x2 sampled about its strobe's crossing, the
+            # input's motion there and each deck's comparator input common mode
+            ] + [(f"ref_errors_at_{equiv_eval.offset_label(d)}", "", 1, None, None)
+                 for d in equiv_eval.STROBE_OFFSETS_S] + [
+            ("ref_x2_move_max_v", "mV", 1e3, None, None), ("fast_x2_move_max_v", "mV", 1e3, None, None),
+            ("ref_x2_cm_min_v", "V", 1, None, None), ("ref_x2_cm_max_v", "V", 1, None, None),
+            ("fast_x2_cm_min_v", "V", 1, None, None), ("fast_x2_cm_max_v", "V", 1, None, None),
+            ("ref_tail_before_min_v", "V", 1, None, None), ("ref_tail_before_max_v", "V", 1, None, None),
+            ("fast_tail_before_min_v", "V", 1, None, None), ("fast_tail_before_max_v", "V", 1, None, None)] + [
+        (f"{n}_envelope_diff_v", "mV", 1e3, None, None) for n in equiv_eval.ENVELOPES] + [
+        (f"{n}_envelope_diff_frac", "", 1, None, 0.05) for n in equiv_eval.ENVELOPES]
+
+
+EQUIV = equiv_figures(equiv_eval.BENCH_CLOCKS)
+EQUIV_HALF = equiv_figures(equiv_eval.HALF_WAVE_CLOCKS)
+# comparator trip region (sim/analysis/comparator_eval.py): the offset and
+# hysteresis targets are those of the ``comparator`` bench, applied to the
+# intervals its brackets bound; a decision may disagree with the sign of its
+# input by at most that offset.  Neither is a ratified spec row.
+# None when outside the tested levels, ambiguous or invalid; ``open_sides``,
+# ``transitions``, ``prior_failures`` and ``unresolved`` carry the limits
+TRIP_OPTIONAL = frozenset(
+    [f"{d}_{k}_{side}_v" for d in comparator_eval.DUTS for k in ("up", "dn")
+     for side in ("hold", "reverse", "last_change")]
+    + [f"{d}_{k}_{b}_v" for d in comparator_eval.DUTS for k in ("offset", "hysteresis") for b in ("lo", "hi")])
+# figures that are None when a capture holds nothing to take them from
+OPTIONAL = TRIP_OPTIONAL | {"ref_reversal_min_abs_x2_v"}
+TRIP = [(f"{d}_{k}_{side}_v", "mV", 1e3, None, None) for d in comparator_eval.DUTS
+        for k in ("up", "dn") for side in ("hold", "reverse", "last_change")] + [
+    (f"{d}_{k}_transitions", "", 1, None, 1) for d in comparator_eval.DUTS for k in ("up", "dn")] + [
+    (f"{d}_{k}_unresolved", "", 1, None, 0) for d in comparator_eval.DUTS for k in ("up", "dn")] + [
+    (f"{d}_{k}_prior_failures", "", 1, 0, 0) for d in comparator_eval.DUTS for k in ("up", "dn")] + [
+    (f"{d}_{k}_trip_error_max_v", "mV", 1e3, None, 1e-3) for d in comparator_eval.DUTS for k in ("up", "dn")] + [
+    (f"{d}_{k}_repeat_error_max_v", "mV", 1e3, None, 1e-3) for d in comparator_eval.DUTS for k in ("up", "dn")] + [
+    (f"{d}_{k}_repeat_reverts", "", 1, None, None) for d in comparator_eval.DUTS for k in ("up", "dn")] + [
+    (f"{d}_offset_lo_v", "mV", 1e3, -1e-3, None) for d in comparator_eval.DUTS] + [
+    (f"{d}_offset_hi_v", "mV", 1e3, None, 1e-3) for d in comparator_eval.DUTS] + [
+    (f"{d}_hysteresis_lo_v", "mV", 1e3, -1e-3, None) for d in comparator_eval.DUTS] + [
+    (f"{d}_hysteresis_hi_v", "mV", 1e3, None, 1e-3) for d in comparator_eval.DUTS] + [
+    (f"{d}_open_sides", "", 1, None, 0) for d in comparator_eval.DUTS] + [
+    ("strobe_a_rise_s", "ns", 1e9, None, None), ("strobe_b_lag_s", "ns", 1e9, None, None),
+    ("strobe_b_rise_s", "ns", 1e9, None, None), ("strobe_b_high_s", "ns", 1e9, None, None)]
 # spec row 2.9: both fractions are 70 %; the range comes from the ota_range record
 SWING = [(f"{n}_{k}_v", "V", 1, None, None) for n in swing_eval.NODES for k in ("min", "max")] + [
     (f"{n}_range_frac", "", 1, None, swing_eval.LIMIT) for n in swing_eval.NODES] + [
@@ -118,6 +211,11 @@ SWING = [(f"{n}_{k}_v", "V", 1, None, None) for n in swing_eval.NODES for k in (
     (f"{k}_max_v", "V", 1, None, None) for k in swing_eval.INTEGRATORS] + [
     (f"{k}_vdd_frac", "", 1, None, swing_eval.LIMIT) for k in swing_eval.INTEGRATORS] + [
     ("idd_avg", "mA", 1e3, None, None), ("capture_end_s", "ms", 1e3, None, None)]
+# The probe measures the maximum windowed threshold disagreement and its product with |x2|.
+# A disagreement on a window edge can give a fractional flag.
+DECISION_FLAG = "decision_error_flag"
+DECISION_AMPLITUDE = "decision_error_max_abs_x2_v"
+DECISION = [(DECISION_FLAG, "", 1, None, 0), (DECISION_AMPLITUDE, "mV", 1e3, None, None)]
 # benches whose figures come from the waveform: (reduction, figures)
 WAVEFORM = {"clkgen": (clkgen_eval.evaluate, CLKGEN),
             "ota_settle": (settling_eval.evaluate, SETTLE),
@@ -126,10 +224,13 @@ WAVEFORM = {"clkgen": (clkgen_eval.evaluate, CLKGEN),
             "dac_sign": (dac_sign_eval.evaluate, DAC_SIGN),
             "equiv_dc": (equiv_eval.evaluate, EQUIV),
             "equiv_tone": (equiv_eval.evaluate, EQUIV),
-            "equiv_dc_fine": (equiv_eval.evaluate, EQUIV)}
+            "equiv_dc_fine": (equiv_eval.evaluate, EQUIV),
+            # the half-wave bench grades 2048 clocks from a decimated waveform
+            "equiv_tone_half": (partial(equiv_eval.evaluate, clocks=equiv_eval.HALF_WAVE_CLOCKS), EQUIV_HALF)}
 # benches reduced from their own per-corner measurement values
-VALUES = {"ota_range": (range_eval.evaluate, RANGE)}
-VALUES_SWING = {"swing_tone": (None, SWING)}  # reduced in main: it needs vdd and the linear range too
+VALUES = {"ota_range": (range_eval.evaluate, RANGE), "comparator_trip": (comparator_eval.evaluate, TRIP)}
+VALUES_SWING = {bench: (None, SWING + (DECISION if bench in SWING_DECISION else [])) for bench in SWING_DRIVES}
+# reduced in main: a swing point needs vdd and the linear range too
 REDUCTIONS = {**WAVEFORM, **VALUES, **VALUES_SWING}
 
 
@@ -146,9 +247,9 @@ def includes(deck: Path, data: bytes) -> list:
             re.findall(r'^\.include "([^$"][^"]*)"', text(data), re.M)]
 
 
-def bench_inputs(request_path, report):
-    """Read the grading request and verify the deck and local includes against klt's hashes."""
-    request_data = request_path.read_bytes()
+def bench_inputs(request_path, request_data, report):
+    """Verify the deck and local includes of the request whose bytes are ``request_data``
+    against klt's hashes and return the request with them."""
     request = json.loads(text(request_data))
     deck = request_path.parent / request["netlist"]
     relative = deck.relative_to(ROOT).as_posix()
@@ -178,6 +279,50 @@ def bench_inputs(request_path, report):
     return request, request_data, netlists
 
 
+# the keys a reduced copy of a bench's request may change: which points run and how they are sharded
+RUN_KEYS = frozenset(["corners", "batch"])
+
+
+def graded_request(run_request: Path | None, grading_path: Path) -> tuple[Path, bytes, bytes]:
+    """``(request path, its bytes, grading request bytes)`` for a run from ``run_request``.
+
+    A run request sits beside the bench's grading request and may differ from it in
+    ``corners`` and ``batch`` only: every other key must be equal, so the deck, the
+    measurements and the limits that grade its report are the bench's.  The grading
+    bytes are empty when the run request is the bench's own.  Each file is read once.
+    """
+    run_request = run_request.resolve() if run_request is not None else None
+    if run_request is None or run_request == grading_path.resolve():
+        return grading_path, grading_path.read_bytes(), b""
+
+    def strip(request):
+        return {k: v for k, v in request.items() if k not in RUN_KEYS}
+
+    if run_request.parent != grading_path.resolve().parent:
+        raise SystemExit(f"run request {run_request} is not beside {grading_path}")
+    request_data, grading_data = run_request.read_bytes(), grading_path.read_bytes()
+    if strip(json.loads(text(request_data))) != strip(json.loads(text(grading_data))):
+        raise SystemExit(f"run request {run_request} differs from {grading_path} beyond {sorted(RUN_KEYS)}")
+    return run_request, request_data, grading_data
+
+
+def process_name(process):
+    return process["name"] if isinstance(process, dict) else process
+
+
+def point_key(corner):
+    return process_name(corner["process"]), corner["temperature_c"], corner["supply_v"]["vdd"]
+
+
+def requested_points(request):
+    """Expand a run's explicit units or Cartesian grid into the recorder's PVT keys."""
+    corners = request["corners"]
+    if "units" in corners:
+        return {point_key(unit) for unit in corners["units"]}
+    processes = map(process_name, corners["process"])
+    return set(product(processes, corners["temperature_c"], corners["supply_v"]["vdd"]))
+
+
 def measurement_specs(request):
     """klt names step-local measurements as <step>.<name> in each corner."""
     specs = {m["name"]: m for m in request["measurements"]}
@@ -186,12 +331,13 @@ def measurement_specs(request):
     return specs
 
 
-def corner_measurements(corner, specs):
+def corner_measurements(corner, specs, *, regrade_limits=False):
     """Read required measurements in their declared units and apply the grading limits."""
     rows = corner.get("measurements", [])
     measured = {m["name"]: m for m in rows}
     if len(rows) != len(measured):
         raise ValueError("duplicate measurement")
+    accepted_statuses = ("pass", "fail") if regrade_limits else ("pass",)
     values, fails = {}, []
     for name, spec in specs.items():
         m = measured.get(name)
@@ -200,10 +346,16 @@ def corner_measurements(corner, specs):
         value = m.get("value")
         if value is not None and (type(value) not in (float, int) or not math.isfinite(value)):
             raise ValueError(f"invalid {name} value")
-        values[name] = value
         limits = spec.get("limits", {})
-        if (m.get("status") != "pass" or value is None
-                or ("min" in limits and value < limits["min"]) or ("max" in limits and value > limits["max"])):
+        missed_limit = value is not None and (("min" in limits and value < limits["min"])
+                                              or ("max" in limits and value > limits["max"]))
+        status = m.get("status")
+        if name in (DECISION_FLAG, DECISION_AMPLITUDE):
+            # klt reports a positive flag as a limit failure. Both maxima must still be measured.
+            if value is None or value < 0 or (status != "pass" and not (status == "fail" and missed_limit)):
+                raise ValueError(f"invalid {name} (status={status}, value={value})")
+        values[name] = value
+        if status not in accepted_statuses or value is None or missed_limit:
             fails.append(name)
     return values, fails
 
@@ -222,13 +374,13 @@ def linear_ranges(path: Path | None) -> tuple[dict, str, str]:
     data = path.read_bytes()
     report = json.loads(gzip.decompress(data))
     request_path = ROOT / "sim" / "ota" / "testbench" / "ota_range.request.json"
-    request, _, _ = bench_inputs(request_path, report)
+    request, _, _ = bench_inputs(request_path, request_path.read_bytes(), report)
     specs = measurement_specs(request)
     out = {}
     for c in report["corners"]:
         values, _ = corner_measurements(c, specs)
         node_range = range_eval.evaluate(values)["node_range_v"]
-        out[(c["process"], c["temperature_c"], c["supply_v"]["vdd"])] = dict.fromkeys(swing_eval.NODES, node_range)
+        out[point_key(c)] = dict.fromkeys(swing_eval.NODES, node_range)
     return out, path.name, sha(data)
 
 
@@ -241,6 +393,16 @@ def swing_figures(values, vdd, linear_range_v):
     return out
 
 
+def requested_corner_sections(request: dict):
+    """Yield each process definition with the section names it selects."""
+    corners = request.get("corners") or {}
+    processes = ([unit.get("process") for unit in corners["units"]]
+                 if "units" in corners else corners.get("process") or [None])
+    for process in processes:
+        sections = [process] if isinstance(process, str) else (process or {}).get("sections", [])
+        yield process, [section["section"] if isinstance(section, dict) else section for section in sections]
+
+
 def mim_sections(request: dict) -> list:
     """The MIM library sections a request selects, over all its process corners.
 
@@ -250,13 +412,10 @@ def mim_sections(request: dict) -> list:
     that instantiates a MIM.
     """
     found = set()
-    corners = list(request["corners"].get("process", [])) + [
-        u["process"] for u in request["corners"].get("units", [])]
-    for p in corners:
-        sections = p.get("sections", []) if isinstance(p, dict) else []
+    for process, sections in requested_corner_sections(request):
         mim = [s for s in sections if s.startswith("mimcap_")]
         if not mim:
-            raise ValueError(f"MIM instantiated, no mimcap_* section at corner {p}")
+            raise ValueError(f"MIM instantiated, no mimcap_* section at corner {process}")
         found.update(mim)
     return sorted(found)
 
@@ -264,6 +423,81 @@ def mim_sections(request: dict) -> list:
 def sha(data: bytes) -> str:
     """The digest of bytes already read: a record digests what it used, never a second read."""
     return hashlib.sha256(data).hexdigest()
+
+
+def verify_trip_acquisition(report, payload, request):
+    """Bind numeric trip observations to the cards in their generated corner decks."""
+    acquisition = {
+        "analysis": request["analysis"],
+        "measurements": [{key: m[key] for key in ("name", "unit", "spice")} for m in request["measurements"]],
+    }
+    if "comparator_trip_acquisition" in report:
+        if report["comparator_trip_acquisition"] != acquisition:
+            raise SystemExit("archived comparator_trip acquisition differs from the grading request")
+        return "verified against generated corner decks when archived"
+    if sha(json.dumps(report, sort_keys=True).encode()) == LEGACY_TRIP_REPORT:
+        if sha(json.dumps(acquisition, sort_keys=True).encode()) != LEGACY_TRIP_ACQUISITION:
+            raise SystemExit("legacy comparator_trip acquisition differs from the grading request")
+        return "matched to the original request by the pinned legacy report and acquisition digests"
+
+    expected_cards = [m["spice"] for m in acquisition["measurements"]]
+    analysis = acquisition["analysis"]
+    expected_tran = f"{analysis['kind']} {analysis['args']}"
+    for corner in report["corners"]:
+        if all(m.get("value") is None for m in corner.get("measurements", [])):
+            continue
+        path = (corner.get("artifacts") or {}).get("deck")
+        if not path:
+            raise SystemExit(f"{corner['corner_id']}: comparator_trip acquisition requires the generated corner deck")
+        try:
+            lines = [line.strip() for line in (payload.parent / path).read_text().splitlines()]
+        except OSError as exc:
+            raise SystemExit(f"{corner['corner_id']}: could not read the generated corner deck ({exc})") from exc
+        cards = [line for line in lines if re.match(r"^\.(?:meas|measure)\s", line, re.I)]
+        transients = [line for line in lines if re.match(r"^tran\s", line, re.I)]
+        if cards != expected_cards or transients != [expected_tran]:
+            raise SystemExit(f"{corner['corner_id']}: comparator_trip acquisition in the generated corner deck "
+                             "differs from the grading request")
+    report["comparator_trip_acquisition"] = acquisition
+    return "verified against generated corner decks"
+
+
+def shard_view(env):
+    """``(job ids, worker environments)`` of a report.
+
+    A split batch run reports one ``remote.fleet[]`` entry per shard, each with
+    its own ``worker_environment``, and ``remote.job_ids``; a single job keeps
+    them at the top of ``remote``.
+    """
+    remote = env.get("remote") or {}
+    fleet = [entry for entry in (remote.get("fleet") or []) if entry]
+    jobs = list(remote.get("job_ids") or [])
+    workers_ = [(entry.get("worker_environment") or {}) for entry in fleet]
+    if not jobs and remote.get("job_id"):
+        jobs = [remote["job_id"]]
+    if not workers_ and remote.get("worker_environment"):
+        workers_ = [remote["worker_environment"]]
+    return jobs, workers_
+
+
+def per_shard(values, render):
+    """``render(value)`` when every shard gives the same value, else each shard's own."""
+    texts = [render(v) for v in values]
+    if len(set(texts)) == 1:
+        return texts[0]
+    return "; ".join(f"shard {i}: {t}" for i, t in enumerate(texts))
+
+
+def read_report(report_path) -> tuple[Path, dict]:
+    """The klt sim report at ``report_path``, raw JSON or a ``.gz`` archive, and its path.
+
+    A report that is an error envelope holds no evidence to record and is refused.
+    """
+    payload = Path(report_path)
+    report = json.loads(gzip.decompress(payload.read_bytes()) if payload.suffix == ".gz" else payload.read_text())
+    if report.get("error"):
+        raise SystemExit(f"report is an error envelope: {report['error']}")
+    return payload, report
 
 
 def scrub(node):
@@ -277,9 +511,27 @@ def scrub(node):
     return node
 
 
-def main(block: str, report_path: str, range_report: Path | None = None, supersedes: str | None = None) -> int:
+def write_record(out: Path, rid: str, lines: list, report) -> None:
+    """Create record ``rid`` under ``out``: its archived report, then its Markdown ``lines``.
+
+    The archive ``<rid>.report.json.gz`` holds the scrubbed report as sorted
+    JSON compressed with a zero timestamp, so one interpreter gives the same
+    bytes for the same report.  Both files are created exclusively: an id already archived fails
+    there with ``FileExistsError``, before the Markdown is touched.
+    """
+    raw = gzip.compress(json.dumps(scrub(report), sort_keys=True).encode(), mtime=0)
+    with open(out / f"{rid}.report.json.gz", "xb") as fh:
+        fh.write(raw)
+    with open(out / f"{rid}.md", "x") as fh:
+        fh.write("\n".join(lines) + "\n")
+
+
+def main(block: str, report_path: str, range_report: Path | None = None, supersedes: str | None = None,
+          run_request: Path | None = None) -> int:
     folder = {"dac_sign": "modulator", "equiv_dc": "modulator", "equiv_tone": "modulator",
-              "equiv_dc_fine": "modulator", "swing_tone": "modulator"}.get(
+              "equiv_dc_fine": "modulator", "equiv_tone_half": "modulator",
+              **{bench: "modulator" for bench in SWING_DRIVES},
+              "comparator_trip": "comparator"}.get(
                   block, "ota" if block.startswith("ota_") else block)
     grid = GRIDS.get(block, GRID)
     bench = ROOT / "sim" / folder / "testbench"
@@ -287,23 +539,30 @@ def main(block: str, report_path: str, range_report: Path | None = None, superse
         ranges, range_name, range_digest = linear_ranges(range_report)
     elif range_report is not None:
         raise SystemExit("--range-report applies only to a swing bench")
-    payload = Path(report_path)
-    report = json.loads(gzip.decompress(payload.read_bytes()) if payload.suffix == ".gz" else payload.read_text())
-    if report.get("error"):
-        raise SystemExit(f"report is an error envelope: {report['error']}")
-    request_path = bench / f"{block}.request.json"
-    request, request_data, netlists = bench_inputs(request_path, report)
+    payload, report = read_report(report_path)
+    request_path, request_data, grading_data = graded_request(run_request, bench / f"{block}.request.json")
+    request, _, netlists = bench_inputs(request_path, request_data, report)
+    requested = requested_points(request)
     specs = measurement_specs(request)
+    trip = block == "comparator_trip"
+    if trip:
+        acquisition_source = verify_trip_acquisition(report, payload, request)
     points, problems, waves, incomplete = {}, [], {}, {}
     for c in report["corners"]:
-        key = (c["process"], c["temperature_c"], c["supply_v"]["vdd"])
+        key = point_key(c)
+        if key not in requested:
+            raise SystemExit(f"{c['corner_id']}: point {key} outside run request {request_path}")
         if key in points or key in incomplete:
             problems.append(f"duplicate point {c['corner_id']}")
         try:
-            values, fails = corner_measurements(c, specs)
+            values, fails = corner_measurements(c, specs, regrade_limits=trip)
             if block in VALUES_SWING and "capture_end_s" in fails:
                 required = specs["capture_end_s"]["limits"]["min"]
                 raise ValueError(f"capture_end_s={values['capture_end_s']} (requires {required} s)")
+            # a bench that thins its waveform is graded only on a capture the worker thinned as asked
+            decimate = request.get("options", {}).get("waveform_decimate")
+            if block in WAVEFORM and decimate is not None and c.get("waveform_decimate", 1) != decimate:
+                raise ValueError(f"waveform_decimate={c.get('waveform_decimate')} (requires {decimate})")
         except ValueError as exc:
             incomplete[key] = str(exc)
             problems.append(f"{c['corner_id']}: incomplete: {exc}")
@@ -321,6 +580,10 @@ def main(block: str, report_path: str, range_report: Path | None = None, superse
         elif block in VALUES:
             try:
                 values.update(VALUES[block][0](values))
+            except comparator_eval.MissingObservation as exc:
+                incomplete[key] = str(exc)
+                problems.append(f"{c['corner_id']}: incomplete: {exc}")
+                continue
             except ValueError as exc:
                 problems.append(f"{c['corner_id']}: no {block} figures ({exc})")
         elif block in VALUES_SWING:
@@ -332,12 +595,16 @@ def main(block: str, report_path: str, range_report: Path | None = None, superse
         if block in REDUCTIONS:
             for name, _, _, lo, hi in REDUCTIONS[block][1]:
                 v = values.get(name)
+                if v is None and name in OPTIONAL:
+                    continue  # unavailable; see OPTIONAL
                 if v is None or (lo is not None and v < lo) or (hi is not None and v > hi):
                     fails.append(name)
         fails = list(dict.fromkeys(fails))
-        if c.get("status") != "pass" and not fails:
+        status = c.get("status")
+        old_trip_limit = trip and status == "fail" and any(m.get("status") == "fail" for m in c["measurements"])
+        if status != "pass" and not fails and not old_trip_limit:
             problems.append(f"{c['corner_id']}: status {c.get('status')}")
-        if any(v is None for v in values.values()):
+        if any(v is None for n, v in values.items() if n not in OPTIONAL):
             problems.append(f"{c['corner_id']}: unmeasured value")
         points[key] = (values, fails, [d["code"] for d in c.get("diagnostics", [])])
     problems += [f"missing point {k}" for k in grid if k not in points and k not in incomplete]
@@ -374,30 +641,100 @@ def main(block: str, report_path: str, range_report: Path | None = None, superse
     prov = report.get("provenance", {})
     # what the worker ran, against the submitting host: equal PDK stamps and
     # an equal engine banner do not prove equal model closures or solver builds
-    worker = (env.get("remote") or {}).get("worker_environment") or {}
-    pdk_cmp = (worker.get("pdk_stamp_comparison") or {}).get("status")
-    build = worker.get("engine_build_comparison") or {}
+    jobs, shards = shard_view(env)
+    pdk_cmp = per_shard(shards, lambda w: (w.get("pdk_stamp_comparison") or {}).get("status") or "n/a") if shards else None
+    # a client that resolved an unstamped install records no version: the PDK that ran is then the worker's own stamp
+    pdk_version = (prov.get("pdk") or {}).get("version") or per_shard(
+        shards, lambda w: (w.get("pdk") or {}).get("stamp_text")) or None
+    build = (per_shard(shards, lambda w: f"banner {(w.get('engine_build_comparison') or {}).get('status')}, "
+                f"binary {(w.get('engine_build_comparison') or {}).get('digest')}") if shards else "")
+    requested_sections = {section for _, sections in requested_corner_sections(request) for section in sections}
+    mos = " / ".join("`typical` (tt)" if section == "typical" else f"`{section}`"
+                     for section in MOS_SECTIONS if section in requested_sections) or "none explicitly selected"
     mim = any("cap_mim" in text(data) for data in netlists.values())
-    selected = ", ".join(f"`{s}`" for s in mim_sections(request)) if mim else ""
-    if grid is SWING_GRID:
-        sections = f"{selected}, one section per point (the process name's suffix)"
-    else:
-        sections = (f"{selected} only, at every point of this record"
-                    if mim else "none (no capacitor model instantiated; bench loads are ideal)")
+    mim_summary = "none (no capacitor model instantiated; bench loads are ideal)"
+    if mim:
+        selected = mim_sections(request)
+        mim_summary = ", ".join(f"`{section}`" for section in selected)
+        if grid is GRID and len(selected) == 1:
+            mim_summary += " only, at every point of this record"
     kind = ("PVT" if grid is GRID else "PVT x MIM" if grid is SWING_GRID
             else "anchor-points" if grid is ANCHORS else "single-point")
+
+    def label(k):
+        return f"{k[0]}/{k[1]}C/{k[2]:.2f}V"
+
     head = [f"# {block} {kind} record {rid}", ""]
     if supersedes:
         head.append(f"- **Supersedes** {supersedes}")
     if block in VALUES_SWING:
-        head += ["- **Deck**: `sd_mod_fast` uses ideal phases. The comparison with `sd_mod` covers"
-                 " 120 post-reset clocks (29.30 µs) at three typical-MIM anchors, at DC and on the"
-                 " rising tone up to 0.293 V differential. In those captures the nominal anchor passes,"
-                 " the slow anchor has a 13 % differential x1 envelope error,"
-                 " and the fast anchor's x2 node envelopes differ by up to 33 %."
-                 " Equivalence at the 1.6 V peak and at other MIM sections"
-                 " remains unverified.",
+        if block in SWING_DC:
+            level = SWING_DC[block]
+            where = ("the row 2.7 endpoint, -2 dBFS; an endpoint of the 129 DC levels of"
+                     " spec row 2.9's B check" if abs(level) == SWING_DC_ENDPOINT_V else
+                     "one of the 129 DC levels of spec row 2.9's B check, between its endpoints"
+                     if level else "the centre of the 129 DC levels of spec row 2.9's B check")
+            drive = f"on a DC differential input of {level:+.1f} V ({where}), at its level from the reset release on"
+        else:
+            drive = (f"on the row 2.9 drive (a 1 kHz differential sine of 1.6 V peak) starting"
+                     f" {SWING_DRIVES[block]} at the reset release")
+        head += [f"- **Deck**: `sd_mod_fast` uses ideal phases, {drive}. Its"
+                 " comparison with `sd_mod` at the"
+                 " three typical-MIM anchors is in the `equiv_dc`, `equiv_tone`, `equiv_dc_fine`"
+                 " and, where one is recorded, `equiv_tone_half` records; `sim/README.md` states"
+                 " the windows they cover. Equivalence at other PVT points and at other MIM"
+                 " sections is not established.",
                  f"- **OTA range input**: `{range_name}` sha256 `{range_digest}`"]
+    if block in SWING_DECISION:
+        head.append("- **Decision probe**: the probe compares `q > VDD/2` with the sign of `x2`"
+                    " from 100 to 140 ns of each clock when `|x2|` exceeds 5 mV. A resolved decision"
+                    " requires a separate rail validity check and the input at the strobe."
+                    " `decision_error_flag` is the maximum windowed disagreement and"
+                    " `decision_error_max_abs_x2_v` is the maximum of that signal times `|x2|`."
+                    " These maxima give no count of individual clocks.")
+        flagged = [k for k in grid if k in points and points[k][0][DECISION_FLAG] > 0]
+        unmeasured = [k for k in grid if k not in points]
+        clean = len(grid) - len(unmeasured) - len(flagged)
+        summary = f"- **Late-window threshold disagreements by point**: {clean} without, {len(flagged)} with"
+        if flagged:
+            peak = max(flagged, key=lambda k: points[k][0][DECISION_AMPLITUDE])
+            amplitude = points[peak][0][DECISION_AMPLITUDE] * 1e3
+            summary += f" (maximum windowed `|x2|` {amplitude:.4g} mV at {label(peak)})"
+        summary += f", {len(unmeasured)} unmeasured or incomplete"
+        if 0 < len(unmeasured) <= 8:
+            summary += f" ({', '.join(label(k) for k in unmeasured)})"
+        head.append(summary)
+    if block == "equiv_tone_half":
+        # the acquisition is part of the figures: say what the capture holds
+        decimate = request["options"]["waveform_decimate"]
+        step_ns = float(request["analysis"]["args"].split()[3].rstrip("n"))
+        head += [f"- **Deck**: `sd_mod` (reference, transistor clock generator) beside `sd_mod_fast`"
+                 " (ideal phases) in one transient on the row 2.9 drive, a 1 kHz differential sine of"
+                 " 1.6 V peak from a rising zero crossing at the reset release, for the tone's first"
+                 f" half-wave: {equiv_eval.HALF_WAVE_CLOCKS} clocks"
+                 f" ({equiv_eval.HALF_WAVE_CLOCKS * equiv_eval.PERIOD_S * 1e6:g} µs) from reset"
+                 " through the peak to the next zero crossing. The waveform is decimated by"
+                 f" {decimate}: every {decimate}-th solver sample (largest step {step_ns:g} ns)"
+                 " leaves the fleet, so the envelopes, the strobe timing and the `x2` samples"
+                 f" about each strobe are taken at {decimate * step_ns:g} ns resolution; of the"
+                 " comparators' internal nodes only the tail nodes are exported."]
+    if trip:
+        head += ["- **Deck**: two `sd_comparator` instances share one input. DUT `a` takes the ideal"
+                 " 0.5 ns strobe of `comparator.spice`; DUT `b` takes `phi1` of `sd_clkgen` on the"
+                 " modulator benches' clock, loaded with 200 fF per output (the clkgen bench's load,"
+                 " not the modulator's switch gates). Each trial is two overdrive cycles at -0.3 V"
+                 " (`up`, prior decision 0) or +0.3 V (`dn`, prior decision 1), then two at one"
+                 " test level; `q` is read after the second overdrive cycle, the first test cycle"
+                 " (`trip`) and the second (`repeat`, a same-input prior). Levels step by 0.5 mV"
+                 " over -10 to +10 mV. `_hold_v` and `_reverse_v` bracket the first change of"
+                 " decision in trial order and `_transitions` counts every change; more than one"
+                 " makes the threshold ambiguous. `n/a` marks a side outside the tested levels"
+                 " (counted in `_open_sides`), and an offset or hysteresis bound that is ambiguous"
+                 " or needs such a side. A read between 0.1 and 0.9 VDD is unresolved. The input"
+                 " is an ideal source at VCM: the kickback of"
+                 " a regenerating latch onto the integrator is not in this bench, and the real-clock"
+                 " loop's decision errors (`equiv_dc`) are not bounded by it.",
+                 f"- **Acquisition** was {acquisition_source}."]
     coverage = f"{len(points)}/{len(grid)} points"
     if incomplete:
         coverage += f" graded, {len(incomplete)} incomplete"
@@ -405,19 +742,16 @@ def main(block: str, report_path: str, range_report: Path | None = None, superse
              f"- **Verdict**: {status} ({coverage}, {missed} with a missed limit, "
              f"{len(problems)} run problems)",
              "- **Evidence class**: transistor-level ngspice, pre-layout schematic netlist",
-             f"- **PDK**: gf180mcuD, `{json.dumps(prov.get('pdk', {}).get('version'))}`"
+             f"- **PDK**: gf180mcuD, `{json.dumps(pdk_version)}`"
              + (f" (worker stamp vs client: {pdk_cmp})" if pdk_cmp else ""),
              f"- **Simulator**: ngspice {env.get('engine_version')} on the {env.get('engine_host')} host"
-             + (f" (worker build vs client: banner {build.get('status')}, binary {build.get('digest')})"
-                if build else "")
+             + (f" (worker build vs client: {build})" if build else "")
              + f"; klt `{prov.get('klt_version') or prov.get('tool', {}).get('version')}`",
-             f"- **Batch job**: `{env.get('remote', {}).get('job_id')}`" if env.get("remote")
-             else "- **Batch job**: none (run locally)",
-             "- **Requested model sections**: MOS "
-              + ("`typical` (tt) / `ff` / `ss` / `fs` / `sf`" if grid is GRID or grid is SWING_GRID
-                 else "`typical` (tt) / `ss` / `ff`" if grid is ANCHORS else "`typical` (tt)")
-              + " from `libs.tech/ngspice/sm141064.ngspice` with `design.ngspice`; MIM: "
-              + (sections if grid is GRID or not mim else selected),
+             (f"- **Batch jobs**: " + ", ".join(f"`{j}`" for j in jobs) + f" ({len(jobs)} shards)"
+              if len(jobs) > 1 else f"- **Batch job**: `{jobs[0]}`" if jobs
+              else "- **Batch job**: none (run locally)"),
+             f"- **Requested model sections**: MOS {mos} from `libs.tech/ngspice/sm141064.ngspice`"
+             f" with `design.ngspice`; MIM: {mim_summary}",
               "- **Grid**: process x (-40, 27, 125) C x (2.97, 3.30, 3.63) V" if grid is GRID
               else "- **Grid**: process x (-40, 27, 125) C x (2.97, 3.30, 3.63) V x MIM (typical, ff, ss)"
               if grid is SWING_GRID
@@ -426,15 +760,17 @@ def main(block: str, report_path: str, range_report: Path | None = None, superse
               else "- **Grid**: one nominal point (typical/27C/3.30V); this is not PVT evidence",
               ""]
     lines += [f"- `{p.relative_to(ROOT)}` sha256 `{sha(data)}`" for p, data in netlists.items()]
-    lines += [f"- Grading request `{request_path.relative_to(ROOT)}` sha256 `{sha(request_data)}`"]
+    if grading_data:
+        lines += [f"- Grading request `{(bench / f'{block}.request.json').relative_to(ROOT)}` sha256 "
+                  f"`{sha(grading_data)}`; run request `{request_path.relative_to(ROOT)}` sha256 "
+                  f"`{sha(request_data)}` ({' and '.join(sorted(RUN_KEYS))} differ only)"]
+    else:
+        lines += [f"- Grading request `{request_path.relative_to(ROOT)}` sha256 `{sha(request_data)}`"]
     lines += ["", "## Limits", "", "| Figure | Unit | Min | Max |", "|---|---|---:|---:|"]
     lines += [f"| {n} | {u} | {'' if lo is None else f'{lo:g}'} | {'' if hi is None else f'{hi:g}'} |"
               for n, u, lo, hi in limits if lo is not None or hi is not None]
     lines += ["", "## Range over the grid", "", "| Figure | Unit | Min (point) | Max (point) |",
               "|---|---|---|---|"]
-
-    def label(k):
-        return f"{k[0]}/{k[1]}C/{k[2]:.2f}V"
 
     for n, u, s in columns:
         have = [(v[n] * s, k) for k, (v, _, _) in points.items() if v.get(n) is not None]
@@ -461,11 +797,7 @@ def main(block: str, report_path: str, range_report: Path | None = None, superse
         lines += ["", "## Waveform digests (not committed)", ""]
         lines += [f"- {k}: `{v}`" for k, v in sorted(waves.items())]
 
-    raw = gzip.compress(json.dumps(scrub(report), sort_keys=True).encode(), mtime=0)
-    with open(out / f"{rid}.report.json.gz", "xb") as fh:
-        fh.write(raw)
-    with open(out / f"{rid}.md", "x") as fh:
-        fh.write("\n".join(lines) + "\n")
+    write_record(out, rid, lines, report)
     print(f"{status}: sim/{folder}/records/{rid}.md")
     return 0 if status == "PASS" else 1
 
@@ -476,5 +808,7 @@ if __name__ == "__main__":
     parser.add_argument("report", help="klt report JSON or archived .report.json.gz")
     parser.add_argument("--range-report", type=Path, help="specific ota_range.report.json.gz for swing")
     parser.add_argument("--supersedes", metavar="NOTE", help="prior record and reason for this correction")
+    parser.add_argument("--request", type=Path, metavar="PATH",
+                        help="reduced copy of the bench's request the fleet ran (corners and batch differ only)")
     args = parser.parse_args()
-    sys.exit(main(args.bench, args.report, args.range_report, args.supersedes))
+    sys.exit(main(args.bench, args.report, args.range_report, args.supersedes, args.request))
