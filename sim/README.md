@@ -7,7 +7,7 @@ Testbenches and PVT corner results (ngspice).
 | `behavioral/` | ideal-loop model and its records (`behavioral/README.md`): `python3 -I sim/behavioral/modulator_check.py`, standard library only, no SPICE |
 | `analysis/` | waveform and spectrum reductions with unit tests: non-overlap deadtime, integrator settling, closed-loop DAC step, integrator swing (row 2.9), bitstream to PCM through the DR-0003 chain, coherent SNDR/ENOB/SFDR (DR-0001 §4), the join of a transient's two halves (`splice`), analytic 125 C noise budget (DR-0001 §3) |
 | `clkgen/`, `comparator/`, `ota/` | transistor-level benches (`testbench/`) and append-only 45-point records (`records/`), including the loaded OTA linear range that the row 2.9 swing check needs and the comparator trip-region brackets (`comparator_trip`) |
-| `modulator/` | closed-loop benches on the assembled modulator: DAC step sign (`sd_mod`, one nominal point), `sd_mod` against `sd_mod_fast` from reset (`equiv_*`, three anchor points, over 120-clock windows and over the row 2.9 tone's first half-wave: `equiv_dc`, `equiv_tone`, `equiv_dc_fine`, `equiv_tone_half`), the row 2.9 swing record (`swing_tone`, 135 PVT x MIM points, all captured through their endpoint, every one over the limit), swing with a late-window threshold probe at the drive's three start phases (`swing_decision`, `swing_peak_pos`, `swing_peak_neg`: three anchors each, near-peak for the two peak decks, and all 45 points at 2.97 V of each exact peak), at the drive's two DC endpoints (`swing_dc_pos`, `swing_dc_neg`: both endpoints at the three anchors), at zero input and at the sweep's two half-levels (`swing_dc_zero`, `swing_dc_p08`, `swing_dc_n08`: the -0.8 V level at the three anchors), at the two exact peaks at 3.30 V and 3.63 V (46 and 53 of 90 points each) and the PCM capture decks for the FFT record (`pcm_capture_*`, three anchors, one decision and the comparator's input per clock; the run of 2026-12-27 exceeded the job ceiling, so the record runs as two rounds: a head and state deck, then a tail deck restarted from that state; both rounds are recorded under `records/` as the `pcm_capture` record) |
+| `modulator/` | closed-loop benches on the assembled modulator: DAC step sign (`sd_mod`, one nominal point), `sd_mod` against `sd_mod_fast` from reset (`equiv_*`, three anchor points, over 120-clock windows and over the row 2.9 tone's first half-wave: `equiv_dc`, `equiv_tone`, `equiv_dc_fine`, `equiv_tone_half`), the row 2.9 swing record (`swing_tone`, 135 PVT x MIM points, all captured through their endpoint, every one over the limit), swing with a late-window threshold probe at the drive's three start phases (`swing_decision`, `swing_peak_pos`, `swing_peak_neg`: three anchors each, near-peak for the two peak decks, and all 45 points at 2.97 V of each exact peak), at the drive's two DC endpoints (`swing_dc_pos`, `swing_dc_neg`: both endpoints at the three anchors), at zero input and at the sweep's two half-levels (`swing_dc_zero`, `swing_dc_p08`, `swing_dc_n08`: the -0.8 V level at the three anchors), at the two exact peaks at 3.30 V and 3.63 V (60 (positive) and 75 (negative) of 90 points each) and the PCM capture decks for the FFT record (`pcm_capture_*`, three anchors, one decision and the comparator's input per clock; the run of 2026-12-27 exceeded the job ceiling, so the record runs as two rounds: a head and state deck, then a tail deck restarted from that state; both rounds are recorded under `records/` as the `pcm_capture` record) |
 | `harness/` | generic sim-harness-core scaffold (`harness/README.md`); not used by the benches above, because multi-corner grids go through `klt sim` |
 
 ## Running a sub-block bench
@@ -86,8 +86,8 @@ request's own shards do. The `_ondemand` copies
 the two units Spot reclaimed on 2026-12-28; nothing else differs. All are
 recorded with `--request`, as above.
 
-Each shard of the two peak decks at 3.30 V and 3.63 V that has no record
-yet is its own request, `swing_peak_<peak>_3v<30|63>_<shard>` (`<peak>` is
+Each shard of the two peak decks at 3.30 V and 3.63 V that a merged report
+did not collect is its own request, `swing_peak_<peak>_3v<30|63>_<shard>` (`<peak>` is
 `pos` or `neg`), narrowed to that shard's units in the per-supply
 request's order: `125c_a` 0-7, `125c_b` 8-15, `n40c_a` 16-23, `n40c_b`
 24-30, `27c_a` 31-37 and `27c_b` 38-44, with `batch.max_concurrent_jobs` 1.
@@ -632,12 +632,12 @@ The source-only test in `test_record_subblocks.py` measures the differential
 voltage at the reset edge in ngspice 47. It reads 0, +1.600 and −1.600 V
 for the three decks. Both exact peaks are recorded at all 45 points at
 2.97 V, including the slow anchor `ss/125C/2.97V` ("The peak start phases at
-2.97 V", below). Across 3.30 V and 3.63 V the records cover 46 (positive)
-and 53 (negative) of 90 points each ("The exact peaks at 3.30 V and 3.63 V").
-The positive peak at the fast anchor `ff/-40C/3.63V` is measured at 78.2 % of
-VDD and the negative peak at the nominal anchor `tt/27C/3.30V` at 83.5 %. The
-positive peak is pending at the nominal anchor and the negative peak at the
-fast anchor; the near-peak starts below are the only captures there.
+2.97 V", below). Across 3.30 V and 3.63 V the records cover 60 (positive)
+and 75 (negative) of 90 points each ("The exact peaks at 3.30 V and 3.63 V").
+Both exact peaks are measured at both anchors: at the fast anchor
+`ff/-40C/3.63V` the positive peak costs 78.2 % of VDD and the negative peak
+79.6 %, and at the nominal anchor `tt/27C/3.30V` the positive peak 83.5 %
+and the negative peak 83.5 %.
 
 **Archived near-peak starts.** The two peak decks used on 2026-12-27
 started the sine at its peak at time zero. At reset release it was
@@ -1281,24 +1281,29 @@ nominal anchor `typical/27C/3.30V` sits in each 3.30 V request's last shard
 (units 38-44). The two single-unit nominal requests submitted at 04:15 UTC
 (`klt-sim-45fa48bc0063`, `klt-sim-cc5e4cda32a2`) never launched and have
 reported `cancelled` since 05:15 UTC; this step cancelled nothing. The anchor
-is pending in `swing_peak_pos_3v30_27c_b` and `swing_peak_neg_3v30_27c_b`. The negative
-peak's copy ran as `klt-sim-c5e4512ab588` (launched 09:09 UTC) and is
-recorded; the positive peak's is pending. `swing_peak_neg_3v30_n40c_a` ran
-as `klt-sim-761ed651eb22` (launched 09:06 UTC) and is recorded.
+was still pending in `swing_peak_pos_3v30_27c_b` and `swing_peak_neg_3v30_27c_b`;
+both ran on 2026-12-28 (`klt-sim-bf182c52d043`, launched 09:57 UTC, and
+`klt-sim-c5e4512ab588`, 09:09 UTC) and are recorded, so the nominal anchor
+holds both exact peaks.
 
-**The positive peak at 3.30 V and 3.63 V: 46 points.** At 3.30 V
-([record](modulator/records/20261228-050517-c8f5bfe-swing_peak_pos.md), jobs
-`klt-sim-1533e214fa34`, `klt-sim-c10a73017d76` and `klt-sim-77c1a7ef9c4b`,
-launched 03:23 to 04:14 UTC, 2,550 to 2,743 s per unit) and at 3.63 V
+**The positive peak at 3.30 V and 3.63 V: 60 points.** At 3.30 V
+([first record](modulator/records/20261228-050517-c8f5bfe-swing_peak_pos.md),
+jobs `klt-sim-1533e214fa34`, `klt-sim-c10a73017d76` and
+`klt-sim-77c1a7ef9c4b`, launched 03:23 to 04:14 UTC, 2,550 to 2,743 s per
+unit; [units 38-44](modulator/records/20261228-104533-0fac132-swing_peak_pos.md),
+job `klt-sim-bf182c52d043`, launched 09:57 UTC, 2,542 to 2,622 s per unit)
+and at 3.63 V
 ([first record](modulator/records/20261228-050525-c8f5bfe-swing_peak_pos.md),
 jobs `klt-sim-a8055f27c51e` and `klt-sim-55c4b749fac5`, launched 03:24 and
 04:11 UTC, 2,571 to 2,689 s per unit;
 [units 24-30](modulator/records/20261228-090010-9ae5698-swing_peak_pos.md),
-job `klt-sim-a0d64193ff67`, launched 04:56 UTC, 2,539 to 2,632 s per unit).
-All 46 units reached 4.01 ms and none disagreed with its own `x2` by more
-than 5 mV in 16,384 clocks. The records grade 23, 16 and 7 of 135 points,
-mark 22 and 29 `lost_shard` in the first two, and fail row 2.9 at every
-point:
+job `klt-sim-a0d64193ff67`, launched 04:56 UTC, 2,539 to 2,632 s per unit;
+[units 31-37](modulator/records/20261228-111757-c71b20c-swing_peak_pos.md),
+job `klt-sim-62009b0ec808`, launched 10:31 UTC, 2670 to 2737 s per unit).
+All 60 units reached 4.01 ms and none disagreed with its own `x2` by more
+than 5 mV in 16,384 clocks. The records grade 23, 7, 16 and 7, 7 of 135 points,
+mark 22 and 29 `lost_shard` in the first and third, and fail row 2.9 at
+every point:
 
 | Point | `x1` (V) | `x1_vdd_frac` | `x1p` / `x1n` of range | `x2p` / `x2n` of range | Rising zero crossing, `x1_vdd_frac` | `idd_avg` (mA) |
 |---|---|---:|---|---|---:|---:|
@@ -1348,28 +1353,48 @@ point:
 | `typical_mimss/-40C/3.63V` | -1.417 to 1.303 | 78.1 % | 0.8242 / 0.8274 | 0.3037 / 0.3043 | 72.0 % | -0.654 |
 | `ss/27C/3.30V` | -1.351 to 1.23 | 81.9 % | 0.8877 / 0.8876 | 0.3137 / 0.3181 | 75.2 % | -0.6448 |
 | `ss/27C/3.63V` | -1.37 to 1.255 | 75.5 % | 0.7822 / 0.7824 | 0.2858 / 0.2852 | 69.2 % | -0.649 |
+| `ss_mimff/27C/3.63V` | -1.355 to 1.239 | 74.7 % | 0.7736 / 0.7742 | 0.2848 / 0.2895 | 68.4 % | -0.649 |
+| `ss_mimss/27C/3.63V` | -1.408 to 1.26 | 77.6 % | 0.8021 / 0.8058 | 0.2854 / 0.2818 | 70.0 % | -0.649 |
+| `fs/27C/3.63V` | -1.392 to 1.277 | 76.7 % | 0.7931 / 0.7959 | 0.3147 / 0.3159 | 70.5 % | -0.654 |
+| `fs_mimff/27C/3.63V` | -1.403 to 1.264 | 77.3 % | 0.7963 / 0.805 | 0.3188 / 0.3218 | 69.2 % | -0.654 |
+| `fs_mimss/27C/3.63V` | -1.405 to 1.282 | 77.4 % | 0.8 / 0.8028 | 0.3128 / 0.3105 | 71.1 % | -0.654 |
+| `sf/27C/3.63V` | -1.413 to 1.266 | 77.9 % | 0.7936 / 0.8137 | 0.3187 / 0.3154 | 70.1 % | -0.6549 |
+| `sf_mimff/27C/3.63V` | -1.374 to 1.253 | 75.7 % | 0.774 / 0.7888 | 0.3187 / 0.3181 | 69.5 % | -0.6549 |
+| `sf_mimss/27C/3.30V` | -1.414 to 1.271 | 85.7 % | 0.89 / 0.9061 | 0.3436 / 0.3431 | 77.3 % | -0.6503 |
+| `ff/27C/3.30V` | -1.395 to 1.27 | 84.6 % | 0.8763 / 0.8931 | 0.3792 / 0.3756 | 77.7 % | -0.6553 |
+| `ff_mimff/27C/3.30V` | -1.382 to 1.266 | 83.7 % | 0.8665 / 0.8852 | 0.3817 / 0.3847 | 77.0 % | -0.6553 |
+| `ff_mimss/27C/3.30V` | -1.408 to 1.282 | 85.3 % | 0.8852 / 0.9 | 0.3788 / 0.3739 | 78.1 % | -0.6553 |
+| `typical/27C/3.30V` | -1.377 to 1.256 | 83.5 % | 0.8816 / 0.8899 | 0.3469 / 0.3452 | 76.7 % | -0.6499 |
+| `typical_mimff/27C/3.30V` | -1.362 to 1.241 | 82.6 % | 0.8715 / 0.8809 | 0.3516 / 0.3476 | 75.9 % | -0.6499 |
+| `typical_mimss/27C/3.30V` | -1.414 to 1.275 | 85.7 % | 0.9031 / 0.9154 | 0.3466 / 0.3465 | 77.3 % | -0.6499 |
 
-The positive peak start costs 74.6 to 87.7 % of VDD over the 46 points,
+The positive peak start costs 74.6 to 87.7 % of VDD over the 60 points,
 `ff_mimss/-40C/3.30V` the widest, 6.0 to 8.8 points of VDD above the rising
 zero crossing at every point: 80.4 to 85.1 % at 3.30 V and 125 C, 83.2 to
-87.7 % at 3.30 V and -40 C, 74.6 to 77.5 % at 3.63 V and 125 C, 75.7 to
-80.2 % at 3.63 V and -40 C, 81.9 % at `ss/27C/3.30V` and 75.5 % at
-`ss/27C/3.63V`. Both `x1` nodes exceed the 70 % limit at every point. Of the
-92 node measurements, 23 exceed the full OTA linear range. The fractions are
-0.974 to 1.062 at 3.30 V and 125 C (`fs_mimss` the highest) and 0.782 to
-0.903 elsewhere. The `x2` nodes pass at every point (0.270 to 0.465), and
-the differential `x2` swing is 19.5 to 23.5 % of VDD (the 19.5 % is
-`ss_mimff/-40C/3.63V`; the earlier 19.4 % was the record's four-digit
-fraction rounded a second time). The supply current is the rising zero
-crossing's at every point (0.643 to 0.661 mA).
+87.7 % at 3.30 V and -40 C, 81.9 to 85.7 % at 3.30 V and 27 C, 74.6 to 77.5 %
+at 3.63 V and 125 C, 75.7 to 80.2 % at 3.63 V and -40 C and 74.7 to 77.9 % at
+3.63 V and 27 C. Both `x1` nodes exceed the 70 % limit at every point. Of the
+120 node measurements, 23 exceed the full OTA linear range. The fractions are
+0.974 to 1.062 at 3.30 V and 125 C (`fs_mimss` the highest) and 0.774 to 0.915
+elsewhere. The `x2` nodes pass at every point (0.271 to 0.465), and the
+differential `x2` swing is 19.5 to 23.5 % of VDD (the 19.5 % is
+`ss_mimff/-40C/3.63V`; the earlier 19.4 % was the record's four-digit fraction
+rounded a second time). The supply current is the rising zero crossing's at
+every point (0.643 to 0.661 mA). The positive peak is recorded at 30 of 45
+points at 3.30 V (units 16-23 and 31-37 pending) and at 30 of 45 points at
+3.63 V (units 0-7 and 38-44 pending). The nominal anchor `typical/27C/3.30V`
+costs 83.5 % of VDD, against 83.4 % for the archived near-peak start and 76.8 %
+for the rising zero crossing.
 
-**The negative peak at 3.30 V and 3.63 V: 53 points.** At 3.63 V
+**The negative peak at 3.30 V and 3.63 V: 75 points.** At 3.63 V
 ([first record](modulator/records/20261228-050517-c8f5bfe-swing_peak_neg.md),
 jobs `klt-sim-2b96644cb203` and `klt-sim-9cb27d0efe2f`, launched 03:21 and
 04:09 UTC, 2,564 to 2,661 s per unit;
 [units 31-37](modulator/records/20261228-090010-9ae5698-swing_peak_neg.md),
-job `klt-sim-16753113d087`, launched 04:59 UTC, 2,543 to 2,629 s per unit)
-and at 3.30 V
+job `klt-sim-16753113d087`, launched 04:59 UTC, 2,543 to 2,629 s per unit;
+[units 24-30](modulator/records/20261228-104535-0fac132-swing_peak_neg.md),
+job `klt-sim-aa49ab9eb414`, launched 09:59 UTC, 2,567 to 2,672 s per unit)
+and at 3.30 V, all 45 points
 ([units 8-15](modulator/records/20261228-072738-cbe390d-swing_peak_neg.md),
 job `klt-sim-b5b7fb243390`, launched 04:17 UTC, 2,516 to 2,686 s per unit;
 [units 24-30](modulator/records/20261228-090019-9ae5698-swing_peak_neg.md),
@@ -1377,20 +1402,32 @@ job `klt-sim-4daeefde2614`, launched 05:04 UTC, 2,556 to 2,629 s per unit;
 [units 16-23](modulator/records/20261228-095402-f7d350b-swing_peak_neg.md),
 job `klt-sim-761ed651eb22`, launched 09:06 UTC, 2,487 to 2,703 s per unit;
 [units 38-44](modulator/records/20261228-095405-f7d350b-swing_peak_neg.md),
-job `klt-sim-c5e4512ab588`, launched 09:09 UTC, 2,517 to 2,596 s per unit).
-All 53 units reached 4.01 ms and none disagreed with its own `x2` by more
+job `klt-sim-c5e4512ab588`, launched 09:09 UTC, 2,517 to 2,596 s per unit;
+[units 0-7](modulator/records/20261228-102523-0fac132-swing_peak_neg.md),
+job `klt-sim-926e4da6d35a`, launched 09:40 UTC, 2,546 to 2,660 s per unit;
+[units 31-37](modulator/records/20261228-104537-0fac132-swing_peak_neg.md),
+job `klt-sim-3fc5e3bd62b6`, launched 10:00 UTC, 2,513 to 2,587 s per unit).
+All 75 units reached 4.01 ms and none disagreed with its own `x2` by more
 than 5 mV in 16,384 clocks. The first record marks 29 `lost_shard`, and
 every record fails row 2.9 at every point:
 
 | Point | `x1` (V) | `x1_vdd_frac` | `x1p` / `x1n` of range | `x2p` / `x2n` of range | Rising zero crossing, `x1_vdd_frac` | `idd_avg` (mA) |
 |---|---|---:|---|---|---:|---:|
+| `ss/125C/3.30V` | -1.204 to 1.327 | 80.4 % | 1.02 / 1.011 | 0.4009 / 0.405 | 73.5 % | -0.647 |
 | `ss/125C/3.63V` | -1.222 to 1.371 | 75.5 % | 0.8829 / 0.8658 | 0.344 / 0.3482 | 67.9 % | -0.6506 |
+| `ss_mimff/125C/3.30V` | -1.198 to 1.336 | 81.0 % | 1.03 / 1.014 | 0.4115 / 0.4088 | 72.2 % | -0.647 |
 | `ss_mimff/125C/3.63V` | -1.207 to 1.33 | 73.3 % | 0.854 / 0.8422 | 0.3489 / 0.3492 | 67.1 % | -0.6506 |
+| `ss_mimss/125C/3.30V` | -1.216 to 1.34 | 81.2 % | 1.029 / 1.021 | 0.4016 / 0.3958 | 74.4 % | -0.647 |
 | `ss_mimss/125C/3.63V` | -1.24 to 1.359 | 74.9 % | 0.8713 / 0.8616 | 0.3462 / 0.3444 | 68.6 % | -0.6506 |
+| `fs/125C/3.30V` | -1.235 to 1.358 | 82.3 % | 1.031 / 1.021 | 0.4393 / 0.4368 | 75.5 % | -0.6515 |
 | `fs/125C/3.63V` | -1.25 to 1.397 | 77.0 % | 0.8684 / 0.8488 | 0.3635 / 0.3677 | 69.4 % | -0.6554 |
+| `fs_mimff/125C/3.30V` | -1.221 to 1.368 | 82.9 % | 1.043 / 1.024 | 0.4394 / 0.4421 | 74.6 % | -0.6515 |
 | `fs_mimff/125C/3.63V` | -1.235 to 1.381 | 76.1 % | 0.8596 / 0.8384 | 0.3663 / 0.3704 | 68.5 % | -0.6554 |
+| `fs_mimss/125C/3.30V` | -1.253 to 1.371 | 83.1 % | 1.04 / 1.031 | 0.4367 / 0.4321 | 76.3 % | -0.6515 |
 | `fs_mimss/125C/3.63V` | -1.265 to 1.41 | 77.7 % | 0.8756 / 0.8574 | 0.3647 / 0.3646 | 70.1 % | -0.6554 |
+| `sf/125C/3.30V` | -1.237 to 1.356 | 82.2 % | 0.9949 / 0.9725 | 0.4249 / 0.4222 | 75.3 % | -0.6522 |
 | `sf/125C/3.63V` | -1.246 to 1.368 | 75.4 % | 0.875 / 0.8529 | 0.3797 / 0.3836 | 69.2 % | -0.6562 |
+| `sf_mimff/125C/3.30V` | -1.216 to 1.365 | 82.7 % | 1.006 / 0.9747 | 0.4242 / 0.4288 | 74.5 % | -0.6522 |
 | `sf_mimff/125C/3.63V` | -1.239 to 1.353 | 74.6 % | 0.8673 / 0.842 | 0.3865 / 0.3832 | 68.9 % | -0.6562 |
 | `sf_mimss/125C/3.30V` | -1.246 to 1.369 | 83.0 % | 1.004 / 0.9826 | 0.4167 / 0.4161 | 76.1 % | -0.6522 |
 | `ff/125C/3.30V` | -1.26 to 1.403 | 85.1 % | 1.021 / 0.9866 | 0.4601 / 0.4592 | 76.9 % | -0.6569 |
@@ -1417,18 +1454,32 @@ every record fails row 2.9 at every point:
 | `sf_mimss/-40C/3.30V` | -1.291 to 1.407 | 85.3 % | 0.8668 / 0.8581 | 0.3183 / 0.3103 | 78.5 % | -0.6492 |
 | `sf_mimss/-40C/3.63V` | -1.292 to 1.417 | 78.1 % | 0.8226 / 0.8147 | 0.302 / 0.3018 | 71.8 % | -0.6545 |
 | `ff/-40C/3.30V` | -1.296 to 1.41 | 85.5 % | 0.8787 / 0.8668 | 0.354 / 0.35 | 78.8 % | -0.6547 |
+| `ff/-40C/3.63V` | -1.301 to 1.444 | 79.6 % | 0.8579 / 0.8397 | 0.345 / 0.3437 | 72.2 % | -0.6604 |
 | `ff_mimff/-40C/3.30V` | -1.282 to 1.421 | 86.1 % | 0.8892 / 0.8696 | 0.3587 / 0.3569 | 77.9 % | -0.6547 |
+| `ff_mimff/-40C/3.63V` | -1.282 to 1.405 | 77.4 % | 0.8321 / 0.8194 | 0.3447 / 0.3471 | 71.1 % | -0.6604 |
 | `ff_mimss/-40C/3.30V` | -1.308 to 1.447 | 87.7 % | 0.9031 / 0.8871 | 0.3524 / 0.3518 | 79.5 % | -0.6547 |
+| `ff_mimss/-40C/3.63V` | -1.307 to 1.431 | 78.8 % | 0.8462 / 0.836 | 0.3376 / 0.3393 | 72.2 % | -0.6604 |
 | `typical/-40C/3.30V` | -1.272 to 1.419 | 86.0 % | 0.8823 / 0.8755 | 0.3158 / 0.319 | 77.7 % | -0.6488 |
+| `typical/-40C/3.63V` | -1.291 to 1.431 | 78.8 % | 0.8378 / 0.8296 | 0.306 / 0.3067 | 71.2 % | -0.654 |
 | `typical_mimff/-40C/3.30V` | -1.256 to 1.38 | 83.6 % | 0.8566 / 0.8524 | 0.318 / 0.3218 | 76.9 % | -0.6488 |
+| `typical_mimff/-40C/3.63V` | -1.276 to 1.392 | 76.7 % | 0.8131 / 0.8088 | 0.3085 / 0.3094 | 70.4 % | -0.654 |
 | `typical_mimss/-40C/3.30V` | -1.282 to 1.431 | 86.7 % | 0.8893 / 0.883 | 0.3143 / 0.3173 | 78.5 % | -0.6488 |
+| `typical_mimss/-40C/3.63V` | -1.303 to 1.417 | 78.1 % | 0.8274 / 0.8242 | 0.3043 / 0.3037 | 72.0 % | -0.654 |
 | `ss/27C/3.30V` | -1.23 to 1.351 | 81.9 % | 0.8876 / 0.8877 | 0.3181 / 0.3239 | 75.2 % | -0.6448 |
+| `ss/27C/3.63V` | -1.244 to 1.396 | 76.9 % | 0.7992 / 0.795 | 0.2832 / 0.2869 | 69.2 % | -0.649 |
+| `ss_mimff/27C/3.30V` | -1.221 to 1.336 | 80.9 % | 0.8772 / 0.8777 | 0.3208 / 0.3194 | 74.3 % | -0.6448 |
 | `ss_mimff/27C/3.63V` | -1.231 to 1.381 | 76.1 % | 0.791 / 0.7863 | 0.2865 / 0.2888 | 68.4 % | -0.649 |
+| `ss_mimss/27C/3.30V` | -1.243 to 1.365 | 82.7 % | 0.8965 / 0.8969 | 0.3164 / 0.3175 | 76.0 % | -0.6448 |
 | `ss_mimss/27C/3.63V` | -1.26 to 1.408 | 77.6 % | 0.8058 / 0.8021 | 0.2818 / 0.2854 | 70.0 % | -0.649 |
+| `fs/27C/3.30V` | -1.259 to 1.379 | 83.6 % | 0.9017 / 0.9007 | 0.3511 / 0.3489 | 76.8 % | -0.6495 |
 | `fs/27C/3.63V` | -1.277 to 1.392 | 76.7 % | 0.7959 / 0.7931 | 0.3159 / 0.3147 | 70.5 % | -0.654 |
+| `fs_mimff/27C/3.30V` | -1.244 to 1.389 | 84.2 % | 0.9107 / 0.9049 | 0.3533 / 0.3528 | 75.8 % | -0.6495 |
 | `fs_mimff/27C/3.63V` | -1.264 to 1.403 | 77.3 % | 0.805 / 0.7963 | 0.3218 / 0.3188 | 69.2 % | -0.654 |
+| `fs_mimss/27C/3.30V` | -1.266 to 1.392 | 84.4 % | 0.9098 / 0.9094 | 0.3446 / 0.3446 | 77.6 % | -0.6495 |
 | `fs_mimss/27C/3.63V` | -1.282 to 1.405 | 77.4 % | 0.8028 / 0.8 | 0.3105 / 0.3128 | 71.1 % | -0.654 |
+| `sf/27C/3.30V` | -1.254 to 1.376 | 83.4 % | 0.8804 / 0.8676 | 0.345 / 0.3427 | 76.6 % | -0.6503 |
 | `sf/27C/3.63V` | -1.264 to 1.388 | 76.5 % | 0.7961 / 0.7828 | 0.3149 / 0.316 | 70.1 % | -0.6549 |
+| `sf_mimff/27C/3.30V` | -1.235 to 1.361 | 82.5 % | 0.872 / 0.857 | 0.344 / 0.3455 | 75.7 % | -0.6503 |
 | `sf_mimff/27C/3.63V` | -1.253 to 1.374 | 75.7 % | 0.7888 / 0.774 | 0.3171 / 0.3193 | 69.5 % | -0.6549 |
 | `sf_mimss/27C/3.30V` | -1.271 to 1.414 | 85.7 % | 0.9061 / 0.89 | 0.3423 / 0.3426 | 77.3 % | -0.6503 |
 | `ff/27C/3.30V` | -1.27 to 1.395 | 84.6 % | 0.8931 / 0.8763 | 0.3755 / 0.3792 | 77.7 % | -0.6553 |
@@ -1438,47 +1489,50 @@ every record fails row 2.9 at every point:
 | `typical_mimff/27C/3.30V` | -1.241 to 1.362 | 82.6 % | 0.8809 / 0.8715 | 0.3503 / 0.3516 | 75.9 % | -0.6499 |
 | `typical_mimss/27C/3.30V` | -1.269 to 1.389 | 84.2 % | 0.8972 / 0.8898 | 0.3455 / 0.3434 | 77.3 % | -0.6499 |
 
-The negative peak start costs 73.3 to 87.7 % of VDD over the 53 points,
-5.7 to 8.6 points of VDD above the rising zero crossing at every point: 81.3
-to 85.1 % at 3.30 V and 125 C, 83.2 to 87.7 % at 3.30 V and -40 C, 81.9 to
+The negative peak start costs 73.3 to 87.7 % of VDD over the 75 points,
+5.7 to 8.8 points of VDD above the rising zero crossing at every point: 80.4
+to 85.1 % at 3.30 V and 125 C, 83.2 to 87.7 % at 3.30 V and -40 C, 80.9 to
 85.7 % at 3.30 V and 27 C, 73.3 to 77.7 % at 3.63 V and 125 C, 76.6 to
-78.3 % at 3.63 V and -40 C and 75.7 to 77.6 % at 3.63 V and 27 C. Both `x1`
-nodes exceed the 70 % limit at every point. Of the 106 node measurements, 8
-exceed the full OTA linear range. The fractions are 0.974 to 1.041 at
-3.30 V and 125 C, 0.840 to 0.903 at 3.30 V and -40 C, 0.872 to 0.906 at
+79.6 % at 3.63 V and -40 C and 75.7 to 77.6 % at 3.63 V and 27 C. Both `x1`
+nodes exceed the 70 % limit at every point. Of the 150 node measurements,
+21 exceed the full OTA linear range. The fractions are 0.972 to 1.043 at
+3.30 V and 125 C, 0.840 to 0.903 at 3.30 V and -40 C, 0.857 to 0.911 at
 3.30 V and 27 C and 0.774 to 0.883 at 3.63 V. The `x2` nodes pass at every
 point (0.272 to 0.465), and the differential `x2` swing is 19.4 to 23.4 %
-of VDD. The supply current is the rising zero crossing's (0.643 to 0.657 mA).
-At 3.30 V the negative peak is now recorded at 37 of 45 points; units 0-7
-(`swing_peak_neg_3v30_125c_a`) are pending. The nominal anchor
-`typical/27C/3.30V` costs 83.5 % of VDD, against 83.4 % for the archived
-near-peak start and 76.8 % for the rising zero crossing.
+of VDD. The supply current is the rising zero crossing's (0.643 to
+0.660 mA). The negative peak is complete at 3.30 V (all 45 points) and
+recorded at 30 of 45 at 3.63 V (units 8-15 and 38-44 pending). The nominal
+anchor `typical/27C/3.30V` costs 83.5 % of VDD, against 83.4 % for the
+archived near-peak start and 76.8 % for the rising zero crossing; the fast
+anchor `ff/-40C/3.63V` 79.6 %, against 79.5 % and 72.0 %.
 
 **The two peaks against each other at 3.30 V and 3.63 V.** Both peaks are
-measured at 23 points (seven at 125 C and eight at -40 C on 3.30 V, eight at
--40 C on 3.63 V). At 19 the differential `x1` extrema mirror within 1.4 mV
-and `x1_vdd_frac` is the same to a tenth of a point; at
-`typical/125C/3.30V`, `typical_mimss/-40C/3.30V`, `fs_mimss/-40C/3.63V` and
-`ss_mimff/-40C/3.63V` they differ by 24.7 to 25.2 mV, 1.4 to 1.5 points of
-VDD, with the positive start the wider at two of the four. The node voltages
-follow the same pattern (within 0.7 mV at the 19, 13.7 to 14.9 mV at the
-other four), as at 2.97 V. The two peaks are now measured at the same seven
--40 C points on 3.30 V: six mirror within 0.5 mV, and the negative start at
-`typical_mimss/-40C/3.30V` is 1.5 points of VDD the wider.
+measured at 52 points (15 at 125 C, 21 at -40 C and 16 at 27 C). At 33 the
+differential `x1` extrema mirror within 1.4 mV and `x1_vdd_frac` is the same to
+a tenth of a point. At `ss_mimss/125C/3.30V`, `typical/-40C/3.63V` and
+`typical/27C/3.30V` they differ by 4.1 to 10.9 mV with the same `x1_vdd_frac`
+to a tenth of a point. At the other 16 they differ by 24.4 to 26.0 mV, 1.4 to
+1.5 points of VDD, with the positive start the wider at nine and the negative
+start at seven. The `x1` node voltages, each compared with the other start's
+opposite node, follow the same pattern (at most 0.75 mV apart at the 33, 2.0 to
+5.5 mV at the three, 13.6 to 15.6 mV at the other 16). The `x2` node voltages,
+compared the same way, mirror less closely: up to 7.8 mV apart at the 33, 1.0
+to 3.7 mV at the three and 8.8 to 12.3 mV at the other 16. As at 2.97 V, the
+differential `x1` mirror is not a statement about every node voltage.
 
-**What the supplies show.** The peak start costs about the same swing in
-volts at every supply: `x1` is 2.65 to 2.81 Vpp at 3.30 V and 125 C, 2.75 to
-2.89 Vpp at 3.30 V and -40 C, 2.66 to 2.82 Vpp at 3.63 V and 125 C, 2.75 to
-2.91 Vpp at 3.63 V and -40 C, 2.70 to 2.83 Vpp at 3.30 V and 27 C and 2.74
-to 2.82 Vpp at 3.63 V and 27 C, against 2.53 to 2.87 Vpp at 2.97 V. Its share of VDD therefore falls with the supply, from
-85.3 to 96.8 % at 2.97 V to 73.3 to 87.7 % here, and its margin over the
-rising zero crossing from 7.2 to 9.7 points to 5.7 to 8.8. The OTA's range
-grows faster than the node swing (0.72 to 1.21 Vpp at 2.97 V, 1.31 to
-1.76 Vpp at 3.30 V and above), so the `x1` node fractions fall from 1.139
-to 1.891 at 2.97 V to 0.774 to 1.062 here, and the `x2` nodes come under
-their limit. Both row 2.9 metrics still miss at every one of the 99
-points, so the exact peaks fail row 2.9 at all 189 points measured of 270;
-the other 81 are pending.
+**What the supplies show.** The peak start costs about the same swing in volts
+at every supply: `x1` is 2.65 to 2.81 Vpp at 3.30 V and 125 C, 2.75 to 2.89 Vpp
+at 3.30 V and -40 C, 2.67 to 2.83 Vpp at 3.30 V and 27 C, 2.66 to 2.82 Vpp at
+3.63 V and 125 C, 2.75 to 2.91 Vpp at 3.63 V and -40 C and 2.71 to 2.83 Vpp at
+3.63 V and 27 C, against 2.53 to 2.87 Vpp at 2.97 V. Its share of VDD therefore
+falls with the supply, from 85.3 to 96.8 % at 2.97 V to 73.3 to 87.7 % here,
+and its margin over the rising zero crossing from 7.2 to 9.7 points to 5.7 to
+8.8. The OTA's range grows faster than the node swing (0.72 to 1.21 Vpp at
+2.97 V, 1.31 to 1.76 Vpp at 3.30 V and above), so the `x1` node fractions fall
+from 1.139 to 1.891 at 2.97 V to 0.774 to 1.062 here, and the `x2` nodes come
+under their limit. Both row 2.9 metrics still miss at every one of the 135
+points, so the exact peaks fail row 2.9 at all 225 points measured of 270; the
+other 45 are pending.
 
 ## The FFT record (`pcm_capture_*`)
 
@@ -1891,16 +1945,15 @@ transistor clock generator. The short overlap with `sd_mod` is characterized abo
   `swing_peak_neg`, 85.3 to 95.5 % and 85.3 to 96.8 % of VDD, every point
   over the `x1` node limit) and at both DC endpoints' three anchors
   (`swing_dc_pos`, `swing_dc_neg`), none with a late-window disagreement.
-  At 3.30 V and 3.63 V the exact peaks are captured at 46 (positive) and 53
+  At 3.30 V and 3.63 V the exact peaks are captured at 60 (positive) and 75
   (negative) of 90 points each, 73.3 to 87.7 % of VDD, every point over the
-  `x1` node limit, none with a late-window disagreement; the positive peak
-  at the fast anchor and the negative peak at the nominal anchor are among
-  them. The zero-input and
+  `x1` node limit, none with a late-window disagreement; both exact peaks
+  are measured at the fast and the nominal anchor. The zero-input and
   half-level DC decks (`swing_dc_zero`, `swing_dc_p08`, `swing_dc_n08`) are
   committed, and the -0.8 V level is recorded at the three anchors (64.3 to
   70.8 % of VDD, the fast anchor inside every limit); `swing_dc_zero` and
   `swing_dc_p08` have no record. The other 126 DC levels, zero input over more
-  than 1,024 clocks, the other 81 exact-peak points at 3.30 V and 3.63 V, the
+  than 1,024 clocks, the other 45 exact-peak points at 3.30 V and 3.63 V, the
   DC endpoints and the half-levels at the other 132 points, and probe coverage
   at the other PVT points and the other MIM sections are pending. The
   FFT record is the preliminary three-anchor evidence (512 words, typical

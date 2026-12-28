@@ -504,7 +504,7 @@ class SwingDecisionProbeTest(RecorderFixture):
         shards = {name: (first, last, temperatures) for name, first, last, temperatures in self.SHARDS}
         inventory = {
             "swing_peak_neg": {"3v30": ("125c_a", "125c_b", "n40c_a", "n40c_b", "27c_a", "27c_b"),
-                               "3v63": ("125c_a", "n40c_b", "27c_a", "27c_b")},
+                               "3v63": ("125c_a", "125c_b", "n40c_b", "27c_a", "27c_b")},
             "swing_peak_pos": {"3v30": ("n40c_a", "27c_a", "27c_b"),
                                "3v63": ("125c_a", "n40c_b", "27c_a", "27c_b")},
         }
