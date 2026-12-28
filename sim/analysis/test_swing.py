@@ -21,6 +21,18 @@ def measured(corner):
     return {m["name"]: m["value"] for m in corner["measurements"]}
 
 
+def x1_vdd_percent(corner):
+    values = measured(corner)
+    swing = 2 * max(abs(values["x1_min"]), abs(values["x1_max"]))
+    return 100 * swing / corner["supply_v"]["vdd"]
+
+
+def ota_node_ranges(sim, report_name):
+    record = sim / "ota/records" / report_name.replace(".report.json.gz", ".md")
+    return {(c["process"], c["temperature_c"], c["supply_v"]["vdd"]):
+            range_eval.evaluate(measured(c))["node_range_v"] for c in report_corners(record)}
+
+
 def names(text):
     return re.findall(r"`(\w+)`", text)
 
@@ -58,11 +70,8 @@ class SwingTest(unittest.TestCase):
                 currents_ua.append(-1e6 * values["idd_avg"])
 
         # one range per PVT point serves every MIM section
-        self.assertEqual(len(range_inputs), 1)
-        ranges = {}
-        for corner in report_corners(sim / "ota/records" / range_inputs.pop().replace(".report.json.gz", ".md")):
-            key = (corner["process"], corner["temperature_c"], corner["supply_v"]["vdd"])
-            ranges[key] = range_eval.evaluate(measured(corner))["node_range_v"]
+        range_name, = range_inputs
+        ranges = ota_node_ranges(sim, range_name)
         node_ranges = []
         under_vdd_limit = set()
         x2_misses = {}
@@ -113,6 +122,78 @@ class SwingTest(unittest.TestCase):
             claimed[corner_id.replace("/125C/2.97V", "/2.970V/125C")] = {node}
         self.assertEqual(claimed, x2_misses)
         self.assertEqual(count, WORDS[len(x2_misses)])
+
+    def test_exact_peak_coverage_matches_the_linked_reports(self):
+        sim = Path(__file__).resolve().parents[1]
+        readme = (sim / "README.md").read_text()
+        crossing = readme.split("**Captures through their endpoint", 1)[1].split("| Batch job |", 1)[0]
+        rising = {c["corner_id"]: x1_vdd_percent(c)
+                  for record in re.findall(r"\((modulator/records/[^)]+-swing_tone\.md)\)", crossing)
+                  for c in report_corners(sim / record)}
+        section = readme.split("**The exact peaks at 3.30 V and 3.63 V.**", 1)[1].split("## The FFT record", 1)[0]
+        counts = {}
+        for phase, suffix in (("positive", "pos"), ("negative", "neg")):
+            peak = section.split(f"**The {phase} peak at 3.30 V and 3.63 V:", 1)[1].split("\n**", 1)[0]
+            records = re.findall(rf"\((modulator/records/[^)]+-swing_peak_{suffix}\.md)\)", peak)
+            request = json.loads((sim / f"modulator/testbench/swing_peak_{suffix}.request.json").read_text())
+            endpoint = next(m for m in request["measurements"] if m["name"] == "capture_end_s")
+            points = {}
+            margins = []
+            x1_fractions = []
+            for record in records:
+                range_name, = re.findall(r"`([^`]+-ota_range\.report\.json\.gz)`", (sim / record).read_text())
+                ranges = ota_node_ranges(sim, range_name)
+                for corner in report_corners(sim / record):
+                    values = measured(corner)
+                    end = values["capture_end_s"]
+                    if end is None or end < endpoint["limits"]["min"]:
+                        continue
+                    process, temp, vdd = corner["process"], corner["temperature_c"], corner["supply_v"]["vdd"]
+                    point = f"{process}/{temp}C/{vdd:.2f}V"
+                    self.assertNotIn(point, points)
+                    percent = x1_vdd_percent(corner)
+                    baseline = rising[corner["corner_id"]]
+                    points[point] = (f"{percent:.1f} %", f"{baseline:.1f} %")
+                    margins.append(percent - baseline)
+                    node_range = ranges[(process.split("_")[0], temp, vdd)]
+                    for node in ("x1p", "x1n"):
+                        swing = 2 * max(abs(values[f"{node}_{extreme}"] - swing_eval.VCM_V)
+                                        for extreme in ("min", "max"))
+                        x1_fractions.append(swing / node_range)
+            rows = [line.split("|") for line in peak.splitlines() if line.startswith("| `")]
+            self.assertCountEqual([row[1].strip(" `") for row in rows], points)
+            for row in rows:
+                point = row[1].strip(" `")
+                self.assertEqual((row[3].strip(), row[6].strip()), points[point], point)
+            self.assertNotIn("ff/-40C/3.63V", points)
+            self.assertNotIn("typical/27C/3.30V", points)
+            counts[phase] = len(points)
+            self.assertGreater(min(x1_fractions), swing_eval.LIMIT)
+            peak_prose = " ".join(peak.split())
+            self.assertIn(f"{min(margins):.1f} to {max(margins):.1f} points of VDD", peak_prose)
+            self.assertIn("Both `x1` nodes exceed the 70 % limit at every point.", peak_prose)
+            over_range = sum(fraction > 1.0 for fraction in x1_fractions)
+            self.assertIn(f"Of the {len(x1_fractions)} node measurements, {over_range} exceed "
+                          "the full OTA linear range.", peak_prose)
+
+        prose = " ".join(readme.split())
+        start = prose.split("**Exact peaks at reset release.**", 1)[1].split("**Archived near-peak starts.**", 1)[0]
+        summary = prose.split("## What these records do not cover", 1)[1]
+        coverage = f"{counts['positive']} (positive) and {counts['negative']} (negative) of 90 points each"
+        self.assertIn(coverage, start)
+        self.assertIn("Both exact peaks are pending at the nominal anchor `tt/27C/3.30V` "
+                      "and the fast anchor `ff/-40C/3.63V`", start)
+        self.assertIn(coverage, summary)
+        self.assertIn(f"the other {180 - sum(counts.values())} exact-peak points", summary)
+
+    def test_dc_half_level_summary_includes_all_three_anchors(self):
+        sim = Path(__file__).resolve().parents[1]
+        readme = (sim / "README.md").read_text()
+        record, = re.findall(r"\((modulator/records/[^)]+-swing_dc_n08\.md)\)", readme)
+        percentages = [x1_vdd_percent(corner) for corner in report_corners(sim / record)]
+        self.assertEqual(len(percentages), 3)
+        summary = " ".join(readme.split("## What these records do not cover", 1)[1].split())
+        self.assertIn(f"{min(percentages):.1f} to {max(percentages):.1f} % of VDD", summary)
 
     def test_endpoint_measures_elapsed_time_through_the_last_requested_clock(self):
         path = Path(__file__).resolve().parents[1] / "modulator/testbench/swing_tone.request.json"

@@ -24,9 +24,9 @@ class MimSectionsTest(unittest.TestCase):
     def test_explicit_units_are_read_too(self):
         r = {"corners": {"units": [
             {"process": {"name": "typical", "sections": ["typical", "mimcap_typical"]}},
-            {"process": "ss", "sections": None}]}}
-        del r["corners"]["units"][1]["sections"]
-        r["corners"]["units"][1]["process"] = {"name": "ss", "sections": ["ss", "mimcap_ss"]}
+            {"process": {"name": "ss", "sections": [
+                "ss", {"lib": "libs.tech/ngspice/sm141064.ngspice", "section": "mimcap_ss"}]}},
+        ]}}
         self.assertEqual(mim_sections(r), ["mimcap_ss", "mimcap_typical"])
 
 

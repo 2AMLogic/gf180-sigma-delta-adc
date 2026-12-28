@@ -19,8 +19,10 @@ point and the ``equiv_*`` benches three anchor points, not a PVT grid; the
 ``swing_*`` benches are the 45 PVT points at each of the three MIM sections,
 ``swing_tone`` and ``swing_decision`` on the row 2.9 drive from a rising zero
 crossing, ``swing_peak_pos`` and ``swing_peak_neg`` from its two peaks, and
-``swing_dc_pos`` and ``swing_dc_neg`` at its two DC endpoints (+1.6 V and
--1.6 V differential).  The decks of the last five also compare the latch
+the ``swing_dc_*`` benches on DC differential input: ``swing_dc_pos`` and
+``swing_dc_neg`` at its two endpoints (+1.6 V and -1.6 V), ``swing_dc_zero``
+at zero input and ``swing_dc_p08`` and ``swing_dc_n08`` halfway from zero to
+each endpoint.  The decks of the last eight also compare the latch
 threshold with the sign of the deck's own ``x2`` in the hold window of each
 clock.
 ``equiv_tone_half`` grades the first 2048 clocks of the row 2.9 drive from a
@@ -28,13 +30,12 @@ decimated waveform and refuses a capture the worker did not decimate as its
 request asks.
 ``swing_tone`` uses the newest ``ota_range.report.json.gz`` by default;
 pass ``--range-report PATH`` to replay a specific range characterization.
-A grid whose remaining points ran from a reduced copy of the bench's request
-(``swing_tone_rest.request.json`` holds the points an earlier client left
-unmeasured; each ``swing_peak_<peak>_2v97.request.json`` holds the 45 points
-at 2.97 V of one peak phase) is recorded with ``--request PATH``: the run
-request may differ from the bench's in ``corners`` and ``batch`` only, so the
-deck, measurements and limits that grade it are the bench's, and the record
-names both files.
+A report from a reduced copy of the bench's request (for example, the
+``swing_dc_n08_anchors.request.json`` three-anchor run) is recorded with
+``--request PATH``. The run request may differ in ``corners`` and ``batch``
+only. Every reported corner must belong to the run request, including
+incomplete corners. The record pins both files, lists the model sections from
+the run request, and grades the captured points against the bench's full grid.
 Use ``--supersedes NOTE`` to name a prior record and explain a correction.
 Writes, without overwriting, ``sim/<dir>/records/<id>-<bench>.md``
 and ``<id>-<bench>.report.json.gz``.  A grid with a missing point, an errored
@@ -54,6 +55,7 @@ import re
 import subprocess
 import sys
 from functools import partial
+from itertools import product
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -66,7 +68,8 @@ import range_eval  # noqa: E402
 import settling_eval  # noqa: E402
 import swing_eval  # noqa: E402
 
-GRID = [(p, t, v) for p in ("typical", "ff", "ss", "fs", "sf")
+MOS_SECTIONS = ("typical", "ff", "ss", "fs", "sf")
+GRID = [(p, t, v) for p in MOS_SECTIONS
         for t in (-40, 27, 125) for v in (2.97, 3.3, 3.63)]
 # The two original comparator_trip records share one archived report. Its
 # paired grading request is recorded in 20261226-174813-d0a894f-comparator_trip.md.
@@ -75,7 +78,7 @@ LEGACY_TRIP_REPORT = "607531ac967ee73624a8c67e84db73388b424e919158c6336852de0cd1
 LEGACY_TRIP_ACQUISITION = "ea0f829655bd3b254b16fc24e8bf70af6fd001062ab47cbd5f9b49211d37a1fe"
 ANCHORS = [("typical", 27, 3.3), ("ss", 125, 2.97), ("ff", -40, 3.63)]
 MIM = (("mimcap_typical", ""), ("mimcap_ff", "_mimff"), ("mimcap_ss", "_mimss"))
-SWING_GRID = [(p + suffix, t, v) for p in ("typical", "ff", "ss", "fs", "sf")
+SWING_GRID = [(p + suffix, t, v) for p in MOS_SECTIONS
               for _, suffix in MIM for t in (-40, 27, 125) for v in (2.97, 3.3, 3.63)]
 # the row 2.9 drive from reset at each of its three start phases (spec row 2.9, its B check):
 # a rising zero crossing, the positive peak and the negative peak. ``swing_tone`` is the
@@ -85,9 +88,12 @@ SWING_DRIVES = {"swing_tone": "from a rising zero crossing",
                 "swing_peak_pos": "at the positive peak (+1.6 V differential, phase 90 deg)",
                 "swing_peak_neg": "at the negative peak (-1.6 V differential, phase 270 deg)"}
 # the B check's DC levels run from -0.8 to +0.8 V_REF; the behavioral loop's swing rises
-# toward both ends, so the transistor-level DC decks start at the two endpoints (volts).
-# They take the grid and the probe of the drives above and their record's wording from this.
-SWING_DC = {"swing_dc_pos": 1.6, "swing_dc_neg": -1.6}
+# toward both ends, so the transistor-level DC decks start at the two endpoints (volts),
+# at zero input and at the level halfway from zero to each endpoint. They take the grid
+# and the probe of the drives above and their record's wording from this.
+SWING_DC = {"swing_dc_pos": 1.6, "swing_dc_neg": -1.6, "swing_dc_zero": 0.0,
+            "swing_dc_p08": 0.8, "swing_dc_n08": -0.8}
+SWING_DC_ENDPOINT_V = 1.6  # the row 2.7 endpoint, -2 dBFS: the last level of the B check's sweep
 SWING_DRIVES = {**SWING_DRIVES, **dict.fromkeys(SWING_DC)}
 SWING_DECISION = frozenset(SWING_DRIVES) - {"swing_tone"}
 GRIDS = {"dac_sign": [("typical", 27, 3.3)], "equiv_dc": ANCHORS, "equiv_tone": ANCHORS,
@@ -300,6 +306,23 @@ def graded_request(run_request: Path | None, grading_path: Path) -> tuple[Path, 
     return run_request, request_data, grading_data
 
 
+def process_name(process):
+    return process["name"] if isinstance(process, dict) else process
+
+
+def point_key(corner):
+    return process_name(corner["process"]), corner["temperature_c"], corner["supply_v"]["vdd"]
+
+
+def requested_points(request):
+    """Expand a run's explicit units or Cartesian grid into the recorder's PVT keys."""
+    corners = request["corners"]
+    if "units" in corners:
+        return {point_key(unit) for unit in corners["units"]}
+    processes = map(process_name, corners["process"])
+    return set(product(processes, corners["temperature_c"], corners["supply_v"]["vdd"]))
+
+
 def measurement_specs(request):
     """klt names step-local measurements as <step>.<name> in each corner."""
     specs = {m["name"]: m for m in request["measurements"]}
@@ -357,7 +380,7 @@ def linear_ranges(path: Path | None) -> tuple[dict, str, str]:
     for c in report["corners"]:
         values, _ = corner_measurements(c, specs)
         node_range = range_eval.evaluate(values)["node_range_v"]
-        out[(c["process"], c["temperature_c"], c["supply_v"]["vdd"])] = dict.fromkeys(swing_eval.NODES, node_range)
+        out[point_key(c)] = dict.fromkeys(swing_eval.NODES, node_range)
     return out, path.name, sha(data)
 
 
@@ -370,6 +393,16 @@ def swing_figures(values, vdd, linear_range_v):
     return out
 
 
+def requested_corner_sections(request: dict):
+    """Yield each process definition with the section names it selects."""
+    corners = request.get("corners") or {}
+    processes = ([unit.get("process") for unit in corners["units"]]
+                 if "units" in corners else corners.get("process") or [None])
+    for process in processes:
+        sections = [process] if isinstance(process, str) else (process or {}).get("sections", [])
+        yield process, [section["section"] if isinstance(section, dict) else section for section in sections]
+
+
 def mim_sections(request: dict) -> list:
     """The MIM library sections a request selects, over all its process corners.
 
@@ -379,13 +412,10 @@ def mim_sections(request: dict) -> list:
     that instantiates a MIM.
     """
     found = set()
-    corners = list(request["corners"].get("process", [])) + [
-        u["process"] for u in request["corners"].get("units", [])]
-    for p in corners:
-        sections = p.get("sections", []) if isinstance(p, dict) else []
+    for process, sections in requested_corner_sections(request):
         mim = [s for s in sections if s.startswith("mimcap_")]
         if not mim:
-            raise ValueError(f"MIM instantiated, no mimcap_* section at corner {p}")
+            raise ValueError(f"MIM instantiated, no mimcap_* section at corner {process}")
         found.update(mim)
     return sorted(found)
 
@@ -512,13 +542,16 @@ def main(block: str, report_path: str, range_report: Path | None = None, superse
     payload, report = read_report(report_path)
     request_path, request_data, grading_data = graded_request(run_request, bench / f"{block}.request.json")
     request, _, netlists = bench_inputs(request_path, request_data, report)
+    requested = requested_points(request)
     specs = measurement_specs(request)
     trip = block == "comparator_trip"
     if trip:
         acquisition_source = verify_trip_acquisition(report, payload, request)
     points, problems, waves, incomplete = {}, [], {}, {}
     for c in report["corners"]:
-        key = (c["process"], c["temperature_c"], c["supply_v"]["vdd"])
+        key = point_key(c)
+        if key not in requested:
+            raise SystemExit(f"{c['corner_id']}: point {key} outside run request {request_path}")
         if key in points or key in incomplete:
             problems.append(f"duplicate point {c['corner_id']}")
         try:
@@ -615,13 +648,16 @@ def main(block: str, report_path: str, range_report: Path | None = None, superse
         shards, lambda w: (w.get("pdk") or {}).get("stamp_text")) or None
     build = (per_shard(shards, lambda w: f"banner {(w.get('engine_build_comparison') or {}).get('status')}, "
                 f"binary {(w.get('engine_build_comparison') or {}).get('digest')}") if shards else "")
+    requested_sections = {section for _, sections in requested_corner_sections(request) for section in sections}
+    mos = " / ".join("`typical` (tt)" if section == "typical" else f"`{section}`"
+                     for section in MOS_SECTIONS if section in requested_sections) or "none explicitly selected"
     mim = any("cap_mim" in text(data) for data in netlists.values())
-    selected = ", ".join(f"`{s}`" for s in mim_sections(request)) if mim else ""
-    if grid is SWING_GRID:
-        sections = f"{selected}, one section per point (the process name's suffix)"
-    else:
-        sections = (f"{selected} only, at every point of this record"
-                    if mim else "none (no capacitor model instantiated; bench loads are ideal)")
+    mim_summary = "none (no capacitor model instantiated; bench loads are ideal)"
+    if mim:
+        selected = mim_sections(request)
+        mim_summary = ", ".join(f"`{section}`" for section in selected)
+        if grid is GRID and len(selected) == 1:
+            mim_summary += " only, at every point of this record"
     kind = ("PVT" if grid is GRID else "PVT x MIM" if grid is SWING_GRID
             else "anchor-points" if grid is ANCHORS else "single-point")
 
@@ -633,9 +669,12 @@ def main(block: str, report_path: str, range_report: Path | None = None, superse
         head.append(f"- **Supersedes** {supersedes}")
     if block in VALUES_SWING:
         if block in SWING_DC:
-            drive = (f"on a DC differential input of {SWING_DC[block]:+.1f} V (the row 2.7 endpoint,"
-                     " -2 dBFS; an endpoint of the 129 DC levels of spec row 2.9's B check), at its"
-                     " level from the reset release on")
+            level = SWING_DC[block]
+            where = ("the row 2.7 endpoint, -2 dBFS; an endpoint of the 129 DC levels of"
+                     " spec row 2.9's B check" if abs(level) == SWING_DC_ENDPOINT_V else
+                     "one of the 129 DC levels of spec row 2.9's B check, between its endpoints"
+                     if level else "the centre of the 129 DC levels of spec row 2.9's B check")
+            drive = f"on a DC differential input of {level:+.1f} V ({where}), at its level from the reset release on"
         else:
             drive = (f"on the row 2.9 drive (a 1 kHz differential sine of 1.6 V peak) starting"
                      f" {SWING_DRIVES[block]} at the reset release")
@@ -711,11 +750,8 @@ def main(block: str, report_path: str, range_report: Path | None = None, superse
              (f"- **Batch jobs**: " + ", ".join(f"`{j}`" for j in jobs) + f" ({len(jobs)} shards)"
               if len(jobs) > 1 else f"- **Batch job**: `{jobs[0]}`" if jobs
               else "- **Batch job**: none (run locally)"),
-             "- **Requested model sections**: MOS "
-              + ("`typical` (tt) / `ff` / `ss` / `fs` / `sf`" if grid is GRID or grid is SWING_GRID
-                 else "`typical` (tt) / `ss` / `ff`" if grid is ANCHORS else "`typical` (tt)")
-              + " from `libs.tech/ngspice/sm141064.ngspice` with `design.ngspice`; MIM: "
-              + (sections if grid is GRID or not mim else selected),
+             f"- **Requested model sections**: MOS {mos} from `libs.tech/ngspice/sm141064.ngspice`"
+             f" with `design.ngspice`; MIM: {mim_summary}",
               "- **Grid**: process x (-40, 27, 125) C x (2.97, 3.30, 3.63) V" if grid is GRID
               else "- **Grid**: process x (-40, 27, 125) C x (2.97, 3.30, 3.63) V x MIM (typical, ff, ss)"
               if grid is SWING_GRID

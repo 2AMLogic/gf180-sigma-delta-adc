@@ -1,0 +1,241 @@
+{
+ "backend": "batch",
+ "engine": "ngspice",
+ "models": {
+  "pdk": "gf180mcuD",
+  "lib": "libs.tech/ngspice/sm141064.ngspice"
+ },
+ "corners": {
+  "process": [
+   {
+    "name": "typical",
+    "sections": [
+     "typical",
+     "mimcap_typical"
+    ]
+   },
+   {
+    "name": "typical_mimff",
+    "sections": [
+     "typical",
+     "mimcap_ff"
+    ]
+   },
+   {
+    "name": "typical_mimss",
+    "sections": [
+     "typical",
+     "mimcap_ss"
+    ]
+   },
+   {
+    "name": "ff",
+    "sections": [
+     "ff",
+     "mimcap_typical"
+    ]
+   },
+   {
+    "name": "ff_mimff",
+    "sections": [
+     "ff",
+     "mimcap_ff"
+    ]
+   },
+   {
+    "name": "ff_mimss",
+    "sections": [
+     "ff",
+     "mimcap_ss"
+    ]
+   },
+   {
+    "name": "ss",
+    "sections": [
+     "ss",
+     "mimcap_typical"
+    ]
+   },
+   {
+    "name": "ss_mimff",
+    "sections": [
+     "ss",
+     "mimcap_ff"
+    ]
+   },
+   {
+    "name": "ss_mimss",
+    "sections": [
+     "ss",
+     "mimcap_ss"
+    ]
+   },
+   {
+    "name": "fs",
+    "sections": [
+     "fs",
+     "mimcap_typical"
+    ]
+   },
+   {
+    "name": "fs_mimff",
+    "sections": [
+     "fs",
+     "mimcap_ff"
+    ]
+   },
+   {
+    "name": "fs_mimss",
+    "sections": [
+     "fs",
+     "mimcap_ss"
+    ]
+   },
+   {
+    "name": "sf",
+    "sections": [
+     "sf",
+     "mimcap_typical"
+    ]
+   },
+   {
+    "name": "sf_mimff",
+    "sections": [
+     "sf",
+     "mimcap_ff"
+    ]
+   },
+   {
+    "name": "sf_mimss",
+    "sections": [
+     "sf",
+     "mimcap_ss"
+    ]
+   }
+  ],
+  "supply_v": {
+   "vdd": [
+    2.97,
+    3.3,
+    3.63
+   ]
+  },
+  "temperature_c": [
+   -40,
+   27,
+   125
+  ]
+ },
+ "options": {
+  "ngspice_init": [
+   "set num_threads=1",
+   "set measureprec=12",
+   "set numdgt=12"
+  ],
+  "timeout_s": 7000,
+  "waveforms": false,
+  "keep_artifacts": true,
+  "save_mode": "netlist",
+  "max_workers": 8
+ },
+ "batch": {
+  "image_profile": "simlong",
+  "job_timeout_s": 7200,
+  "max_units_per_job": 8,
+  "max_concurrent_jobs": 4,
+  "capacity_wait_s": 600
+ },
+ "netlist": "swing_dc_p08.spice",
+ "analysis": {
+  "kind": "tran",
+  "args": "1n 4009785.6250n 0 5n"
+ },
+ "measurements": [
+  {
+   "name": "x1p_max",
+   "spice": ".meas tran x1p_max MAX v(x1p) FROM=9785.62n TO=4009785.6250n",
+   "unit": "V"
+  },
+  {
+   "name": "x1p_min",
+   "spice": ".meas tran x1p_min MIN v(x1p) FROM=9785.62n TO=4009785.6250n",
+   "unit": "V"
+  },
+  {
+   "name": "x1n_max",
+   "spice": ".meas tran x1n_max MAX v(x1n) FROM=9785.62n TO=4009785.6250n",
+   "unit": "V"
+  },
+  {
+   "name": "x1n_min",
+   "spice": ".meas tran x1n_min MIN v(x1n) FROM=9785.62n TO=4009785.6250n",
+   "unit": "V"
+  },
+  {
+   "name": "x2p_max",
+   "spice": ".meas tran x2p_max MAX v(x2p) FROM=9785.62n TO=4009785.6250n",
+   "unit": "V"
+  },
+  {
+   "name": "x2p_min",
+   "spice": ".meas tran x2p_min MIN v(x2p) FROM=9785.62n TO=4009785.6250n",
+   "unit": "V"
+  },
+  {
+   "name": "x2n_max",
+   "spice": ".meas tran x2n_max MAX v(x2n) FROM=9785.62n TO=4009785.6250n",
+   "unit": "V"
+  },
+  {
+   "name": "x2n_min",
+   "spice": ".meas tran x2n_min MIN v(x2n) FROM=9785.62n TO=4009785.6250n",
+   "unit": "V"
+  },
+  {
+   "name": "x1_max",
+   "spice": ".meas tran x1_max MAX v(x1) FROM=9785.62n TO=4009785.6250n",
+   "unit": "V"
+  },
+  {
+   "name": "x1_min",
+   "spice": ".meas tran x1_min MIN v(x1) FROM=9785.62n TO=4009785.6250n",
+   "unit": "V"
+  },
+  {
+   "name": "x2_max",
+   "spice": ".meas tran x2_max MAX v(x2) FROM=9785.62n TO=4009785.6250n",
+   "unit": "V"
+  },
+  {
+   "name": "x2_min",
+   "spice": ".meas tran x2_min MIN v(x2) FROM=9785.62n TO=4009785.6250n",
+   "unit": "V"
+  },
+  {
+   "name": "idd_avg",
+   "spice": ".meas tran idd_avg AVG i(vdd) FROM=9785.62n TO=4009785.6250n",
+   "unit": "A"
+  },
+  {
+   "name": "capture_end_s",
+   "spice": ".meas tran capture_end_s MAX time",
+   "unit": "s",
+   "limits": {
+    "min": 0.004009785625
+   }
+  },
+  {
+   "name": "decision_error_flag",
+   "spice": ".meas tran decision_error_flag MAX v(derr) FROM=9785.62n TO=4009785.6250n",
+   "unit": "",
+   "limits": {
+    "max": 0
+   }
+  },
+  {
+   "name": "decision_error_max_abs_x2_v",
+   "spice": ".meas tran decision_error_max_abs_x2_v MAX v(derrx) FROM=9785.62n TO=4009785.6250n",
+   "unit": "V"
+  }
+ ]
+}

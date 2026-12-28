@@ -221,9 +221,12 @@ class RecorderReadsOnceTest(RecorderFixture):
         name = "20261226-065003-bd63c20-ota_range.report.json.gz"
         selected = records / name
         selected.write_bytes((REPO / "sim" / "ota" / "records" / name).read_bytes())
-        shard = REPO / "sim/modulator/records/20261227-074635-3b162c8-swing_tone.report.json.gz"
+        # Replay a partial report from the 55 requested points.
+        merged = REPO / "sim/modulator/records/20261227-113456-098bb69-swing_tone.report.json.gz"
+        report = json.loads(gzip.decompress(merged.read_bytes()))
+        report["corners"] = report["corners"][:8]
         payload = self.root / "report.json"
-        payload.write_bytes(gzip.decompress(shard.read_bytes()))
+        payload.write_text(json.dumps(report))
         testbench = self.root / "sim" / "modulator" / "testbench"
         grading = testbench / "swing_tone.request.json"
         grading_bytes = grading.read_bytes()
@@ -298,7 +301,8 @@ class SwingSourceTest(unittest.TestCase):
         """Run the actual source cards without the PDK or the rest of the modulator."""
         testbench = REPO / "sim" / "modulator" / "testbench"
         for bench, expected in (("swing_decision", 0.0), ("swing_peak_pos", 1.6), ("swing_peak_neg", -1.6),
-                                ("swing_dc_pos", 1.6), ("swing_dc_neg", -1.6)):
+                                ("swing_dc_pos", 1.6), ("swing_dc_neg", -1.6), ("swing_dc_zero", 0.0),
+                                ("swing_dc_p08", 0.8), ("swing_dc_n08", -0.8)):
             with self.subTest(bench=bench):
                 deck = (testbench / f"{bench}.spice").read_text().splitlines()
                 sources = [line for line in deck if line.startswith(("Vinp ", "Vinn ", "Vrst "))]
@@ -347,13 +351,15 @@ class SwingDecisionProbeTest(RecorderFixture):
             self.assertEqual(peak, [line.replace(" 1k 9785.625n)", f" 1k 9785.625n 0 {deg})")
                                     for line in decision])
         self.assertIn('Vinp vinp 0 SIN(1.65 0.8 1k 9785.625n)', tone)
-        for name, sources in (("swing_dc_pos.spice", ("Vinp vinp 0 2.45", "Vinn vinn 0 0.85")),
-                              ("swing_dc_neg.spice", ("Vinp vinp 0 0.85", "Vinn vinn 0 2.45"))):
-            dc = self.cards(testbench / name)
-            self.assertEqual([line for line in dc if line not in sources],
-                             [line for line in decision if not line.startswith(("Vinp ", "Vinn "))])
-            self.assertEqual([line for line in dc if line in sources], list(sources))
-        self.assertEqual(record_subblocks.SWING_DC, {"swing_dc_pos": 1.6, "swing_dc_neg": -1.6})
+        # VCM is 1.65 V: each DC deck holds vinp and vinn at VCM +- half its differential level
+        for bench, level in record_subblocks.SWING_DC.items():
+            sources = (f"Vinp vinp 0 {1.65 + level / 2:g}", f"Vinn vinn 0 {1.65 - level / 2:g}")
+            dc = self.cards(testbench / f"{bench}.spice")
+            self.assertEqual([line for line in dc if not line.startswith(("Vinp ", "Vinn "))],
+                             [line for line in decision if not line.startswith(("Vinp ", "Vinn "))], bench)
+            self.assertEqual([line for line in dc if line.startswith(("Vinp ", "Vinn "))], list(sources), bench)
+        self.assertEqual(record_subblocks.SWING_DC, {"swing_dc_pos": 1.6, "swing_dc_neg": -1.6, "swing_dc_zero": 0.0,
+                                                     "swing_dc_p08": 0.8, "swing_dc_n08": -0.8})
         release = next(line for line in decision if line.startswith("Vrst ")).split()[5]
         self.assertEqual(float(release.rstrip("n")) * 1e-9, record_subblocks.equiv_eval.RESET_S)
 
@@ -377,35 +383,42 @@ class SwingDecisionProbeTest(RecorderFixture):
             self.assertEqual(run["corners"]["units"], anchors)
             self.assertEqual(run["batch"]["max_units_per_job"], 3)
         self.assertEqual(record_subblocks.SWING_DECISION,
-                         {"swing_decision", "swing_peak_pos", "swing_peak_neg", "swing_dc_pos", "swing_dc_neg"})
+                         {"swing_decision", "swing_peak_pos", "swing_peak_neg", "swing_dc_pos", "swing_dc_neg",
+                          "swing_dc_zero", "swing_dc_p08", "swing_dc_n08"})
 
     def test_the_2v97_copies_hold_the_297_v_points_of_each_peak_phase_worst_first(self):
-        """``swing_peak_<peak>_2v97.request.json`` is the bench's request with its corners narrowed to
-        the 45 points at 2.97 V, hot first, in shards of at most eight: the first two shards of each
-        hold its fifteen 125 C points (which shard the fleet admits first is not the list's)."""
+        """``swing_peak_<peak>_<v>.request.json`` is the bench's request with its corners narrowed to
+        the 45 points at one supply (``2v97``, ``3v30`` or ``3v63``), hot first, in shards of at most
+        eight: the first two shards of each hold its fifteen 125 C points (which shard the fleet
+        admits first is not the list's)."""
         testbench = REPO / "sim" / "modulator" / "testbench"
         strip = lambda r: {k: v for k, v in r.items() if k not in record_subblocks.RUN_KEYS}  # noqa: E731
         for bench in ("swing_peak_pos", "swing_peak_neg"):
-            with self.subTest(bench=bench):
-                grading = json.loads((testbench / f"{bench}.request.json").read_text())
-                run = json.loads((testbench / f"{bench}_2v97.request.json").read_text())
-                self.assertEqual(strip(run), strip(grading))
-                full = {(p["name"], t, v) for p in grading["corners"]["process"]
-                        for t in grading["corners"]["temperature_c"] for v in grading["corners"]["supply_v"]["vdd"]}
-                units = run["corners"]["units"]
-                points = [(u["process"]["name"], u["temperature_c"], u["supply_v"]["vdd"]) for u in units]
-                self.assertEqual(len(points), 45)
-                self.assertEqual(set(points), {point for point in full if point[2] == 2.97})
-                # every process name carries its MIM section (spec row 1.4)
-                self.assertEqual({u["process"]["name"]: u["process"]["sections"] for u in units},
-                                 {mos + suffix: [mos, mim] for mos in ("ss", "fs", "sf", "ff", "typical")
-                                  for mim, suffix in record_subblocks.MIM})
-                # hot, then cold, then 27 C, each block in the order ss, fs, sf, ff, typical
-                self.assertEqual([t for _, t, _ in points], sorted((t for _, t, _ in points),
-                                                                   key=lambda t: (125, -40, 27).index(t)))
-                self.assertEqual([p.split("_")[0] for p, _, _ in points[:15]], ["ss"] * 3 + ["fs"] * 3 + ["sf"] * 3
-                                 + ["ff"] * 3 + ["typical"] * 3)
-                self.assertEqual(run["batch"], dict(grading["batch"], max_units_per_job=8, max_concurrent_jobs=2))
+            for tag, vdd in (("2v97", 2.97), ("3v30", 3.3), ("3v63", 3.63)):
+                with self.subTest(bench=bench, supply=tag):
+                    grading = json.loads((testbench / f"{bench}.request.json").read_text())
+                    run = json.loads((testbench / f"{bench}_{tag}.request.json").read_text())
+                    self.assertEqual(strip(run), strip(grading))
+                    full = {(p["name"], t, v) for p in grading["corners"]["process"]
+                            for t in grading["corners"]["temperature_c"] for v in grading["corners"]["supply_v"]["vdd"]}
+                    units = run["corners"]["units"]
+                    points = [(u["process"]["name"], u["temperature_c"], u["supply_v"]["vdd"]) for u in units]
+                    self.assertEqual(len(points), 45)
+                    self.assertEqual(set(points), {point for point in full if point[2] == vdd})
+                    # every process name carries its MIM section (spec row 1.4)
+                    self.assertEqual({u["process"]["name"]: u["process"]["sections"] for u in units},
+                                     {mos + suffix: [mos, mim] for mos in ("ss", "fs", "sf", "ff", "typical")
+                                      for mim, suffix in record_subblocks.MIM})
+                    # hot, then cold, then 27 C, each block in the order ss, fs, sf, ff, typical
+                    self.assertEqual([t for _, t, _ in points], sorted((t for _, t, _ in points),
+                                                                       key=lambda t: (125, -40, 27).index(t)))
+                    self.assertEqual([p.split("_")[0] for p, _, _ in points[:15]], ["ss"] * 3 + ["fs"] * 3 + ["sf"] * 3
+                                     + ["ff"] * 3 + ["typical"] * 3)
+                    self.assertEqual(run["batch"], dict(grading["batch"], max_units_per_job=8, max_concurrent_jobs=2))
+        # the three supplies are the whole grid beside the shard copies (the next test lists those)
+        self.assertEqual({q.name for q in testbench.glob("swing_peak_*_?v??.request.json")},
+                         {f"swing_peak_{bench}_{tag}.request.json" for bench in ("pos", "neg")
+                          for tag in ("2v97", "3v30", "3v63")})
 
     def test_the_shard_copies_hold_units_of_the_2v97_request_and_differ_in_corners_and_batch_only(self):
         """A shard whose client ended before the fleet ran it is collected by a copy of the 2.97 V
@@ -445,6 +458,40 @@ class SwingDecisionProbeTest(RecorderFixture):
         self.assertEqual(strip(ondemand), strip(anchors))
         self.assertEqual(ondemand["corners"], anchors["corners"])
         self.assertEqual(ondemand["batch"], dict(anchors["batch"], capacity="on-demand"))
+
+    def test_the_nominal_copies_hold_the_nominal_anchor_of_each_peak_at_3v30(self):
+        """``swing_peak_<peak>_3v30_nominal.request.json`` holds the nominal anchor ``typical/27C/3.30V``
+        alone, as one job: the anchor sits in its request's last shard, and the exact peak there is what
+        the +1.6 V and -1.6 V endpoints at that anchor are compared with."""
+        testbench = REPO / "sim" / "modulator" / "testbench"
+        strip = lambda r: {k: v for k, v in r.items() if k not in record_subblocks.RUN_KEYS}  # noqa: E731
+        for bench in ("swing_peak_pos", "swing_peak_neg"):
+            with self.subTest(bench=bench):
+                run = json.loads((testbench / f"{bench}_3v30_nominal.request.json").read_text())
+                narrow = json.loads((testbench / f"{bench}_3v30.request.json").read_text())
+                self.assertEqual(strip(run), strip(narrow))
+                anchor = next(u for u in narrow["corners"]["units"] if u["process"]["name"] == "typical"
+                              and u["temperature_c"] == 27)
+                self.assertEqual(narrow["corners"]["units"].index(anchor), 42)
+                self.assertEqual(run["corners"], {"units": [anchor]})
+                self.assertEqual(run["batch"], dict(narrow["batch"], max_units_per_job=1, max_concurrent_jobs=1))
+        self.assertEqual({q.name for q in testbench.glob("swing_peak_*_nominal.request.json")},
+                         {"swing_peak_pos_3v30_nominal.request.json", "swing_peak_neg_3v30_nominal.request.json"})
+
+    def test_the_3v30_shard_copy_holds_the_second_hot_shard_of_the_negative_peak(self):
+        """``swing_peak_neg_3v30_125c_b.request.json`` is the 3.30 V negative-peak request narrowed to units
+        8-15, one job: that shard finished while its client was interrupted elsewhere in the member, so it
+        was collected by job id through this copy."""
+        testbench = REPO / "sim" / "modulator" / "testbench"
+        strip = lambda r: {k: v for k, v in r.items() if k not in record_subblocks.RUN_KEYS}  # noqa: E731
+        run = json.loads((testbench / "swing_peak_neg_3v30_125c_b.request.json").read_text())
+        narrow = json.loads((testbench / "swing_peak_neg_3v30.request.json").read_text())
+        self.assertEqual(strip(run), strip(narrow))
+        self.assertEqual(run["corners"], {"units": narrow["corners"]["units"][8:16]})
+        self.assertEqual([u["temperature_c"] for u in run["corners"]["units"]], [125] * 7 + [-40])
+        self.assertEqual(run["batch"], dict(narrow["batch"], max_concurrent_jobs=1))
+        self.assertEqual({q.name for q in testbench.glob("swing_peak_*_3v??_1*.request.json")},
+                         {"swing_peak_neg_3v30_125c_b.request.json"})
 
     def probe_report(self, flags=(0.0, 1.0, 0.0), absent=()):
         """A three-anchor report of ``bench``: the archived shard's first corner at each anchor, with the
@@ -510,11 +557,17 @@ class SwingDecisionProbeTest(RecorderFixture):
 
     def test_each_peak_deck_is_graded_as_its_own_bench_and_names_its_start_phase(self):
         self.mirror(REPO / "sim" / "modulator" / "testbench")
-        dc = ("on a DC differential input of {v:+.1f} V (the row 2.7 endpoint, -2 dBFS; an endpoint of"
-              " the 129 DC levels of spec row 2.9's B check), at its level from the reset release on")
+        endpoint = ("on a DC differential input of {v:+.1f} V (the row 2.7 endpoint, -2 dBFS; an endpoint of"
+                    " the 129 DC levels of spec row 2.9's B check), at its level from the reset release on")
+        between = ("on a DC differential input of {v:+.1f} V (one of the 129 DC levels of spec row 2.9's B"
+                   " check, between its endpoints), at its level from the reset release on")
+        centre = ("on a DC differential input of +0.0 V (the centre of the 129 DC levels of spec row 2.9's B"
+                  " check), at its level from the reset release on")
         for bench, phrase in (("swing_peak_pos", "starting at the positive peak (+1.6 V differential, phase 90 deg)"),
                               ("swing_peak_neg", "starting at the negative peak (-1.6 V differential, phase 270 deg)"),
-                              ("swing_dc_pos", dc.format(v=1.6)), ("swing_dc_neg", dc.format(v=-1.6))):
+                              ("swing_dc_pos", endpoint.format(v=1.6)), ("swing_dc_neg", endpoint.format(v=-1.6)),
+                              ("swing_dc_p08", between.format(v=0.8)), ("swing_dc_n08", between.format(v=-0.8)),
+                              ("swing_dc_zero", centre)):
             with self.subTest(bench=bench):
                 self.root.mkdir(exist_ok=True)
                 rc, text = self.grade(bench, self.probe_report(flags=(0.0, 0.0, 0.0)), run_request=False)
@@ -758,6 +811,52 @@ class ArchiveReplayTest(RecorderFixture):
         super().setUp()
         self.mirror(REPO / "sim" / "ota" / "testbench")
         self.payload = REPO / "sim" / "ota" / "records" / SLEW_PAYLOAD
+
+    def test_run_request_must_include_every_reported_corner_before_either_file_is_written(self):
+        modulator = self.root / "sim/modulator"
+        self.mirror(REPO / "sim/modulator/testbench")
+        archive = REPO / "sim/modulator/records/20261228-072738-cbe390d-swing_peak_neg.report.json.gz"
+        range_report = REPO / "sim/ota/records/20261226-065003-bd63c20-ota_range.report.json.gz"
+        nominal = modulator / "testbench/swing_peak_neg_3v30_nominal.request.json"
+        with self.assertRaisesRegex(SystemExit, "outside run request"):
+            record_subblocks.main("swing_peak_neg", str(archive), range_report, run_request=nominal)
+        self.assertFalse((modulator / "records").exists())
+
+        # Keep the first seven corners valid and exclude only the last, one axis at a time.
+        shard = modulator / "testbench/swing_peak_neg_3v30_125c_b.request.json"
+        request = json.loads(shard.read_text())
+        last = request["corners"]["units"][-1]
+        for axis, value in (("process", "ss_mimff"), ("temperature_c", 125), ("supply_v", {"vdd": 3.63})):
+            with self.subTest(axis=axis):
+                request["corners"]["units"][-1] = dict(last, **{axis: value})
+                shard.write_text(json.dumps(request))
+                with self.assertRaisesRegex(SystemExit, "ss/3.300V/-40C.*outside run request"):
+                    record_subblocks.main("swing_peak_neg", str(archive), range_report, run_request=shard)
+                self.assertFalse((modulator / "records").exists())
+
+    def test_reduced_swing_runs_report_the_requested_sections_and_grade_the_full_grid(self):
+        modulator = Path("sim/modulator")
+        self.mirror(REPO / modulator / "testbench")
+        range_report = REPO / "sim/ota/records/20261226-065003-bd63c20-ota_range.report.json.gz"
+        for block, archive, request, coverage, mos, mim in (
+            ("swing_dc_n08", "20261228-054537-11d1c2c-swing_dc_n08", "swing_dc_n08_anchors", 3,
+             "`typical` (tt) / `ff` / `ss`", "`mimcap_typical`"),
+            ("swing_peak_neg", "20261228-050550-c8f5bfe-swing_peak_neg", "swing_peak_neg_3v30_125c_b", 8,
+             "`typical` (tt) / `ff` / `ss` / `sf`", "`mimcap_ff`, `mimcap_ss`, `mimcap_typical`"),
+        ):
+            with self.subTest(block=block):
+                payload = REPO / modulator / "records" / f"{archive}.report.json.gz"
+                run = modulator / "testbench" / f"{request}.request.json"
+                digest = hashlib.sha256((self.root / run).read_bytes()).hexdigest()
+                with stamped(record_subblocks), contextlib.redirect_stdout(io.StringIO()):
+                    rc = record_subblocks.main(block, str(payload), range_report, run_request=self.root / run)
+                self.assertEqual(rc, 1)
+                record = self.root / modulator / "records" / f"{STAMP}-abc1234-{block}.md"
+                text = record.read_text()
+                self.assertIn(f"FAIL ({coverage}/135 points", text)
+                self.assertIn(f"run request `{run}` sha256 `{digest}`", text)
+                self.assertIn(f"- **Requested model sections**: MOS {mos} from "
+                              f"`libs.tech/ngspice/sm141064.ngspice` with `design.ngspice`; MIM: {mim}\n", text)
 
     def test_wrong_bench_rejected_before_writing(self):
         with self.assertRaisesRegex(SystemExit, "does not identify .*ota_ac.spice"):
