@@ -407,6 +407,45 @@ class SwingDecisionProbeTest(RecorderFixture):
                                  + ["ff"] * 3 + ["typical"] * 3)
                 self.assertEqual(run["batch"], dict(grading["batch"], max_units_per_job=8, max_concurrent_jobs=2))
 
+    def test_the_shard_copies_hold_units_of_the_2v97_request_and_differ_in_corners_and_batch_only(self):
+        """A shard whose client ended before the fleet ran it is collected by a copy of the 2.97 V
+        request narrowed to that shard's units, in the request's own order, so the report names
+        exactly what the job measured. The ``_ondemand`` copies also set ``batch.capacity``, after
+        Spot reclaimed two of the units' first instances."""
+        testbench = REPO / "sim" / "modulator" / "testbench"
+        strip = lambda r: {k: v for k, v in r.items() if k not in record_subblocks.RUN_KEYS}  # noqa: E731
+        # (copy, bench, first unit, last unit, its temperatures, batch.capacity)
+        copies = (("swing_peak_pos_2v97_hot", "swing_peak_pos", 0, 15, {125, -40}, None),
+                  ("swing_peak_pos_2v97_125c_a", "swing_peak_pos", 0, 7, {125}, None),
+                  ("swing_peak_pos_2v97_125c_b", "swing_peak_pos", 8, 15, {125, -40}, None),
+                  ("swing_peak_pos_2v97_27c_a", "swing_peak_pos", 31, 37, {27}, None),
+                  ("swing_peak_pos_2v97_27c_b", "swing_peak_pos", 38, 44, {27}, None),
+                  ("swing_peak_neg_2v97_hot", "swing_peak_neg", 8, 15, {125, -40}, None),
+                  ("swing_peak_neg_2v97_n40c_a", "swing_peak_neg", 16, 23, {-40}, None),
+                  ("swing_peak_neg_2v97_n40c_b", "swing_peak_neg", 24, 30, {-40, 27}, None),
+                  ("swing_peak_neg_2v97_27c", "swing_peak_neg", 31, 44, {27}, None),
+                  ("swing_peak_neg_2v97_27c_a_ondemand", "swing_peak_neg", 31, 37, {27}, "on-demand"),
+                  ("swing_peak_neg_2v97_27c_b", "swing_peak_neg", 38, 44, {27}, None))
+        # every copy beside the two 2.97 V requests is one of these
+        self.assertEqual({q.name for q in testbench.glob("swing_peak_*_2v97_*.request.json")},
+                         {f"{name}.request.json" for name, *_ in copies})
+        for name, bench, first, last, temperatures, capacity in copies:
+            with self.subTest(copy=name):
+                run = json.loads((testbench / f"{name}.request.json").read_text())
+                narrow = json.loads((testbench / f"{bench}_2v97.request.json").read_text())
+                grading = json.loads((testbench / f"{bench}.request.json").read_text())
+                self.assertEqual(strip(run), strip(narrow))
+                self.assertEqual(strip(run), strip(grading))
+                self.assertEqual(run["corners"], {"units": narrow["corners"]["units"][first : last + 1]})
+                self.assertEqual(len(run["corners"]["units"]), last - first + 1)
+                self.assertEqual({u["temperature_c"] for u in run["corners"]["units"]}, temperatures)
+                self.assertEqual(run["batch"], dict(narrow["batch"], **({} if capacity is None else {"capacity": capacity})))
+        anchors = json.loads((testbench / "swing_dc_pos_anchors.request.json").read_text())
+        ondemand = json.loads((testbench / "swing_dc_pos_anchors_ondemand.request.json").read_text())
+        self.assertEqual(strip(ondemand), strip(anchors))
+        self.assertEqual(ondemand["corners"], anchors["corners"])
+        self.assertEqual(ondemand["batch"], dict(anchors["batch"], capacity="on-demand"))
+
     def probe_report(self, flags=(0.0, 1.0, 0.0), absent=()):
         """A three-anchor report of ``bench``: the archived shard's first corner at each anchor, with the
         two decision rows (flag, largest |x2|) appended, except at the anchor indices in ``absent``."""

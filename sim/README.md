@@ -7,7 +7,7 @@ Testbenches and PVT corner results (ngspice).
 | `behavioral/` | ideal-loop model and its records (`behavioral/README.md`): `python3 -I sim/behavioral/modulator_check.py`, standard library only, no SPICE |
 | `analysis/` | waveform and spectrum reductions with unit tests: non-overlap deadtime, integrator settling, closed-loop DAC step, integrator swing (row 2.9), bitstream to PCM through the DR-0003 chain, coherent SNDR/ENOB/SFDR (DR-0001 §4), the join of a transient's two halves (`splice`), analytic 125 C noise budget (DR-0001 §3) |
 | `clkgen/`, `comparator/`, `ota/` | transistor-level benches (`testbench/`) and append-only 45-point records (`records/`), including the loaded OTA linear range that the row 2.9 swing check needs and the comparator trip-region brackets (`comparator_trip`) |
-| `modulator/` | closed-loop benches on the assembled modulator: DAC step sign (`sd_mod`, one nominal point), `sd_mod` against `sd_mod_fast` from reset (`equiv_*`, three anchor points, over 120-clock windows and over the row 2.9 tone's first half-wave: `equiv_dc`, `equiv_tone`, `equiv_dc_fine`, `equiv_tone_half`), the row 2.9 swing record (`swing_tone`, 135 PVT x MIM points, all captured through their endpoint, every one over the limit), swing with a late-window threshold probe at the drive's three start phases (`swing_decision`, `swing_peak_pos`, `swing_peak_neg`: three anchors each, and 2.97 V points of each exact peak), at the drive's two DC endpoints (`swing_dc_pos`, `swing_dc_neg`: the -1.6 V endpoint at the three anchors) and the PCM capture decks for the FFT record (`pcm_capture_*`, three anchors, one decision and the comparator's input per clock; the run of 2026-12-27 exceeded the job ceiling, so the record runs as two rounds: a head and state deck, then a tail deck restarted from that state; both rounds are recorded under `records/` as the `pcm_capture` record) |
+| `modulator/` | closed-loop benches on the assembled modulator: DAC step sign (`sd_mod`, one nominal point), `sd_mod` against `sd_mod_fast` from reset (`equiv_*`, three anchor points, over 120-clock windows and over the row 2.9 tone's first half-wave: `equiv_dc`, `equiv_tone`, `equiv_dc_fine`, `equiv_tone_half`), the row 2.9 swing record (`swing_tone`, 135 PVT x MIM points, all captured through their endpoint, every one over the limit), swing with a late-window threshold probe at the drive's three start phases (`swing_decision`, `swing_peak_pos`, `swing_peak_neg`: three anchors each, near-peak for the two peak decks, and all 45 points at 2.97 V of each exact peak), at the drive's two DC endpoints (`swing_dc_pos`, `swing_dc_neg`: both endpoints at the three anchors) and the PCM capture decks for the FFT record (`pcm_capture_*`, three anchors, one decision and the comparator's input per clock; the run of 2026-12-27 exceeded the job ceiling, so the record runs as two rounds: a head and state deck, then a tail deck restarted from that state; both rounds are recorded under `records/` as the `pcm_capture` record) |
 | `harness/` | generic sim-harness-core scaffold (`harness/README.md`); not used by the benches above, because multi-corner grids go through `klt sim` |
 
 ## Running a sub-block bench
@@ -65,6 +65,19 @@ their corners narrowed the same way, to the 45 points at 2.97 V (fifteen
 process x MIM bundles at each of three temperatures), listed hot first, so
 the first two shards of each hold all fifteen 125 C points; each is six
 jobs of at most eight with two in flight.
+
+A shard of those two requests that outlived its client is collected by a
+copy narrowed to that shard's own units, in the request's order:
+`swing_peak_pos_2v97_125c_a` (units 0-7), `_125c_b` (8-15), `_27c_a`
+(31-37) and `_27c_b` (38-44); `swing_peak_neg_2v97_hot` (8-15), `_n40c_a`
+(16-23), `_n40c_b` (24-30) and `_27c_b` (38-44). The `_hot` copy of the
+positive peak (units 0-15) and `swing_peak_neg_2v97_27c` (31-44) were
+submitted in place of shards the fleet had never started, and split as the
+request's own shards do. The `_ondemand` copies
+(`swing_peak_neg_2v97_27c_a_ondemand`, units 31-37, and
+`swing_dc_pos_anchors_ondemand`) add `batch.capacity: on-demand` and re-ran
+the two units Spot reclaimed on 2026-12-28; nothing else differs. All are
+recorded with `--request`, as above.
 
 Each settling request is one fleet job: `batch.job_timeout_s` states the
 whole-job bound, so the 45 units are not split into five jobs of nine.
@@ -598,7 +611,11 @@ exchanges the two voltages. In the earlier seven-argument form
 `SIN(1.65 0.8 1k 9785.625n 0 0 90)`, the sixth argument sets phase to zero.
 The source-only test in `test_record_subblocks.py` measures the differential
 voltage at the reset edge in ngspice 47. It reads 0, +1.600 and −1.600 V
-for the three decks. **Full swing captures at both exact peaks are pending.**
+for the three decks. The exact peaks are captured at the 45 points at
+2.97 V only ("The peak start phases at 2.97 V", below), which include the
+slow anchor `ss/125C/2.97V`. At 3.30 V and 3.63 V they are pending, so the
+peak figures at `tt/27C/3.30V` and `ff/-40C/3.63V` are the near-peak ones
+of the next paragraph.
 
 **Archived near-peak starts.** The two peak decks used on 2026-12-27
 started the sine at its peak at time zero. At reset release it was
@@ -958,17 +975,207 @@ id>` with the whole 45-unit request is refused for a shard ("no result for
 A finished shard can still be collected one at a time: `--attach <job id>`
 accepts a reduced copy of the request whose units are exactly that shard's
 (`corners.units`, a fresh `-o`), and the recorder grades the report with
-`--request` as for any reduced copy. The positive peak's third shard
-(`klt-sim-928215768b41`, seven 27 C points, launched 23:45 UTC) was still
-running when this step ended, and `klt-sim-f2e11cac4903` (the other seven
-27 C points) launched as this step ended; both are collected that way. Its
-two hot shards (`klt-sim-320c15a010c3`, `klt-sim-e343b0cd13fb`) were
-submitted and never launched. The negative peak's other five shards
-stay unmeasured, their jobs submitted and never launched
-(`klt-sim-3134fb093102`, `klt-sim-8b9c371f3678`, `klt-sim-fe66c87697d3`,
-`klt-sim-a6804bf6ad4f`, `klt-sim-03b7dea140d6`); a later increment re-runs
-those points from a reduced request, as `swing_tone_rest.request.json`
-did.
+`--request` as for any reduced copy.
+
+**Collecting the rest (2026-12-28, `klt 0.10.14.dev1513`).** The positive
+peak's third shard (`klt-sim-928215768b41`, launched 23:45 UTC) and the
+negative peak's second and third (`klt-sim-8b9c371f3678` on an `m7i.4xlarge`,
+1,929 s per unit, and `klt-sim-fe66c87697d3`) had finished overnight, and the
+positive peak's last (`klt-sim-f2e11cac4903`, launched 00:07 UTC) during
+this step; each was collected that way, through the per-shard copies above.
+The three jobs the last step left pending had never started (no
+`status.json` after 9,568 s), and two of the negative peak's five listed ids
+resolve to no job at all, so the three (`klt-sim-320c15a010c3`,
+`klt-sim-e343b0cd13fb`, `klt-sim-3134fb093102`) were cancelled at 00:44 UTC
+and their units, with the negative peak's last fourteen, submitted again
+from `swing_peak_pos_2v97_hot` (units 0-15), `swing_peak_neg_2v97_hot`
+(8-15) and `swing_peak_neg_2v97_27c` (31-44), each splitting as the
+request's own shards do. With `PDK_ROOT` exported to the pinned install,
+every record of this step reads the client PDK stamp as a `match`. The
+positive peak's two hot shards launched at 00:53 UTC after nine minutes of
+`batch_no_capacity` and the negative peak's at 00:56 UTC on a fleet holding
+416 vCPU running, 224 vCPU in flight and 32 vCPU reserved against its 640.
+Spot reclaimed the +1.6 V endpoint's job 562 s in and the negative peak's
+first 27 C shard 486 s in, both at 00:48 UTC; their units re-ran on demand
+from the two `_ondemand` copies (2,591 and 2,635 s per unit). Every other
+job of this step ran 2,548 to 2,657 s per unit, and every one of its 70 units
+reached 4.01 ms with no late-window disagreement.
+
+The shard map of a `--submit-only` submit still cannot be attached
+([klayout-tools #11581](https://github.com/2AMLogic/klayout-tools/issues/11581),
+where this step's reproduction is recorded): `--attach
+<batch-shards.json> --collect-partial` with the same request in the same
+`-o` as the submission was refused on both of this step's split submits,
+with a request fingerprint that differed between two attempts on one file.
+`--attach <job id>` also collects a job through a copy whose units are
+disjoint from its own when the two hold the same count (here a request's
+units 8-15 for a job holding 16-23); the report keeps the job's own
+`corner_id`s, so the recorder grades it faithfully, but the copy must come
+from the job, not from the request's order
+([klayout-tools #11633](https://github.com/2AMLogic/klayout-tools/issues/11633)).
+
+**The positive peak at 2.97 V: all 45 points.** The two 27 C shards
+([first](modulator/records/20261228-004244-41dcddc-swing_peak_pos.md),
+`klt-sim-928215768b41`; [second](modulator/records/20261228-010120-41dcddc-swing_peak_pos.md),
+`klt-sim-f2e11cac4903`) and the two hot shards
+([first](modulator/records/20261228-014005-41dcddc-swing_peak_pos.md),
+`klt-sim-0589a899806a`; [second](modulator/records/20261228-014006-41dcddc-swing_peak_pos.md),
+`klt-sim-cfa07003e968`), with the fifteen cold points above, grade 45/135
+points and fail row 2.9 at every one. Each record marks the other points
+MISSING.
+
+| Point (2.97 V) | `x1` (V) | `x1_vdd_frac` | `x1p` / `x1n` of range | `x2p` / `x2n` of range | Rising zero crossing, `x1_vdd_frac` |
+|---|---|---:|---|---|---:|
+| `ss/125C` | -1.307 to 1.174 | 88.0 % | 1.857 / 1.794 | 0.7036 / 0.7018 | 79.2 % |
+| `ss_mimff/125C` | -1.267 to 1.157 | 85.3 % | 1.8 / 1.741 | 0.71 / 0.709 | 78.2 % |
+| `ss_mimss/125C` | -1.319 to 1.188 | 88.8 % | 1.876 / 1.81 | 0.7 / 0.6976 | 80.1 % |
+| `fs/125C` | -1.343 to 1.211 | 90.4 % | 1.872 / 1.812 | 0.763 / 0.761 | 81.7 % |
+| `fs_mimff/125C` | -1.305 to 1.187 | 87.9 % | 1.82 / 1.76 | 0.758 / 0.7577 | 80.6 % |
+| `fs_mimss/125C` | -1.332 to 1.214 | 89.7 % | 1.86 / 1.795 | 0.7519 / 0.7534 | 82.5 % |
+| `sf/125C` | -1.349 to 1.209 | 90.8 % | 1.71 / 1.687 | 0.7086 / 0.7009 | 82.0 % |
+| `sf_mimff/125C` | -1.31 to 1.202 | 88.2 % | 1.66 / 1.641 | 0.7124 / 0.7139 | 81.0 % |
+| `sf_mimss/125C` | -1.338 to 1.222 | 90.1 % | 1.698 / 1.672 | 0.7046 / 0.6983 | 82.8 % |
+| `ff/125C` | -1.35 to 1.236 | 90.9 % | 1.68 / 1.657 | 0.7601 / 0.7682 | 83.7 % |
+| `ff_mimff/125C` | -1.358 to 1.225 | 91.5 % | 1.684 / 1.673 | 0.7742 / 0.7728 | 82.0 % |
+| `ff_mimss/125C` | -1.363 to 1.249 | 91.8 % | 1.697 / 1.672 | 0.7628 / 0.7612 | 84.5 % |
+| `typical/125C` | -1.345 to 1.202 | 90.6 % | 1.786 / 1.748 | 0.734 / 0.7252 | 81.7 % |
+| `typical_mimff/125C` | -1.33 to 1.19 | 89.6 % | 1.765 / 1.731 | 0.7399 / 0.7366 | 80.9 % |
+| `typical_mimss/125C` | -1.357 to 1.216 | 91.4 % | 1.804 / 1.763 | 0.7288 / 0.7235 | 82.6 % |
+| `ss/-40C` | -1.371 to 1.224 | 92.3 % | 1.207 / 1.192 | 0.3819 / 0.3807 | 83.2 % |
+| `ss_mimff/27C` | -1.307 to 1.196 | 88.0 % | 1.363 / 1.342 | 0.4754 / 0.4764 | 80.7 % |
+| `ss_mimss/27C` | -1.335 to 1.217 | 89.9 % | 1.393 / 1.371 | 0.4703 / 0.467 | 82.6 % |
+| `fs/27C` | -1.381 to 1.238 | 93.0 % | 1.421 / 1.401 | 0.5362 / 0.5365 | 83.8 % |
+| `fs_mimff/27C` | -1.342 to 1.23 | 90.4 % | 1.38 / 1.363 | 0.5363 / 0.5401 | 83.1 % |
+| `fs_mimss/27C` | -1.393 to 1.252 | 93.8 % | 1.435 / 1.413 | 0.5346 / 0.5291 | 84.9 % |
+| `sf/27C` | -1.358 to 1.237 | 91.5 % | 1.312 / 1.315 | 0.4987 / 0.4994 | 84.1 % |
+| `sf_mimff/27C` | -1.342 to 1.219 | 90.4 % | 1.296 / 1.3 | 0.4999 / 0.5014 | 83.0 % |
+| `sf_mimss/27C` | -1.371 to 1.255 | 92.3 % | 1.325 / 1.326 | 0.4897 / 0.4981 | 84.5 % |
+| `ff/27C` | -1.38 to 1.267 | 93.0 % | 1.314 / 1.321 | 0.5503 / 0.5518 | 85.6 % |
+| `ff_mimff/27C` | -1.389 to 1.252 | 93.6 % | 1.319 / 1.333 | 0.5583 / 0.5563 | 84.5 % |
+| `ff_mimss/27C` | -1.393 to 1.272 | 93.8 % | 1.327 / 1.331 | 0.5469 / 0.5423 | 85.7 % |
+| `typical/27C` | -1.357 to 1.238 | 91.3 % | 1.349 / 1.344 | 0.5166 / 0.5156 | 84.1 % |
+| `typical_mimff/27C` | -1.342 to 1.231 | 90.4 % | 1.334 / 1.33 | 0.5172 / 0.5243 | 83.0 % |
+| `typical_mimss/27C` | -1.392 to 1.258 | 93.7 % | 1.385 / 1.378 | 0.5137 / 0.5132 | 84.9 % |
+
+Over the 45 points the positive peak start costs 85.3 to 95.5 % of VDD
+(`fs_mimss/-40C`), 7.2 to 9.5 points of VDD above the rising zero crossing
+at every point: 85.3 to 91.8 % at 125 C, 88.0 to 93.8 % at 27 C and 89.6
+to 95.5 % at -40 C. Every `x1` node is over its range, 1.139 (`ff_mimff/-40C`)
+to 1.876 (`ss_mimss/125C`) on `x1p` and 1.152 (`sf/-40C`) to 1.812
+(`fs/125C`) on `x1n`. All fifteen 125 C points also miss the `x2` node limit,
+0.698 to 0.774, and no other point does. The differential `x2` swing is 22.0
+to 25.4 % of VDD. The supply current is the rising zero crossing's at every
+point (0.6385 to 0.6531 mA).
+
+**The negative peak at 2.97 V: all 45 points.** The two cold shards
+([first](modulator/records/20261228-004246-41dcddc-swing_peak_neg.md),
+`klt-sim-8b9c371f3678`; [second](modulator/records/20261228-004247-41dcddc-swing_peak_neg.md),
+`klt-sim-fe66c87697d3`), the two 27 C shards
+([second](modulator/records/20261228-012831-41dcddc-swing_peak_neg.md),
+`klt-sim-7ae456b574db`, Spot; [first](modulator/records/20261228-014729-41dcddc-swing_peak_neg.md),
+`klt-sim-1ac983c45b84`, on demand) and the hot shard
+([record](modulator/records/20261228-014727-41dcddc-swing_peak_neg.md),
+`klt-sim-9750e1a79006`), with the first eight hot points above, grade 45/135
+points and fail row 2.9 at every one.
+
+| Point (2.97 V) | `x1` (V) | `x1_vdd_frac` | `x1p` / `x1n` of range | `x2p` / `x2n` of range | Rising zero crossing, `x1_vdd_frac` |
+|---|---|---:|---|---|---:|
+| `ss/-40C` | -1.224 to 1.371 | 92.3 % | 1.192 / 1.207 | 0.3807 / 0.3819 | 83.2 % |
+| `ss_mimff/-40C` | -1.217 to 1.356 | 91.3 % | 1.179 / 1.194 | 0.3836 / 0.3832 | 82.0 % |
+| `ss_mimss/-40C` | -1.24 to 1.384 | 93.2 % | 1.204 / 1.218 | 0.3796 / 0.3813 | 84.0 % |
+| `fs/-40C` | -1.258 to 1.381 | 93.0 % | 1.193 / 1.201 | 0.4291 / 0.4344 | 85.5 % |
+| `fs_mimff/-40C` | -1.24 to 1.39 | 93.6 % | 1.202 / 1.209 | 0.4312 / 0.4352 | 84.5 % |
+| `fs_mimss/-40C` | -1.272 to 1.418 | 95.5 % | 1.225 / 1.234 | 0.4267 / 0.431 | 86.0 % |
+| `sf/-40C` | -1.264 to 1.379 | 92.9 % | 1.152 / 1.145 | 0.4081 / 0.4098 | 85.2 % |
+| `sf_mimff/-40C` | -1.244 to 1.364 | 91.8 % | 1.14 / 1.132 | 0.4106 / 0.4075 | 84.3 % |
+| `sf_mimss/-40C` | -1.274 to 1.392 | 93.7 % | 1.162 / 1.156 | 0.4049 / 0.403 | 86.2 % |
+| `ff/-40C` | -1.277 to 1.399 | 94.2 % | 1.165 / 1.153 | 0.4542 / 0.4569 | 86.7 % |
+| `ff_mimff/-40C` | -1.27 to 1.409 | 94.9 % | 1.176 / 1.158 | 0.457 / 0.4598 | 85.7 % |
+| `ff_mimss/-40C` | -1.29 to 1.437 | 96.8 % | 1.197 / 1.183 | 0.4498 / 0.4529 | 87.2 % |
+| `typical/-40C` | -1.265 to 1.403 | 94.5 % | 1.195 / 1.192 | 0.4204 / 0.4218 | 85.5 % |
+| `typical_mimff/-40C` | -1.241 to 1.388 | 93.4 % | 1.182 / 1.178 | 0.4233 / 0.4235 | 84.4 % |
+| `typical_mimss/-40C` | -1.278 to 1.417 | 95.4 % | 1.206 / 1.204 | 0.4173 / 0.419 | 86.0 % |
+| `sf_mimss/125C` | -1.222 to 1.338 | 90.1 % | 1.672 / 1.698 | 0.707 / 0.7046 | 82.8 % |
+| `ff/125C` | -1.229 to 1.373 | 92.5 % | 1.69 / 1.705 | 0.7591 / 0.767 | 83.7 % |
+| `ff_mimff/125C` | -1.225 to 1.335 | 89.9 % | 1.64 / 1.659 | 0.7736 / 0.7696 | 82.0 % |
+| `ff_mimss/125C` | -1.252 to 1.386 | 93.3 % | 1.704 / 1.723 | 0.7601 / 0.761 | 84.5 % |
+| `typical/125C` | -1.205 to 1.322 | 89.0 % | 1.717 / 1.758 | 0.7263 / 0.7274 | 81.7 % |
+| `typical_mimff/125C` | -1.19 to 1.33 | 89.6 % | 1.731 / 1.765 | 0.7368 / 0.7399 | 80.9 % |
+| `typical_mimss/125C` | -1.216 to 1.357 | 91.4 % | 1.763 / 1.804 | 0.7235 / 0.7288 | 82.6 % |
+| `ss/27C` | -1.201 to 1.322 | 89.0 % | 1.358 / 1.379 | 0.4666 / 0.4735 | 81.7 % |
+| `ss_mimff/27C` | -1.196 to 1.307 | 88.0 % | 1.342 / 1.363 | 0.4764 / 0.4754 | 80.7 % |
+| `ss_mimss/27C` | -1.217 to 1.335 | 89.9 % | 1.371 / 1.393 | 0.467 / 0.4703 | 82.6 % |
+| `fs/27C` | -1.237 to 1.357 | 91.4 % | 1.377 / 1.397 | 0.5317 / 0.5358 | 83.8 % |
+| `fs_mimff/27C` | -1.23 to 1.342 | 90.4 % | 1.363 / 1.38 | 0.5401 / 0.5395 | 83.1 % |
+| `fs_mimss/27C` | -1.255 to 1.37 | 92.2 % | 1.389 / 1.41 | 0.5338 / 0.5314 | 84.9 % |
+| `sf/27C` | -1.237 to 1.358 | 91.5 % | 1.315 / 1.312 | 0.5001 / 0.4987 | 84.1 % |
+| `sf_mimff/27C` | -1.23 to 1.342 | 90.4 % | 1.3 / 1.296 | 0.5097 / 0.4999 | 83.0 % |
+| `sf_mimss/27C` | -1.259 to 1.371 | 92.3 % | 1.326 / 1.325 | 0.4982 / 0.4948 | 84.5 % |
+| `ff/27C` | -1.267 to 1.38 | 93.0 % | 1.321 / 1.314 | 0.5518 / 0.5503 | 85.6 % |
+| `ff_mimff/27C` | -1.252 to 1.389 | 93.6 % | 1.333 / 1.319 | 0.5562 / 0.5583 | 84.5 % |
+| `ff_mimss/27C` | -1.28 to 1.417 | 95.4 % | 1.356 / 1.348 | 0.5468 / 0.5495 | 85.7 % |
+| `typical/27C` | -1.238 to 1.357 | 91.3 % | 1.344 / 1.349 | 0.5156 / 0.5166 | 84.1 % |
+| `typical_mimff/27C` | -1.231 to 1.342 | 90.4 % | 1.33 / 1.334 | 0.5242 / 0.5172 | 83.0 % |
+| `typical_mimss/27C` | -1.258 to 1.392 | 93.7 % | 1.378 / 1.385 | 0.5132 / 0.5137 | 84.9 % |
+
+Over the 45 points the negative peak start costs 85.3 to 96.8 % of VDD, the
+widest swing of the three start phases at 2.97 V, at `ff_mimss/-40C` (`x1`
+-1.290 to +1.437 V; the rising zero crossing reads 87.2 % and the positive
+peak 95.1 % there), 7.2 to 9.7 points of VDD above the rising zero crossing
+at every point: 85.3 to 93.4 % at 125 C, 88.0 to 95.4 % at 27 C and 91.3
+to 96.8 % at -40 C. Every `x1` node is over its range, 1.140 (`sf_mimff/-40C`)
+to 1.827 (`fs_mimss/125C`) on `x1p` and 1.132 to 1.891 at the same two
+points on `x1n`. All fifteen 125 C points miss the `x2` node limit (0.698
+to 0.774) and no other point does. The supply current is the rising zero
+crossing's (0.6385 to 0.6531 mA).
+
+**The two peaks against each other.** The positive-peak deck is the
+negative-peak deck with its two input sources exchanged, and the loop is
+symmetric under that exchange together with the DAC sign. The two 45-point
+records are paired here by process, MIM section, temperature and supply,
+from the unrounded extrema in the archived reports. `x1_vdd_frac`, rounded
+once to one decimal, is the same at 27 points; the negative peak is the
+wider at 9 and the positive at 9, by at most 1.7 points of VDD before
+rounding (`ss_mimff/-40C`, 91.3 against 89.6 %). At 23 points the
+differential `x1` extrema mirror, each `x1_min` the other's `-x1_max` within
+2 mV (at `typical/27C`, -1.357 to +1.238 V against -1.238 to +1.357 V, both
+91.4 %). That is a statement about `x1`, not about the node voltages: at
+`sf_mimss/125C` the positive start's `x2n_max` is 1.927229 V and the
+negative start's `x2p_max` 1.930700 V, 3.47 mV apart. Comparator offset and
+hysteresis, acting on the side of zero the loop idles at while the input sits
+at its peak, are a possible explanation of the differences; no controlled
+comparison here isolates their contribution (`comparator_trip` at 0.05 ns
+bounds the generator's strobe to ±0.25 mV offset and -1 to +1 mV
+hysteresis). Both decks fail row 2.9 at every point, so the agreement is a
+check of the decks, not a result.
+
+**The +1.6 V endpoint at the three anchors**
+([record](modulator/records/20261228-014728-41dcddc-swing_dc_pos.md), job
+`klt-sim-6f419cd1ef77` on demand, launched 00:59 UTC after Spot reclaimed
+its predecessor 562 s in; 2,591 s per unit). All three units reached 4.01 ms
+and none disagreed with its own `x2` by more than 5 mV in 16,384 clocks. The
+record covers 3/135 points and fails row 2.9:
+
+| Anchor | `x1` (V) | `x1_vdd_frac` | `x1p` / `x1n` of range | `x2p` / `x2n` of range | `x2` (V) | `idd_avg` (mA) | -1.6 V endpoint, `x1` (V) | Positive peak start, `x1_min` (V) |
+|---|---|---:|---|---|---|---:|---|---:|
+| `tt/27C/3.30V` | -1.377 to 0.5468 | 83.5 % | 0.882 / 0.890 | 0.351 / 0.315 | -0.3685 to 0.2925 | -0.650 | -0.5468 to 1.3773 | -1.3761 (near-peak) |
+| `ss/125C/2.97V` | -1.307 to 0.5353 | 88.0 % | 1.857 / 1.794 | 0.708 / 0.647 | -0.3392 to 0.2781 | -0.643 | -0.5346 to 1.2826 | -1.3065 (exact) |
+| `ff/-40C/3.63V` | -1.419 to 0.5561 | 78.2 % | 0.829 / 0.840 | 0.346 / 0.312 | -0.3831 to 0.2973 | -0.660 | -0.5573 to 1.4442 | -1.4180 (near-peak) |
+
+At the nominal anchor the +1.6 V endpoint is the -1.6 V endpoint's mirror to
+the printed digit, with `p` and `n` exchanged on both integrators. At the
+slow anchor it is the wider of the two (88.0 against 86.4 %) and at the fast
+anchor the narrower (78.2 against 79.6 %); its slow-anchor `x1_min` of
+-1.307 V is the 1,024-clock probe's -1.3065 V. As for the -1.6 V endpoint,
+the excursion toward the side opposite the input is the peak start's. The
+slow anchor is the one exact comparison available: the +1.6 V endpoint's
+`x1_min` (-1.306508 V) is the exact positive-peak start's (-1.306506 V). At
+the nominal and fast anchors the comparison is with the near-peak starts of
+2026-12-27, within 1.5 mV; the exact peaks are pending there. The supply
+current is the rising zero crossing's at every anchor. At the slow
+anchor `x2p` misses the node limit (0.708), as `x2n` does at -1.6 V. Both
+DC endpoints are now recorded at the three anchors; the other 127 DC levels
+and the endpoints at the other 132 points are pending.
 
 ## The FFT record (`pcm_capture_*`)
 
@@ -1365,13 +1572,13 @@ transistor clock generator. The short overlap with `sd_mod` is characterized abo
   the 16 archived extrema are among them); and the late-window threshold
   comparison over 16,384 clocks at three anchors from a rising zero crossing
   and near both peaks (`swing_decision`, `swing_peak_pos`, `swing_peak_neg`),
-  at 2.97 V from each exact peak (`swing_peak_neg` at its eight 125 C points,
-  `swing_peak_pos` at its -40 C points and `ss/27C`) and at the -1.6 V DC
-  endpoint's three anchors (`swing_dc_neg`), none with a late-window
-  disagreement. The other 127 DC levels, zero input over more than 1,024
-  clocks and the +1.6 V endpoint beyond its slow-anchor probe, the exact
-  peaks at 3.30 V and 3.63 V and at the other 2.97 V points, and probe
-  coverage at the other PVT points and the other MIM sections are pending. The
+  at all 45 points at 2.97 V from each exact peak (`swing_peak_pos` and
+  `swing_peak_neg`, 85.3 to 95.5 % and 85.3 to 96.8 % of VDD, every point
+  over the `x1` node limit) and at both DC endpoints' three anchors
+  (`swing_dc_pos`, `swing_dc_neg`), none with a late-window disagreement. The
+  other 127 DC levels, zero input over more than 1,024 clocks, the exact
+  peaks and the DC endpoints at 3.30 V and 3.63 V, and probe coverage at the
+  other PVT points and the other MIM sections are pending. The
   FFT record is the preliminary three-anchor evidence (512 words, typical
   MIM, ideal phases): the `equiv_*` records bind the fast deck to `sd_mod` on
   differential envelopes within 5 % but not on `x2` node envelopes, so its
