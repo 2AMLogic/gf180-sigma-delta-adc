@@ -160,7 +160,8 @@ class SwingTest(unittest.TestCase):
                         values["decision_error_flag"])
         for drive in ("swing_peak_pos", "swing_peak_neg"):
             self.assertEqual(len(flags[drive]), 135, drive)
-        for drive in ("swing_decision", "swing_dc_pos", "swing_dc_neg", "swing_dc_n08"):
+        for drive in ("swing_decision", "swing_dc_pos", "swing_dc_neg", "swing_dc_zero", "swing_dc_p08",
+                      "swing_dc_n08"):
             self.assertGreaterEqual(len(flags[drive]), 3, drive)
         for drive, points in flags.items():
             self.assertEqual(set().union(*points.values()), {0}, drive)
@@ -352,6 +353,25 @@ class SwingTest(unittest.TestCase):
         self.assertEqual(len(percentages), 3)
         summary = " ".join(readme.split("## What these records do not cover", 1)[1].split())
         self.assertIn(f"{min(percentages):.1f} to {max(percentages):.1f} % of VDD", summary)
+
+    def test_dc_zero_and_positive_half_level_tables_match_their_reports(self):
+        sim = Path(__file__).resolve().parents[1]
+        readme = (sim / "README.md").read_text()
+        section = readme.split("**Zero input and the +0.8 V level at the three anchors**", 1)[1]
+        section = section.split("At the slow anchor the `x1` nodes", 1)[0]
+        summary = " ".join(readme.split("## What these records do not cover", 1)[1].split())
+        anchors = {("typical", 27): "tt/27C/3.30V", ("ss", 125): "ss/125C/2.97V", ("ff", -40): "ff/-40C/3.63V"}
+        for drive, level in (("swing_dc_zero", "0 V"), ("swing_dc_p08", "+0.8 V")):
+            record, = re.findall(rf"\((modulator/records/[^)]+-{drive}\.md)\)", section)
+            corners = report_corners(sim / record)
+            self.assertEqual(len(corners), 3)
+            percentages = []
+            for corner in corners:
+                anchor = anchors[(corner["process"], corner["temperature_c"])]
+                percentages.append(x1_vdd_percent(corner))
+                row, = [r for r in section.splitlines() if r.startswith(f"| `{anchor}` | {level} |")]
+                self.assertIn(f"| {percentages[-1]:.1f} % |", row)
+            self.assertIn(f"{min(percentages):.1f} to {max(percentages):.1f} %", summary)
 
     def test_endpoint_measures_elapsed_time_through_the_last_requested_clock(self):
         path = Path(__file__).resolve().parents[1] / "modulator/testbench/swing_tone.request.json"
