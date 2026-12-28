@@ -114,6 +114,52 @@ class SwingTest(unittest.TestCase):
         self.assertEqual(claimed, x2_misses)
         self.assertEqual(count, WORDS[len(x2_misses)])
 
+    def test_exact_peak_coverage_matches_the_linked_reports(self):
+        sim = Path(__file__).resolve().parents[1]
+        readme = (sim / "README.md").read_text()
+        section = readme.split("**The exact peaks at 3.30 V and 3.63 V.**", 1)[1].split("## The FFT record", 1)[0]
+        counts = {}
+        for phase, suffix in (("positive", "pos"), ("negative", "neg")):
+            peak = section.split(f"**The {phase} peak at 3.30 V and 3.63 V:", 1)[1].split("\n**", 1)[0]
+            records = re.findall(rf"\((modulator/records/[^)]+-swing_peak_{suffix}\.md)\)", peak)
+            request = json.loads((sim / f"modulator/testbench/swing_peak_{suffix}.request.json").read_text())
+            endpoint = next(m for m in request["measurements"] if m["name"] == "capture_end_s")
+            points = []
+            for record in records:
+                for corner in report_corners(sim / record):
+                    end = measured(corner)["capture_end_s"]
+                    if end is None or end < endpoint["limits"]["min"]:
+                        continue
+                    vdd = corner["supply_v"]["vdd"]
+                    points.append(f"{corner['process']}/{corner['temperature_c']}C/{vdd:.2f}V")
+            self.assertCountEqual(re.findall(r"^\| `([^`]+)` \|", peak, re.M), points)
+            self.assertNotIn("ff/-40C/3.63V", points)
+            self.assertNotIn("typical/27C/3.30V", points)
+            counts[phase] = len(points)
+
+        prose = " ".join(readme.split())
+        start = prose.split("**Exact peaks at reset release.**", 1)[1].split("**Archived near-peak starts.**", 1)[0]
+        summary = prose.split("## What these records do not cover", 1)[1]
+        coverage = f"{counts['positive']} (positive) and {counts['negative']} (negative) of 90 points each"
+        self.assertIn(coverage, start)
+        self.assertIn("Both exact peaks are pending at the nominal anchor `tt/27C/3.30V` "
+                      "and the fast anchor `ff/-40C/3.63V`", start)
+        self.assertIn(coverage, summary)
+        self.assertIn(f"the other {180 - sum(counts.values())} exact-peak points", summary)
+
+    def test_dc_half_level_summary_includes_all_three_anchors(self):
+        sim = Path(__file__).resolve().parents[1]
+        readme = (sim / "README.md").read_text()
+        record, = re.findall(r"\((modulator/records/[^)]+-swing_dc_n08\.md)\)", readme)
+        percentages = []
+        for corner in report_corners(sim / record):
+            values = measured(corner)
+            swing = 2 * max(abs(values["x1_min"]), abs(values["x1_max"]))
+            percentages.append(100 * swing / corner["supply_v"]["vdd"])
+        self.assertEqual(len(percentages), 3)
+        summary = " ".join(readme.split("## What these records do not cover", 1)[1].split())
+        self.assertIn(f"{min(percentages):.1f} to {max(percentages):.1f} % of VDD", summary)
+
     def test_endpoint_measures_elapsed_time_through_the_last_requested_clock(self):
         path = Path(__file__).resolve().parents[1] / "modulator/testbench/swing_tone.request.json"
         request = json.loads(path.read_text())

@@ -615,13 +615,14 @@ exchanges the two voltages. In the earlier seven-argument form
 `SIN(1.65 0.8 1k 9785.625n 0 0 90)`, the sixth argument sets phase to zero.
 The source-only test in `test_record_subblocks.py` measures the differential
 voltage at the reset edge in ngspice 47. It reads 0, +1.600 and −1.600 V
-for the three decks. The exact peaks are captured at the 45 points at
-2.97 V ("The peak start phases at 2.97 V", below), which include the slow
-anchor `ss/125C/2.97V`, and at 39 (positive) and 24 (negative) of the 90
-points at 3.30 V and 3.63 V ("The exact peaks at 3.30 V and 3.63 V"). The
-fast anchor `ff/-40C/3.63V` is among them; the nominal anchor
-`tt/27C/3.30V` is not, so the near-peak figures at that anchor in the next
-paragraph are still its only peak-start capture.
+for the three decks. Both exact peaks are recorded at all 45 points at
+2.97 V, including the slow anchor `ss/125C/2.97V` ("The peak start phases at
+2.97 V", below). Across 3.30 V and 3.63 V the records cover 39 (positive)
+and 24 (negative) of 90 points each ("The exact peaks at 3.30 V and 3.63 V").
+Both exact peaks are pending at the nominal anchor `tt/27C/3.30V` and the
+fast anchor `ff/-40C/3.63V`. Both 3.63 V reports mark the fast anchor
+`lost_shard`. The near-peak starts below are the only peak captures at
+those two anchors.
 
 **Archived near-peak starts.** The two peak decks used on 2026-12-27
 started the sine at its peak at time zero. At reset release it was
@@ -1225,21 +1226,15 @@ At the nominal anchor the +1.6 V endpoint is the -1.6 V endpoint's mirror to
 the printed digit, with `p` and `n` exchanged on both integrators. At the
 slow anchor it is the wider of the two (88.0 against 86.4 %) and at the fast
 anchor the narrower (78.2 against 79.6 %); its slow-anchor `x1_min` of
--1.307 V is the 1,024-clock probe's -1.3065 V. As for the -1.6 V endpoint,
-the excursion toward the side opposite the input is the peak start's. The
-slow anchor is the one exact comparison available: the +1.6 V endpoint's
-`x1_min` (-1.306508 V) is the exact positive-peak start's (-1.306506 V). At
-the nominal and fast anchors the comparison is with the near-peak starts of
-2026-12-27, within 1.5 mV. The exact positive peak at `ff/-40C/3.63V`
-("The exact peaks at 3.30 V and 3.63 V", below) reads `x1_min` -1.399 V
-against the endpoint's -1.419 V and `x1_vdd_frac` 77.1 % against 78.2 %,
-so the endpoint is there the wider of the two; the exact peaks at
-`tt/27C/3.30V` are pending. The supply
-current is the rising zero crossing's at every anchor. At the slow
-anchor `x2p` misses the node limit (0.708), as `x2n` does at -1.6 V. Both
-DC endpoints are now recorded at the three anchors; of the levels between
-them the -0.8 V level is recorded there too (below), and the other 126 DC
-levels and the endpoints at the other 132 points are pending.
+-1.307 V is the 1,024-clock probe's -1.3065 V. Only the slow anchor has an
+exact positive-peak comparison. There `x1_min` is -1.306508 V at the +1.6 V
+endpoint and -1.306506 V at the exact positive peak. At the nominal and fast
+anchors the endpoint's `x1_min` is within 1.5 mV of the near-positive-peak
+start of 2026-12-27. The supply current is the rising zero crossing's at
+every anchor. At the slow anchor `x2p` misses the node limit (0.708), as
+`x2n` does at -1.6 V. Both DC endpoints and the -0.8 V level are recorded
+at all three anchors. The other 126 DC levels and the endpoints at the
+other 132 points are pending.
 
 **The exact peaks at 3.30 V and 3.63 V.** `swing_peak_pos_3v30.request.json`,
 `swing_peak_pos_3v63.request.json`, `swing_peak_neg_3v30.request.json` and
@@ -1797,10 +1792,10 @@ transistor clock generator. The short overlap with `sd_mod` is characterized abo
   over the `x1` node limit) and at both DC endpoints' three anchors
   (`swing_dc_pos`, `swing_dc_neg`), none with a late-window disagreement.
   At 3.30 V and 3.63 V the exact peaks are captured at 39 (positive) and 24
-  (negative) of 45 points each, 73.3 to 87.7 % of VDD, every point over the
+  (negative) of 90 points each, 73.3 to 87.7 % of VDD, every point over the
   `x1` node limit, none with a late-window disagreement. The zero-input and
   half-level DC decks (`swing_dc_zero`, `swing_dc_p08`, `swing_dc_n08`) are
-  committed, and the -0.8 V level is recorded at the three anchors (65.6 to
+  committed, and the -0.8 V level is recorded at the three anchors (64.3 to
   70.8 % of VDD, the fast anchor inside every limit); `swing_dc_zero` and
   `swing_dc_p08` have no record. The other 126 DC levels, zero input over more
   than 1,024 clocks, the other 117 exact-peak points at 3.30 V and 3.63 V, the
