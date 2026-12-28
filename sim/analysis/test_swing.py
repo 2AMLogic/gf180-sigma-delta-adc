@@ -1,6 +1,7 @@
 from collections import Counter
 import gzip
 import json
+import math
 import re
 import unittest
 from pathlib import Path
@@ -159,7 +160,8 @@ class SwingTest(unittest.TestCase):
                     baseline = rising[corner["corner_id"]]
                     points[point] = (f"{percent:.1f} %", f"{baseline:.1f} %")
                     extrema[point] = {name: values[name] for name in
-                                      ("x1_min", "x1_max", "x1p_min", "x1p_max", "x1n_min", "x1n_max")}
+                                      ("x1_min", "x1_max", "x1p_min", "x1p_max", "x1n_min", "x1n_max",
+                                       "x2p_min", "x2p_max", "x2n_min", "x2n_max")}
                     margins.append(percent - baseline)
                     node_range = ranges[(process.split("_")[0], temp, vdd)]
                     for node in ("x1p", "x1n"):
@@ -201,12 +203,14 @@ class SwingTest(unittest.TestCase):
         # the two peaks against each other where both are measured
         positive, negative = extrema_by_phase["positive"], extrema_by_phase["negative"]
         both = sorted(set(positive) & set(negative))
-        differential, node = {}, {}
+        differential, node, node_x2 = {}, {}, {}
         for point in both:
             p, n = positive[point], negative[point]
             differential[point] = 1e3 * max(abs(p["x1_min"] + n["x1_max"]), abs(p["x1_max"] + n["x1_min"]))
-            node[point] = 1e3 * max(abs(p[f"x1{side}_{extreme}"] - n[f"x1{other}_{extreme}"])
-                                    for side, other in (("p", "n"), ("n", "p")) for extreme in ("min", "max"))
+            for stage, apart_mv in (("x1", node), ("x2", node_x2)):
+                apart_mv[point] = 1e3 * max(abs(p[f"{stage}{side}_{extreme}"] - n[f"{stage}{other}_{extreme}"])
+                                            for side, other in (("p", "n"), ("n", "p"))
+                                            for extreme in ("min", "max"))
         mirror = [point for point in both if differential[point] <= 1.4]
         mid = [point for point in both if 1.4 < differential[point] <= 20.0]
         apart = [point for point in both if differential[point] > 20.0]
@@ -217,15 +221,21 @@ class SwingTest(unittest.TestCase):
         self.assertIn(f"({temperatures['125C']} at 125 C, {temperatures['-40C']} at -40 C and "
                       f"{temperatures['27C']} at 27 C)", against)
         self.assertIn(f"At {len(mirror)} the differential `x1` extrema mirror within 1.4 mV", against)
+        # quoted bounds round outward, so they contain the unrounded measurements
+        def span(values, group):
+            picked = [values[point] for point in group]
+            return f"{math.floor(10 * min(picked)) / 10:.1f} to {math.ceil(10 * max(picked)) / 10:.1f} mV"
+
         listed = re.search(r"At (`[^`]+`(?:, `[^`]+`)* and `[^`]+`) they differ by "
-                           f"{min(map(differential.get, mid)):.1f} to {max(map(differential.get, mid)):.1f} mV", against)
+                           f"{span(differential, mid)}", against)
         self.assertCountEqual(re.findall(r"`([^`]+)`", listed.group(1)), mid)
-        self.assertIn(f"At the other {len(apart)} they differ by {min(map(differential.get, apart)):.1f} to "
-                      f"{max(map(differential.get, apart)):.1f} mV", against)
-        self.assertIn(f"within {max(node[point] for point in mirror):.1f} mV at the {len(mirror)}, "
-                      f"{min(node[point] for point in mid):.1f} to {max(node[point] for point in mid):.1f} mV "
-                      f"at the {WORDS[len(mid)]}, {min(node[point] for point in apart):.1f} to "
-                      f"{max(node[point] for point in apart):.1f} mV at the other {len(apart)}", against)
+        self.assertIn(f"At the other {len(apart)} they differ by {span(differential, apart)}", against)
+        self.assertIn(f"(at most {math.ceil(100 * max(node[point] for point in mirror)) / 100:.2f} mV apart "
+                      f"at the {len(mirror)}, {span(node, mid)} at the {WORDS[len(mid)]}, "
+                      f"{span(node, apart)} at the other {len(apart)})", against)
+        self.assertIn(f"up to {math.ceil(10 * max(node_x2[point] for point in mirror)) / 10:.1f} mV apart "
+                      f"at the {len(mirror)}, {span(node_x2, mid)} at the {WORDS[len(mid)]} and "
+                      f"{span(node_x2, apart)} at the other {len(apart)}", against)
         wider = {"positive": 0, "negative": 0}
         points_of_vdd = []
         for point in apart:

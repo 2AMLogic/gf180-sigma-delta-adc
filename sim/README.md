@@ -1502,11 +1502,15 @@ measured at 45 points (15 at 125 C, 21 at -40 C and 9 at 27 C). At 28 the
 differential `x1` extrema mirror within 1.4 mV and `x1_vdd_frac` is the
 same to a tenth of a point. At `typical/27C/3.30V`, `ss_mimss/125C/3.30V`
 and `typical/-40C/3.63V` they differ by 4.1 to 10.9 mV with the same
-`x1_vdd_frac` to a tenth of a point. At the other 14 they differ by 24.5 to
-25.9 mV, 1.4 to 1.5 points of VDD, with the positive start the wider at
-eight and the negative start at six. The node voltages follow the same
-pattern (within 0.7 mV at the 28, 2.1 to 5.5 mV at the three, 13.7 to
-15.6 mV at the other 14), as at 2.97 V.
+`x1_vdd_frac` to a tenth of a point. At the other 14 they differ by 24.4 to
+26.0 mV, 1.4 to 1.5 points of VDD, with the positive start the wider at
+eight and the negative start at six. The `x1` node voltages, each compared
+with the other start's opposite node, follow the same pattern (at most
+0.75 mV apart at the 28, 2.0 to 5.5 mV at the three, 13.6 to 15.6 mV at
+the other 14). The `x2` node voltages, compared the same way, mirror less
+closely: up to 7.8 mV apart at the 28, 1.0 to 3.7 mV at the three and 8.8
+to 12.3 mV at the other 14. As at 2.97 V, the differential `x1` mirror is
+not a statement about every node voltage.
 
 **What the supplies show.** The peak start costs about the same swing in
 volts at every supply: `x1` is 2.65 to 2.81 Vpp at 3.30 V and 125 C, 2.75 to
