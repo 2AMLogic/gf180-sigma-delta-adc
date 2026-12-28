@@ -256,31 +256,46 @@ reverts at ten levels from -2.5 to -0.5 mV. With the clock generator's strobe
 between -0.5 and 0 mV (offset -0.5 to 0 mV, hysteresis -0.5 to +0.5 mV), and
 the repeat decision reverts only at 0 mV.
 
-**Accounting in the swing and PCM captures.** `swing_tone` and the PCM plan run
-`sd_mod_fast`, whose ideal phases strobe the comparator through independent
-sources, so the solver steps through the strobe's edges; the 120-clock `equiv`
-windows report no fast-deck decision against its own `x2` outside ±5 mV at the
-three anchors, at every step run. The 2048-clock `equiv_tone_half` record
-extends that count over the row 2.9 tone's first half-wave, through its peak:
-no decision against its own `x2` at any anchor.
-The PCM capture decks read `x2` in the hold before every strobe
-("The FFT record"), and the FFT record carries the count over its 67,584
-clocks: no decision against `x2` by more than 5 mV at any of the three
-anchors. Over 1024 clocks at the capture's own 5 ns step the count is zero at
-the three anchors (a local probe, below). The 16,384-clock swing probe
-checks the late-window threshold at the three anchors. A resolved-decision
-check over that run still needs rail validity and `x2` at the strobe.
-The 55 errors that
-the 5 ns and 1 ns `equiv_dc` records report for the transistor clock
-generator's loop at `ss/125C/2.97V` come from the step, not from the strobe's
-shape or the comparator: with an ideal source the comparator trips within
-±0.5 mV at that point with both strobes (the trip records), and at a 0.25 ns
-step the loop decides against its `x2` in none of its 120 clocks (the
-`equiv_dc_fine` record; see "The fast modulator deck and its equivalence").
-A swing or
-PCM result from the fast deck at a slow/hot/low-VDD point therefore describes
-the ideal-phase loop there; what the transistor clock generator adds is the
-timing of its edges.
+**The three points the ramp could not measure.** In the 0.05 ns record each
+direction at `ff/125C/3.30V`, `fs/-40C/2.97V` and `sf/-40C/2.97V` changes
+decision once. The prior state is decision 0 for `up` and 1 for `dn` (no prior
+failed). Each cell below is the last level that kept the prior and the first
+that reversed it; levels are differential input in mV:
+
+| Point | DUT `a` `up` | DUT `a` `dn` | DUT `b` `up` | DUT `b` `dn` | Strobe `b` lag / rise / high (ns) |
+|---|---|---|---|---|---|
+| `ff/125C/3.30V` | -0.5 / 0 | 0.5 / 0 | -0.5 / 0 | 0.5 / 0 | 8.774 / 0.1749 / 116.4 |
+| `fs/-40C/2.97V` | -0.5 / 0 | 0.5 / 0 | -0.5 / 0 | 0.5 / 0 | 7.719 / 0.1638 / 117.1 |
+| `sf/-40C/2.97V` | 0 / 0.5 | 0.5 / 0 | -0.5 / 0 | 0.5 / 0 | 7.588 / 0.149 / 117.2 |
+
+**Accounting in the swing and PCM captures.** The 55 errors that the 5 ns and
+1 ns `equiv_dc` records report for the transistor clock generator's loop at
+`ss/125C/2.97V` come from the time step, not from the strobe's shape or the
+comparator: with an ideal source the comparator trips within ±0.5 mV at that
+point with both strobes (the trip records), and at a 0.25 ns step the loop
+decides against its `x2` in none of its 120 clocks (the `equiv_dc_fine`
+record; see "The fast modulator deck and its equivalence"). No decision-error
+correction is therefore applied to a swing or PCM figure. The captures are
+checked for it as follows:
+
+- The `equiv` windows report no fast-deck decision against its own `x2`
+  outside ±5 mV at the three anchors, at every step run, and the 2,048-clock
+  `equiv_tone_half` record none at any anchor over the row 2.9 tone's first
+  half-wave.
+- The 16,384-clock swing captures from each exact peak (`swing_peak_pos`,
+  `swing_peak_neg`) carry the late-window probe at all 135 points each, and
+  those from a rising zero crossing (`swing_decision`), at the DC endpoints
+  (`swing_dc_pos`, `swing_dc_neg`), at zero input (`swing_dc_zero`) and at
+  ±0.8 V (`swing_dc_p08`, `swing_dc_n08`) at the three anchors. None records a late-window threshold disagreement.
+- The PCM capture decks read `x2` in the hold before every strobe ("The FFT
+  record"), and the FFT record counts no decision against `x2` by more than
+  5 mV in its 67,584 clocks at the three anchors.
+
+The limits of this accounting: the 135-point `swing_tone` run carries no
+probe, the probe does not check rail validity or read `x2` at the strobe, and
+all of these captures describe the ideal-phase loop. What the transistor clock
+generator adds is the timing of its edges, compared with `sd_mod` only over
+the `equiv` windows.
 
 ## OTA loaded linear range (`ota_range`)
 
@@ -874,13 +889,34 @@ so the three superseded jobs (`klt-sim-61071c612b85`,
 ran 2,543 to 2,636 s per unit and was collected by `--attach` when it
 ended at 05:44 UTC; `swing_dc_zero` (`klt-sim-8c141e172601`) and
 `swing_dc_p08` (`klt-sim-92fbe9cc60e2`) never launched and were cancelled at
-the end of the step. Zero input and the +0.8 V level have no record yet.
+the end of that step. A later step ran both at the anchors (below).
+
+**Zero input and the +0.8 V level at the three anchors**
+([zero-input record](modulator/records/20261228-203539-c76210b-swing_dc_zero.md), job `klt-sim-46ae0ff64da7`,
+launched 19:40 UTC on 2026-12-28; [+0.8 V record](modulator/records/20261228-203540-c76210b-swing_dc_p08.md), job
+`klt-sim-202181256076`, launched 19:44 UTC). All six units reached 4.01 ms and
+had zero late-window threshold disagreements over 16,384 clocks. Each
+record covers 3/135 points:
+
+| Anchor | Level | `x1` (V) | `x1_vdd_frac` | `x1p` / `x1n` of range | `x2p` / `x2n` of range | `idd_avg` (mA) | Missed |
+|---|---|---|---:|---|---|---:|---|
+| `tt/27C/3.30V` | 0 V | -0.8513 to 0.8513 | 51.6 % | 0.578 / 0.578 | 0.324 / 0.324 | -0.650 | none |
+| `ss/125C/2.97V` | 0 V | -0.7892 to 0.7897 | 53.2 % | 1.147 / 1.147 | 0.650 / 0.650 | -0.643 | `x1p_range_frac`, `x1n_range_frac` |
+| `ff/-40C/3.63V` | 0 V | -0.8865 to 0.8865 | 48.8 % | 0.560 / 0.560 | 0.319 / 0.319 | -0.661 | none |
+| `tt/27C/3.30V` | +0.8 V | -1.083 to 0.7065 | 65.6 % | 0.671 / 0.725 | 0.331 / 0.320 | -0.650 | `x1n_range_frac` |
+| `ss/125C/2.97V` | +0.8 V | -1.052 to 0.6612 | 70.8 % | 1.464 / 1.474 | 0.667 / 0.646 | -0.643 | `x1p_range_frac`, `x1n_range_frac`, `x1_vdd_frac` |
+| `ff/-40C/3.63V` | +0.8 V | -1.125 to 0.7377 | 62.0 % | 0.635 / 0.699 | 0.325 / 0.317 | -0.661 | none |
+
+At the slow anchor the `x1` nodes exceed the OTA's range fraction limit even at
+zero input, where the differential swing is inside 70 % of VDD: the range there
+is what zero input already overruns. At the nominal and slow anchors the +0.8 V
+extrema mirror the -0.8 V ones; at the fast anchor +0.8 V swings less
+(62.0 % against 64.3 % of VDD).
 
 **The -0.8 V level at the three anchors**
 ([record](modulator/records/20261228-072738-cbe390d-swing_dc_n08.md), job
-`klt-sim-c13f7db538b7`, launched 05:02 UTC on 2026-12-28). All three units
-reached 4.01 ms and none disagreed with its own `x2` by more than 5 mV in
-16,384 clocks. The record covers 3/135 points; the slow and nominal anchors
+`klt-sim-c13f7db538b7`, launched 05:02 UTC on 2026-12-28). All three units reached 4.01 ms and
+had zero late-window threshold disagreements over 16,384 clocks. The record covers 3/135 points; the slow and nominal anchors
 miss row 2.9 and the fast anchor passes every limit:
 
 | Anchor | `x1` (V) | `x1_vdd_frac` | `x1p` / `x1n` of range | `x2p` / `x2n` of range | `idd_avg` (mA) | -1.6 V endpoint, `x1_vdd_frac` | Missed |
@@ -895,7 +931,7 @@ slow anchor `x1` is 53.2 % of VDD at zero input over 1,024 clocks (the probe
 above), 70.8 % here and 86.4 % at -1.6 V, and at the nominal and fast anchors
 65.6 and 64.3 % here against 83.5 and 79.6 % at the endpoint. The envelope
 turns toward the side opposite the input as at the endpoint (`x1_max` 1.05 to
-1.17 V against `x1_min` -0.66 to -0.74 V). The fast anchor is the first point
+1.17 V against `x1_min` -0.66 to -0.74 V). The fast anchor was the first point
 of any swing drive inside every row 2.9 limit, by 0.0013 of its range on
 `x1p`; at the nominal anchor `x1p` misses by 0.025 and at the slow anchor
 both `x1` nodes sit at 1.46 to 1.47 of theirs. The supply current is the
@@ -2041,11 +2077,11 @@ transistor clock generator. The short overlap with `sd_mod` is characterized abo
   `x1` node limit, none with a late-window disagreement; both exact peaks are
   measured at the fast and the nominal anchor, and with the 45 at 2.97 V at
   all 270 points of the grid. The zero-input and half-level DC decks
-  (`swing_dc_zero`, `swing_dc_p08`, `swing_dc_n08`) are committed, and the
-  -0.8 V level is recorded at the three anchors (64.3 to 70.8 % of VDD, the
-  fast anchor inside every limit); `swing_dc_zero` and `swing_dc_p08` have no
-  record. The other 126 DC levels, zero input over more than 1,024 clocks, the
-  DC endpoints and the half-levels at the other 132 points, and probe coverage
+  (`swing_dc_zero`, `swing_dc_p08`, `swing_dc_n08`) are recorded at the three
+  anchors: zero input costs 48.8 to 53.2 % of VDD, +0.8 V 62.0 to 70.8 % and
+  -0.8 V 64.3 to 70.8 % of VDD, with the slow anchor over the `x1` node limit at all
+  three levels. The other 124 DC levels, the DC endpoints, zero input and the
+  half-levels at the other 132 points, and probe coverage
   at the other PVT points and the other MIM sections are pending. The
   FFT record is the preliminary three-anchor evidence (512 words, typical
   MIM, ideal phases): the `equiv_*` records bind the fast deck to `sd_mod` on

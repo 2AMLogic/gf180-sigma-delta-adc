@@ -125,6 +125,74 @@ class SwingTest(unittest.TestCase):
         self.assertEqual(claimed, x2_misses)
         self.assertEqual(count, WORDS[len(x2_misses)])
 
+    def test_trip_bracket_table_matches_the_linked_record(self):
+        sim = Path(__file__).resolve().parents[1]
+        readme = (sim / "README.md").read_text()
+        section = readme.split("**The three points the ramp could not measure.**", 1)[1]
+        table = section.split("**Accounting in the swing and PCM captures.**", 1)[0]
+        record = (sim / "comparator/records/20261227-052625-1c25ab6-comparator_trip.md").read_text()
+        header, _, *rows = record.split("## Every point", 1)[1].strip().splitlines()
+        columns = [c.strip().split(" (")[0] for c in header.strip("|").split("|")]
+        points = {}
+        for row in rows:
+            cells = [c.strip() for c in row.strip("|").split("|")]
+            points[cells[0]] = dict(zip(columns, cells))
+        for point in ("ff/125C/3.30V", "fs/-40C/2.97V", "sf/-40C/2.97V"):
+            v = points[point]
+            for dut in "ab":
+                for direction in ("up", "dn"):
+                    self.assertEqual(v[f"{dut}_{direction}_transitions"], "1")
+                    self.assertEqual(v[f"{dut}_{direction}_prior_failures"], "0")
+            brackets = [f"{v[f'{d}_{way}_hold_v']} / {v[f'{d}_{way}_reverse_v']}"
+                        for d in "ab" for way in ("up", "dn")]
+            strobe = " / ".join(v[f"strobe_b_{k}_s"] for k in ("lag", "rise", "high"))
+            self.assertIn(f"| `{point}` | " + " | ".join(brackets + [strobe]) + " |", table)
+
+    def test_probed_swing_captures_record_no_decision_disagreement(self):
+        sim = Path(__file__).resolve().parents[1]
+        readme = (sim / "README.md").read_text()
+        link = r"\((modulator/records/[^)]+-swing_(?:decision|peak_pos|peak_neg|dc_[a-z0-9]+)\.md)\)"
+        cited = set(re.findall(link, readme))
+        # the near-peak starts share deck names and corner IDs with the exact peaks
+        near = set(re.findall(link, readme.split("**Archived near-peak starts.**", 1)[1]
+                              .split("**Captures through their endpoint", 1)[0]))
+        anchors = {"typical/3.300V/27C", "ss/2.970V/125C", "ff/3.630V/-40C"}
+
+        def probed(record, drive):
+            """Corner IDs of one record that reached the endpoint with both probe values and no disagreement."""
+            request = json.loads((sim / f"modulator/testbench/{drive}.request.json").read_text())
+            endpoint = next(m for m in request["measurements"] if m["name"] == "capture_end_s")["limits"]["min"]
+            found = []
+            for corner in report_corners(sim / record):
+                values = measured(corner)
+                end = values.get("capture_end_s")
+                if end is None or end < endpoint:  # lost or short captures count for nothing
+                    continue
+                where = f"{record} {corner['corner_id']}"
+                self.assertEqual(values.get("decision_error_flag"), 0, where)
+                self.assertIsNotNone(values.get("decision_error_max_abs_x2_v"), where)
+                found.append(corner["corner_id"])
+            return found
+
+        def records_of(drive, group):
+            return sorted(r for r in group if r.endswith(f"-{drive}.md"))
+
+        for drive, group in [(d, cited) for d in ("swing_decision", "swing_dc_pos", "swing_dc_neg",
+                                                  "swing_dc_zero", "swing_dc_p08", "swing_dc_n08")] + [
+                             (d, near) for d in ("swing_peak_pos", "swing_peak_neg")]:
+            records = records_of(drive, group)
+            self.assertTrue(records, drive)
+            for record in records:
+                self.assertCountEqual(probed(record, drive), anchors, record)
+
+        for drive in ("swing_peak_pos", "swing_peak_neg"):
+            request = json.loads((sim / f"modulator/testbench/{drive}.request.json").read_text())["corners"]
+            grid = {f"{p['name']}/{vdd:.3f}V/{temp}C" for p in request["process"]
+                    for vdd in request["supply_v"]["vdd"] for temp in request["temperature_c"]}
+            self.assertEqual(len(grid), 135)
+            points = {c for record in records_of(drive, cited - near) for c in probed(record, drive)}
+            self.assertEqual(points, grid, drive)
+
     def test_exact_peak_coverage_matches_the_linked_reports(self):
         sim = Path(__file__).resolve().parents[1]
         readme = (sim / "README.md").read_text()
@@ -312,6 +380,25 @@ class SwingTest(unittest.TestCase):
         self.assertEqual(len(percentages), 3)
         summary = " ".join(readme.split("## What these records do not cover", 1)[1].split())
         self.assertIn(f"{min(percentages):.1f} to {max(percentages):.1f} % of VDD", summary)
+
+    def test_dc_zero_and_positive_half_level_tables_match_their_reports(self):
+        sim = Path(__file__).resolve().parents[1]
+        readme = (sim / "README.md").read_text()
+        section = readme.split("**Zero input and the +0.8 V level at the three anchors**", 1)[1]
+        section = section.split("At the slow anchor the `x1` nodes", 1)[0]
+        summary = " ".join(readme.split("## What these records do not cover", 1)[1].split())
+        anchors = {("typical", 27): "tt/27C/3.30V", ("ss", 125): "ss/125C/2.97V", ("ff", -40): "ff/-40C/3.63V"}
+        for drive, level in (("swing_dc_zero", "0 V"), ("swing_dc_p08", "+0.8 V")):
+            record, = re.findall(rf"\((modulator/records/[^)]+-{drive}\.md)\)", section)
+            corners = report_corners(sim / record)
+            self.assertEqual(len(corners), 3)
+            percentages = []
+            for corner in corners:
+                anchor = anchors[(corner["process"], corner["temperature_c"])]
+                percentages.append(x1_vdd_percent(corner))
+                row, = [r for r in section.splitlines() if r.startswith(f"| `{anchor}` | {level} |")]
+                self.assertIn(f"| {percentages[-1]:.1f} % |", row)
+            self.assertIn(f"{min(percentages):.1f} to {max(percentages):.1f} %", summary)
 
     def test_endpoint_measures_elapsed_time_through_the_last_requested_clock(self):
         path = Path(__file__).resolve().parents[1] / "modulator/testbench/swing_tone.request.json"
