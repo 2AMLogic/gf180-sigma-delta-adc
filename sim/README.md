@@ -256,31 +256,46 @@ reverts at ten levels from -2.5 to -0.5 mV. With the clock generator's strobe
 between -0.5 and 0 mV (offset -0.5 to 0 mV, hysteresis -0.5 to +0.5 mV), and
 the repeat decision reverts only at 0 mV.
 
-**Accounting in the swing and PCM captures.** `swing_tone` and the PCM plan run
-`sd_mod_fast`, whose ideal phases strobe the comparator through independent
-sources, so the solver steps through the strobe's edges; the 120-clock `equiv`
-windows report no fast-deck decision against its own `x2` outside ±5 mV at the
-three anchors, at every step run. The 2048-clock `equiv_tone_half` record
-extends that count over the row 2.9 tone's first half-wave, through its peak:
-no decision against its own `x2` at any anchor.
-The PCM capture decks read `x2` in the hold before every strobe
-("The FFT record"), and the FFT record carries the count over its 67,584
-clocks: no decision against `x2` by more than 5 mV at any of the three
-anchors. Over 1024 clocks at the capture's own 5 ns step the count is zero at
-the three anchors (a local probe, below). The 16,384-clock swing probe
-checks the late-window threshold at the three anchors. A resolved-decision
-check over that run still needs rail validity and `x2` at the strobe.
-The 55 errors that
-the 5 ns and 1 ns `equiv_dc` records report for the transistor clock
-generator's loop at `ss/125C/2.97V` come from the step, not from the strobe's
-shape or the comparator: with an ideal source the comparator trips within
-±0.5 mV at that point with both strobes (the trip records), and at a 0.25 ns
-step the loop decides against its `x2` in none of its 120 clocks (the
-`equiv_dc_fine` record; see "The fast modulator deck and its equivalence").
-A swing or
-PCM result from the fast deck at a slow/hot/low-VDD point therefore describes
-the ideal-phase loop there; what the transistor clock generator adds is the
-timing of its edges.
+**The three points the ramp could not measure.** In the 0.05 ns record each
+direction at `ff/125C/3.30V`, `fs/-40C/2.97V` and `sf/-40C/2.97V` changes
+decision once. The prior state is decision 0 for `up` and 1 for `dn` (no prior
+failed). Each cell below is the last level that kept the prior and the first
+that reversed it; levels are differential input in mV:
+
+| Point | DUT `a` `up` | DUT `a` `dn` | DUT `b` `up` | DUT `b` `dn` | Strobe `b` lag / rise / high (ns) |
+|---|---|---|---|---|---|
+| `ff/125C/3.30V` | -0.5 / 0 | 0.5 / 0 | -0.5 / 0 | 0.5 / 0 | 8.774 / 0.1749 / 116.4 |
+| `fs/-40C/2.97V` | -0.5 / 0 | 0.5 / 0 | -0.5 / 0 | 0.5 / 0 | 7.719 / 0.1638 / 117.1 |
+| `sf/-40C/2.97V` | 0 / 0.5 | 0.5 / 0 | -0.5 / 0 | 0.5 / 0 | 7.588 / 0.149 / 117.2 |
+
+**Accounting in the swing and PCM captures.** The 55 errors that the 5 ns and
+1 ns `equiv_dc` records report for the transistor clock generator's loop at
+`ss/125C/2.97V` come from the time step, not from the strobe's shape or the
+comparator: with an ideal source the comparator trips within ±0.5 mV at that
+point with both strobes (the trip records), and at a 0.25 ns step the loop
+decides against its `x2` in none of its 120 clocks (the `equiv_dc_fine`
+record; see "The fast modulator deck and its equivalence"). No decision-error
+correction is therefore applied to a swing or PCM figure. The captures are
+checked for it as follows:
+
+- The `equiv` windows report no fast-deck decision against its own `x2`
+  outside ±5 mV at the three anchors, at every step run, and the 2,048-clock
+  `equiv_tone_half` record none at any anchor over the row 2.9 tone's first
+  half-wave.
+- The 16,384-clock swing captures from each exact peak (`swing_peak_pos`,
+  `swing_peak_neg`) carry the late-window probe at all 135 points each, and
+  those from a rising zero crossing (`swing_decision`), at the DC endpoints
+  (`swing_dc_pos`, `swing_dc_neg`) and at -0.8 V (`swing_dc_n08`) at the three
+  anchors. None records a disagreement with `x2` outside ±5 mV.
+- The PCM capture decks read `x2` in the hold before every strobe ("The FFT
+  record"), and the FFT record counts no decision against `x2` by more than
+  5 mV in its 67,584 clocks at the three anchors.
+
+The limits of this accounting: the 135-point `swing_tone` run carries no
+probe, the probe does not check rail validity or read `x2` at the strobe, and
+all of these captures describe the ideal-phase loop. What the transistor clock
+generator adds is the timing of its edges, compared with `sd_mod` only over
+the `equiv` windows.
 
 ## OTA loaded linear range (`ota_range`)
 

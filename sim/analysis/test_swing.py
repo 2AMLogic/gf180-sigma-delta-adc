@@ -125,6 +125,46 @@ class SwingTest(unittest.TestCase):
         self.assertEqual(claimed, x2_misses)
         self.assertEqual(count, WORDS[len(x2_misses)])
 
+    def test_trip_bracket_table_matches_the_linked_record(self):
+        sim = Path(__file__).resolve().parents[1]
+        readme = (sim / "README.md").read_text()
+        section = readme.split("**The three points the ramp could not measure.**", 1)[1]
+        table = section.split("**Accounting in the swing and PCM captures.**", 1)[0]
+        record = (sim / "comparator/records/20261227-052625-1c25ab6-comparator_trip.md").read_text()
+        header, _, *rows = record.split("## Every point", 1)[1].strip().splitlines()
+        columns = [c.strip().split(" (")[0] for c in header.strip("|").split("|")]
+        points = {}
+        for row in rows:
+            cells = [c.strip() for c in row.strip("|").split("|")]
+            points[cells[0]] = dict(zip(columns, cells))
+        for point in ("ff/125C/3.30V", "fs/-40C/2.97V", "sf/-40C/2.97V"):
+            v = points[point]
+            for dut in "ab":
+                for direction in ("up", "dn"):
+                    self.assertEqual(v[f"{dut}_{direction}_transitions"], "1")
+                    self.assertEqual(v[f"{dut}_{direction}_prior_failures"], "0")
+            brackets = [f"{v[f'{d}_{way}_hold_v']} / {v[f'{d}_{way}_reverse_v']}"
+                        for d in "ab" for way in ("up", "dn")]
+            strobe = " / ".join(v[f"strobe_b_{k}_s"] for k in ("lag", "rise", "high"))
+            self.assertIn(f"| `{point}` | " + " | ".join(brackets + [strobe]) + " |", table)
+
+    def test_probed_swing_captures_record_no_decision_disagreement(self):
+        sim = Path(__file__).resolve().parents[1]
+        flags = {}
+        for path in sorted((sim / "modulator/records").glob("*-swing_*.report.json.gz")):
+            drive = path.name.split("-")[-1].split(".")[0]
+            for corner in report_corners(path.with_name(path.name.replace(".report.json.gz", ".md"))):
+                values = measured(corner)
+                if values.get("decision_error_flag") is not None:  # lost shards carry no value
+                    flags.setdefault(drive, {}).setdefault(corner["corner_id"], set()).add(
+                        values["decision_error_flag"])
+        for drive in ("swing_peak_pos", "swing_peak_neg"):
+            self.assertEqual(len(flags[drive]), 135, drive)
+        for drive in ("swing_decision", "swing_dc_pos", "swing_dc_neg", "swing_dc_n08"):
+            self.assertGreaterEqual(len(flags[drive]), 3, drive)
+        for drive, points in flags.items():
+            self.assertEqual(set().union(*points.values()), {0}, drive)
+
     def test_exact_peak_coverage_matches_the_linked_reports(self):
         sim = Path(__file__).resolve().parents[1]
         readme = (sim / "README.md").read_text()
