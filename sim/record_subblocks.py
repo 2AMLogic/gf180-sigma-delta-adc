@@ -374,10 +374,14 @@ def swing_figures(values, vdd, linear_range_v):
     return out
 
 
-def requested_processes(request: dict) -> list:
-    """Process definitions from the matrix and explicit unit forms of a request."""
-    corners = request["corners"]
-    return [*corners.get("process", []), *(unit["process"] for unit in corners.get("units", []))]
+def requested_corner_sections(request: dict):
+    """Yield each process definition with the section names it selects."""
+    corners = request.get("corners") or {}
+    processes = ([unit.get("process") for unit in corners["units"]]
+                 if "units" in corners else corners.get("process") or [None])
+    for process in processes:
+        sections = [process] if isinstance(process, str) else (process or {}).get("sections", [])
+        yield process, [section["section"] if isinstance(section, dict) else section for section in sections]
 
 
 def mim_sections(request: dict) -> list:
@@ -389,11 +393,10 @@ def mim_sections(request: dict) -> list:
     that instantiates a MIM.
     """
     found = set()
-    for p in requested_processes(request):
-        sections = p.get("sections", []) if isinstance(p, dict) else []
+    for process, sections in requested_corner_sections(request):
         mim = [s for s in sections if s.startswith("mimcap_")]
         if not mim:
-            raise ValueError(f"MIM instantiated, no mimcap_* section at corner {p}")
+            raise ValueError(f"MIM instantiated, no mimcap_* section at corner {process}")
         found.update(mim)
     return sorted(found)
 
@@ -623,10 +626,9 @@ def main(block: str, report_path: str, range_report: Path | None = None, superse
         shards, lambda w: (w.get("pdk") or {}).get("stamp_text")) or None
     build = (per_shard(shards, lambda w: f"banner {(w.get('engine_build_comparison') or {}).get('status')}, "
                 f"binary {(w.get('engine_build_comparison') or {}).get('digest')}") if shards else "")
-    requested_sections = {section for process in requested_processes(request)
-                          for section in (process.get("sections", []) if isinstance(process, dict) else [process])}
+    requested_sections = {section for _, sections in requested_corner_sections(request) for section in sections}
     mos = " / ".join("`typical` (tt)" if section == "typical" else f"`{section}`"
-                     for section in MOS_SECTIONS if section in requested_sections)
+                     for section in MOS_SECTIONS if section in requested_sections) or "none explicitly selected"
     mim = any("cap_mim" in text(data) for data in netlists.values())
     mim_summary = "none (no capacitor model instantiated; bench loads are ideal)"
     if mim:
