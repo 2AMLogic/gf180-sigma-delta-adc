@@ -490,8 +490,41 @@ class SwingDecisionProbeTest(RecorderFixture):
         self.assertEqual(run["corners"], {"units": narrow["corners"]["units"][8:16]})
         self.assertEqual([u["temperature_c"] for u in run["corners"]["units"]], [125] * 7 + [-40])
         self.assertEqual(run["batch"], dict(narrow["batch"], max_concurrent_jobs=1))
-        self.assertEqual({q.name for q in testbench.glob("swing_peak_*_3v??_1*.request.json")},
-                         {"swing_peak_neg_3v30_125c_b.request.json"})
+
+    # the six shards the fleet splits each 45-unit peak request into, in the request's unit order
+    SHARDS = (("125c_a", 0, 7, {125}), ("125c_b", 8, 15, {125, -40}), ("n40c_a", 16, 23, {-40}),
+              ("n40c_b", 24, 30, {-40, 27}), ("27c_a", 31, 37, {27}), ("27c_b", 38, 44, {27}))
+
+    def test_the_shard_copies_at_3v30_and_3v63_each_hold_one_whole_shard(self):
+        """Every ``swing_peak_<peak>_3v<30|63>_<shard>.request.json`` is its per-supply request narrowed to one
+        whole shard of the six the fleet splits it into, as one job, so that a shard whose client is gone is
+        submitted and collected by job id through the same file. The inventory is deliberate."""
+        testbench = REPO / "sim" / "modulator" / "testbench"
+        strip = lambda r: {k: v for k, v in r.items() if k not in record_subblocks.RUN_KEYS}  # noqa: E731
+        shards = {name: (first, last, temperatures) for name, first, last, temperatures in self.SHARDS}
+        inventory = {
+            "swing_peak_neg": {"3v30": ("125c_a", "125c_b", "n40c_a", "n40c_b", "27c_a", "27c_b"),
+                               "3v63": ("125c_a", "n40c_b", "27c_a", "27c_b")},
+            "swing_peak_pos": {"3v30": ("n40c_a", "27c_a", "27c_b"),
+                               "3v63": ("125c_a", "n40c_b", "27c_a", "27c_b")},
+        }
+        expected = {f"{bench}_{supply}_{shard}.request.json" for bench, supplies in inventory.items()
+                    for supply, shards_of_supply in supplies.items() for shard in shards_of_supply}
+        copies = {q.name for q in testbench.glob("swing_peak_*_3v??_*.request.json")}
+        self.assertEqual(copies, expected | {"swing_peak_pos_3v30_nominal.request.json",
+                                             "swing_peak_neg_3v30_nominal.request.json"})
+        for bench, supplies in inventory.items():
+            for supply, pieces in supplies.items():
+                narrow = json.loads((testbench / f"{bench}_{supply}.request.json").read_text())
+                for piece in pieces:
+                    with self.subTest(copy=f"{bench}_{supply}_{piece}"):
+                        run = json.loads((testbench / f"{bench}_{supply}_{piece}.request.json").read_text())
+                        first, last, temperatures = shards[piece]
+                        self.assertEqual(strip(run), strip(narrow))
+                        self.assertEqual(run["corners"], {"units": narrow["corners"]["units"][first : last + 1]})
+                        self.assertEqual(len(run["corners"]["units"]), last - first + 1)
+                        self.assertEqual({u["temperature_c"] for u in run["corners"]["units"]}, temperatures)
+                        self.assertEqual(run["batch"], dict(narrow["batch"], max_concurrent_jobs=1))
 
     def probe_report(self, flags=(0.0, 1.0, 0.0), absent=()):
         """A three-anchor report of ``bench``: the archived shard's first corner at each anchor, with the
