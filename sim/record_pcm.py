@@ -185,10 +185,10 @@ def grade(unit: dict, deck: bytes, includes: dict, artifacts: Path, vdd: float, 
     anchor = unit.get("id")
     rows, stdout = capture_rows(unit, anchor, deck, includes, artifacts, records)
     meas = measurements(stdout)
-    required = instant_s(pcm_capture.FIRST_SAMPLE + pcm_capture.CLOCKS - 1)
+    periods = pcm_capture.end_period(pcm_capture.CLOCKS)
     end = meas["capture_end_s"]
-    if not reached(end, pcm_capture.FIRST_SAMPLE + pcm_capture.CLOCKS - 1):
-        raise ValueError(f"capture_end_s={end} (requires {required} s)")
+    if not reached(end, periods):
+        raise ValueError(f"capture_end_s={end} (requires {instant_s(periods)} s)")
     out = pcm_eval.capture_figures_rows(rows, vdd, pcm_capture.RESET_S, pcm_capture.RECORD_WORDS,
                                         steps=pcm_capture.CAPTURE_STEPS)
     if out["clocks"] != pcm_capture.CLOCKS:
@@ -240,15 +240,15 @@ def grade_two_job(anchor_id: str, vdd: float, round_a: dict, round_b: dict, arti
         raise ValueError(f"state ends at {t} s (requires {t_a} s, the splice)")
     head, head_stdout = capture_rows(head_unit, f"{anchor_id}_head", heads[anchor_id], includes, artifacts_a, records)
     head_meas = measurements(head_stdout)
-    head_stop = instant_s(pcm_capture.FIRST_SAMPLE + pcm_capture.HEAD_CLOCKS)  # the splice: one sample past the head's last decision
-    if not reached(head_meas["capture_end_s"], pcm_capture.FIRST_SAMPLE + pcm_capture.HEAD_CLOCKS):
-        raise ValueError(f"head capture_end_s={head_meas['capture_end_s']} (requires {head_stop} s)")
+    head_periods = pcm_capture.splice_period(pcm_capture.HEAD_CLOCKS)
+    if not reached(head_meas["capture_end_s"], head_periods):
+        raise ValueError(f"head capture_end_s={head_meas['capture_end_s']} (requires {instant_s(head_periods)} s)")
     tail_deck = pcm_capture.tail_deck(section, temperature_c, vdd, pcm_capture.HEAD_CLOCKS, pcm_capture.CLOCKS, ic).encode()
     tail, tail_stdout = capture_rows(tail_unit, f"{anchor_id}_tail", tail_deck, includes, artifacts_b, records)
     tail_meas = measurements(tail_stdout)
-    tail_stop = instant_s(pcm_capture.CLOCKS - 1 - pcm_capture.HEAD_CLOCKS)  # the tail counts its time from the splice
-    if not reached(tail_meas["capture_end_s"], pcm_capture.CLOCKS - 1 - pcm_capture.HEAD_CLOCKS):
-        raise ValueError(f"tail capture_end_s={tail_meas['capture_end_s']} (requires {tail_stop} s)")
+    tail_periods = pcm_capture.tail_periods(pcm_capture.HEAD_CLOCKS, pcm_capture.CLOCKS)  # the tail counts its time from the splice
+    if not reached(tail_meas["capture_end_s"], tail_periods):
+        raise ValueError(f"tail capture_end_s={tail_meas['capture_end_s']} (requires {instant_s(tail_periods)} s)")
     out = pcm_eval.capture_figures_rows(pcm_eval.splice_rows(head, tail, steps=pcm_capture.CAPTURE_STEPS),
                                         vdd, pcm_capture.RESET_S, pcm_capture.RECORD_WORDS, steps=pcm_capture.CAPTURE_STEPS)
     if out["clocks"] != pcm_capture.CLOCKS:

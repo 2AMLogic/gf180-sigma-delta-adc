@@ -78,8 +78,8 @@ class MeasurementsTest(unittest.TestCase):
         self.assertFalse(record_pcm.reached(record_pcm.instant_s(30), 31))  # a clock short
         self.assertFalse(record_pcm.reached(None, 31))
         # the record's three instants print without loss, so the strict comparison holds for them
-        for periods in (pcm_capture.FIRST_SAMPLE + pcm_capture.CLOCKS - 1, pcm_capture.FIRST_SAMPLE + pcm_capture.HEAD_CLOCKS,
-                        pcm_capture.CLOCKS - 1 - pcm_capture.HEAD_CLOCKS):
+        for periods in (pcm_capture.end_period(pcm_capture.CLOCKS), pcm_capture.splice_period(pcm_capture.HEAD_CLOCKS),
+                        pcm_capture.tail_periods(pcm_capture.HEAD_CLOCKS, pcm_capture.CLOCKS)):
             instant = record_pcm.instant_s(periods)
             self.assertEqual(float(f"{instant:.12e}"), instant)
             self.assertEqual(Decimal(periods) * Decimal(repr(pcm_capture.PERIOD_S)), Decimal(periods) / Decimal(4096000))
