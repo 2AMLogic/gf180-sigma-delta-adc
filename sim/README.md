@@ -24,7 +24,9 @@ python3 sim/record_subblocks.py <bench> <scratch>/report.json
 `ota_range`, `ota_settle`, `ota_settle_mimff`, `ota_settle_mimss`, `equiv_dc`,
 `equiv_tone`, `equiv_dc_fine`, `equiv_tone_half`, `equiv_tone_half_neg`,
 `swing_tone`, `swing_decision`, `swing_peak_pos`, `swing_peak_neg`, `swing_dc_pos`,
-`swing_dc_neg`, `swing_dc_zero`, `swing_dc_p08` or `swing_dc_n08`. The two settling `_*` requests
+`swing_dc_neg`, `swing_dc_zero`, `swing_dc_p08`, `swing_dc_n08`, `ref_swing_tone`,
+`ref_swing_dc_p08` or `ref_swing_dc_n08` ("What the reduced deck's verdicts survive"; their grid
+is the request's own units). The two settling `_*` requests
 run the `ota_settle` deck with the `mimcap_ff` and `mimcap_ss` sections (spec
 row 1.4). The nine `swing_*` benches grade the same 135 points; the last
 eight also compare the latch threshold with the sign of `x2` in each clock's

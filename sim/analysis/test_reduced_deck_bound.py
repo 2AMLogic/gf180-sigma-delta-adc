@@ -79,6 +79,42 @@ class Records(unittest.TestCase):
 
     def test_readme_table_is_the_computed_one(self):
         self.assertIn("\n" + bound.table() + "\n", README.read_text())
+        self.assertIn("\n" + bound.reference_table() + "\n", README.read_text())
+
+
+class ReferenceWindow(unittest.TestCase):
+    TESTBENCH = README.parent / "modulator" / "testbench"
+
+    def test_only_a_fraction_over_the_limit_settles_a_point(self):
+        columns = [column for column, _ in bound.PAIRS]
+        cells = {"over": ["0.71"] + ["0.1"] * 5, "within": ["0.70"] * 6, "none": ["n/a"] * 6}
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            head = "| Point | " + " | ".join(columns) + " |\n|---|" + "---:|" * len(columns)
+            body = "\n".join(f"| {p} | " + " | ".join(c) + " |" for p, c in cells.items())
+            (folder / "20260101-000000-abc-ref_swing_tone.md").write_text(f"## Every point\n\n{head}\n{body}\n")
+            self.assertEqual(set(bound.reference_misses("swing_tone", folder)), {"over"})
+            self.assertEqual(bound.latest("swing_tone", folder), {})  # not a capture of the drive
+
+    def test_decks_are_the_fast_decks_on_the_reference(self):
+        def body(name):
+            text = (self.TESTBENCH / name).read_text()
+            return [line for line in text.splitlines() if not line.startswith("*")]
+
+        for drive, source in (("swing_tone", "swing_decision"), ("swing_dc_p08", "swing_dc_p08"),
+                              ("swing_dc_n08", "swing_dc_n08")):
+            want = [line.replace("vdd 0 sd_mod_fast", "vdd 0 sd_mod") for line in body(f"{source}.spice")
+                    if line != '.include "sd_mod_ideal_clk.spice"']
+            self.assertEqual(body(f"ref_{drive}.spice"), want, drive)
+
+    def test_requests_cover_the_open_points_from_reset(self):
+        difference = bound.bounds()
+        for drive in ("swing_tone", "swing_dc_p08", "swing_dc_n08"):
+            request = json.loads((self.TESTBENCH / f"ref_{drive}.request.json").read_text())
+            units = [f"{u['process']['name']}/{u['temperature_c']}C/{u['supply_v']['vdd']:.2f}V"
+                     for u in request["corners"]["units"]]
+            self.assertEqual(sorted(units), sorted(bound.open_points(drive, difference)), drive)
+            self.assertEqual(request["analysis"]["args"], "1n 509785.6250n 0 0.25n", drive)
 
 
 if __name__ == "__main__":
