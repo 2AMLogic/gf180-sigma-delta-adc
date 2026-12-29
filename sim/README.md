@@ -24,7 +24,9 @@ python3 sim/record_subblocks.py <bench> <scratch>/report.json
 `ota_range`, `ota_settle`, `ota_settle_mimff`, `ota_settle_mimss`, `equiv_dc`,
 `equiv_tone`, `equiv_dc_fine`, `equiv_tone_half`, `equiv_tone_half_neg`,
 `swing_tone`, `swing_decision`, `swing_peak_pos`, `swing_peak_neg`, `swing_dc_pos`,
-`swing_dc_neg`, `swing_dc_zero`, `swing_dc_p08` or `swing_dc_n08`. The two settling `_*` requests
+`swing_dc_neg`, `swing_dc_zero`, `swing_dc_p08`, `swing_dc_n08`, `ref_swing_tone`,
+`ref_swing_dc_p08` or `ref_swing_dc_n08` ("What the reduced deck's verdicts survive"; their grid
+is the request's own units). The two settling `_*` requests
 run the `ota_settle` deck with the `mimcap_ff` and `mimcap_ss` sections (spec
 row 1.4). The nine `swing_*` benches grade the same 135 points; the last
 eight also compare the latch threshold with the sign of `x2` in each clock's
@@ -744,7 +746,8 @@ voids it until a later complete capture; `MISSING` voids nothing.
   miss from a fast-deck node fraction of 0.746 to 0.771, so 19 points are
   open there where 5 were.
 - The half-levels are open at two of three anchors. Reference captures, or a
-  tighter bound, are needed there.
+  tighter bound, are needed there. The next subsection settles part of these
+  open points on `sd_mod` itself.
 - The `x2` node verdict is open at 30 of each full drive's 135 points and
   one of each three-anchor drive's: its `r` comes from the switched
   common-mode transient at the fast anchor (33.5 % on `x2p` over the negative
@@ -761,6 +764,38 @@ export keeps every second sample), and `r` does not include what the coarser
 step does to a figure. It bounds envelopes only: it does **not** bound the SNDR, ENOB
 or SFDR of the FFT record, which describe the ideal-phase loop, and past the
 first trip-region disagreement the two decks' decision sequences differ.
+
+### Open points run on `sd_mod` itself
+
+An envelope over part of a capture can only be smaller than over all of it, so
+a fraction over 70 % in the first 2048 clocks of `sd_mod` is a miss of the
+reference, with no reduced-deck bound needed. The `ref_swing_*` decks are the
+swing decks with `sd_mod` (transistor clock generator) in place of
+`sd_mod_fast`, run from reset at a 0.25 ns largest step ([ref_swing_tone 20261229-072152](modulator/records/20261229-072152-49e800a-ref_swing_tone.md), [ref_swing_tone 20261229-080033](modulator/records/20261229-080033-37b90b6-ref_swing_tone.md), [ref_swing_dc_n08 20261229-085202](modulator/records/20261229-085202-37b90b6-ref_swing_dc_n08.md), [ref_swing_tone 20261229-085210](modulator/records/20261229-085210-37b90b6-ref_swing_tone.md)).
+A fraction within 70 % in this window settles nothing.
+
+| Drive | Open on the reduced deck | Miss on `sd_mod` | Still open |
+|---|---:|---:|---:|
+| `swing_tone` | 19 | 11 | 8 |
+| `swing_dc_p08` | 2 | 0 | 2 |
+| `swing_dc_n08` | 2 | 1 | 1 |
+
+- Every point captured from a rising zero crossing misses on `sd_mod`: 11 of
+  the 19 open points, on an `x1` node fraction.
+- At -0.8 V DC, `typical/27C/3.30V` misses on `sd_mod`. `ff/-40C/3.63V` is
+  within 70 % over the window and stays open.
+- Not captured, because the fleet refused the launches: eight rising-zero-crossing
+  points (`ss` and `ss_mimff` at -40 and 27 C, `ss_mimss` and `fs` at -40 and
+  27 C, all 3.63 V; units 4 to 11 of `ref_swing_tone.request.json`) and both
+  +0.8 V points.
+- The probe flags a late-window disagreement on `sd_mod` at
+  `sf_mimff/27C/3.63V` (tone, maximum windowed `|x2|` 15.05 mV) and at
+  `typical/27C/3.30V` (-0.8 V DC, 37.33 mV). The `equiv_*` records saw none
+  on the reference in their windows. The probe gives no count or time of the
+  clocks and checks neither rail validity nor `x2` at the strobe, so whether
+  these are wrong decisions is not established.
+- The `x2` node verdicts that are open at points which already miss elsewhere
+  are not addressed: a partial window cannot show a pass.
 
 ## Row 2.9 swing record (`swing_tone`)
 
@@ -2246,6 +2281,8 @@ transistor clock generator. The short overlap with `sd_mod` is characterized abo
   three levels. The other 124 DC levels, the DC endpoints, zero input and the
   half-levels at the other 132 points, and probe coverage
   at the other PVT points and the other MIM sections are pending. The
+  `ref_swing_*` records run `sd_mod` over 2048 clocks at 12 points only
+  ("Open points run on `sd_mod` itself"). The
   FFT record is the preliminary three-anchor evidence (512 words, typical
   MIM, ideal phases): the `equiv_*` records bind the fast deck to `sd_mod` on
   differential envelopes within 5 % but not on `x2` node envelopes, so its

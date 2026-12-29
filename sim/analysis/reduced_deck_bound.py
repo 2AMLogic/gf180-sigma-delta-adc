@@ -128,6 +128,38 @@ def summary(drive, difference, folder=RECORDS):
     return len(points), counts
 
 
+def reference_misses(drive, folder=RECORDS):
+    """``{point: record}`` where ``sd_mod`` itself is over the limit in a ``ref_<drive>`` record.
+
+    Those records cover part of a capture, so a fraction over the limit is a miss with no
+    difference to allow for, and a fraction within it settles nothing.
+    """
+    out = {}
+    for record in sorted(folder.glob(f"*-ref_{drive}.md")):
+        for point, row in rows(record).items():
+            values = [number(row.get(column)) for column, _ in PAIRS]
+            if any(v is not None and classify(v, 0) == "miss" for v in values):
+                out[point] = record.stem
+    return out
+
+
+def open_points(drive, difference, folder=RECORDS):
+    """Points whose verdict the reduced deck leaves open."""
+    return [point for point, (_, row) in latest(drive, folder).items()
+            if overall(point_verdicts(row, difference).values()) == "open"]
+
+
+def reference_table(folder=RECORDS):
+    difference = bounds(folder=folder)
+    lines = ["| Drive | Open on the reduced deck | Miss on `sd_mod` | Still open |", "|---|---:|---:|---:|"]
+    for drive in DRIVES:
+        points = open_points(drive, difference, folder)
+        if points:
+            settled = sum(p in reference_misses(drive, folder) for p in points)
+            lines.append(f"| `{drive}` | {len(points)} | {settled} | {len(points) - settled} |")
+    return "\n".join(lines)
+
+
 def table(folder=RECORDS):
     difference = bounds(folder=folder)
     heads = (f"`{m}` (±" + " / ".join(f"{100 * difference[e]:.1f}" for _, e in pairs) + " %)"
@@ -141,4 +173,4 @@ def table(folder=RECORDS):
 
 
 if __name__ == "__main__":
-    print(table())
+    print(table(), reference_table(), sep="\n\n")

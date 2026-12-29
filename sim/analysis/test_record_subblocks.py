@@ -673,6 +673,26 @@ class SwingDecisionProbeTest(RecorderFixture):
         self.assertNotIn("decision_error_flag", [n for n, *_ in record_subblocks.REDUCTIONS["swing_tone"][1]])
 
 
+class ReferenceWindowRecordTest(RecorderFixture):
+    """The ``ref_*`` benches: ``sd_mod`` over part of a capture, graded on their own points."""
+
+    def test_the_grid_is_the_request_and_a_pass_is_not_claimed(self):
+        testbench = REPO / "sim" / "modulator" / "testbench"
+        self.mirror(testbench)
+        for folder in ("testbench", "records"):
+            shutil.copytree(REPO / "sim" / "ota" / folder, self.root / "sim" / "ota" / folder, dirs_exist_ok=True)
+        archive, = (REPO / "sim" / "modulator" / "records").glob(
+            "20261229-072152-*-ref_swing_tone.report.json.gz")
+        run_request = self.root / "sim" / "modulator" / "testbench" / "ref_swing_tone_last3.request.json"
+        with contextlib.redirect_stdout(io.StringIO()):
+            status = record_subblocks.main("ref_swing_tone", str(archive), run_request=run_request)
+        self.assertEqual(status, 1)
+        text = self.record("ref_swing_tone", "modulator")
+        self.assertIn("3/19 points, 3 with a missed limit, 16 run problems", text)
+        self.assertIn("is **not** a pass", text)
+        self.assertIn("not the 135-point grid", text)
+
+
 class EquivalenceVerdictTest(RecorderFixture):
     def grade(self, **overrides):
         self.mirror(REPO / "sim" / "modulator" / "testbench")

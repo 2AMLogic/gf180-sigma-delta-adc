@@ -11,8 +11,8 @@ Usage (from the repository root, numpy not needed):
 ``ota_slew``, ``ota_range``, ``ota_settle``, ``ota_settle_mimff``,
 ``ota_settle_mimss``, ``dac_sign``, ``equiv_dc``, ``equiv_tone``,
 ``equiv_dc_fine``, ``equiv_tone_half``, ``equiv_tone_half_neg``, ``swing_tone``,
-``swing_decision``, ``swing_peak_pos``, ``swing_peak_neg``, ``swing_dc_pos`` or
-``swing_dc_neg``;
+``swing_decision``, ``swing_peak_pos``, ``swing_peak_neg``, ``swing_dc_pos``,
+``swing_dc_neg``, ``ref_swing_tone``, ``ref_swing_dc_p08`` or ``ref_swing_dc_n08``;
 the ``ota_*`` benches live under ``sim/ota`` and the rest under
 ``sim/modulator``.  The two ``_mim*`` requests run the ``ota_settle`` deck at
 the other two MIM corners (spec row 1.4).  ``dac_sign`` is a single nominal
@@ -98,6 +98,13 @@ SWING_DC = {"swing_dc_pos": 1.6, "swing_dc_neg": -1.6, "swing_dc_zero": 0.0,
 SWING_DC_ENDPOINT_V = 1.6  # the row 2.7 endpoint, -2 dBFS: the last level of the B check's sweep
 SWING_DRIVES = {**SWING_DRIVES, **dict.fromkeys(SWING_DC)}
 SWING_DECISION = frozenset(SWING_DRIVES) - {"swing_tone"}
+# the reference loop (``sd_mod``) on three of those drives over the first REF_CLOCKS clocks from
+# reset, at the points where the reduced deck's verdict is open. A fraction over the limit in
+# part of a capture is over it in all of it; a fraction within it says nothing. The grid of
+# such a record is its request's own units, not the 135-point grid.
+REF_WINDOW = {"ref_swing_tone": "swing_tone", "ref_swing_dc_p08": "swing_dc_p08",
+              "ref_swing_dc_n08": "swing_dc_n08"}
+REF_CLOCKS = 2048
 GRIDS = {"dac_sign": [("typical", 27, 3.3)], "equiv_dc": ANCHORS, "equiv_tone": ANCHORS,
          "equiv_dc_fine": ANCHORS, "equiv_tone_half": ANCHORS, "equiv_tone_half_neg": ANCHORS,
          **{bench: SWING_GRID for bench in SWING_DRIVES}}
@@ -237,6 +244,7 @@ WAVEFORM = {"clkgen": (clkgen_eval.evaluate, CLKGEN),
 # benches reduced from their own per-corner measurement values
 VALUES = {"ota_range": (range_eval.evaluate, RANGE), "comparator_trip": (comparator_eval.evaluate, TRIP)}
 VALUES_SWING = {bench: (None, SWING + (DECISION if bench in SWING_DECISION else [])) for bench in SWING_DRIVES}
+VALUES_SWING.update({bench: (None, SWING + DECISION) for bench in REF_WINDOW})
 # reduced in main: a swing point needs vdd and the linear range too
 REDUCTIONS = {**WAVEFORM, **VALUES, **VALUES_SWING}
 
@@ -538,7 +546,7 @@ def main(block: str, report_path: str, range_report: Path | None = None, superse
     folder = {"dac_sign": "modulator", "equiv_dc": "modulator", "equiv_tone": "modulator",
               "equiv_dc_fine": "modulator", "equiv_tone_half": "modulator",
               "equiv_tone_half_neg": "modulator",
-              **{bench: "modulator" for bench in SWING_DRIVES},
+              **{bench: "modulator" for bench in (*SWING_DRIVES, *REF_WINDOW)},
               "comparator_trip": "comparator"}.get(
                   block, "ota" if block.startswith("ota_") else block)
     grid = GRIDS.get(block, GRID)
@@ -551,6 +559,9 @@ def main(block: str, report_path: str, range_report: Path | None = None, superse
     request_path, request_data, grading_data = graded_request(run_request, bench / f"{block}.request.json")
     request, _, netlists = bench_inputs(request_path, request_data, report)
     requested = requested_points(request)
+    if block in REF_WINDOW:
+        grid = [point_key(unit) for unit in json.loads(text((bench / f"{block}.request.json").read_bytes()))
+                ["corners"]["units"]]
     specs = measurement_specs(request)
     trip = block == "comparator_trip"
     if trip:
@@ -667,7 +678,8 @@ def main(block: str, report_path: str, range_report: Path | None = None, superse
         if grid is GRID and len(selected) == 1:
             mim_summary += " only, at every point of this record"
     kind = ("PVT" if grid is GRID else "PVT x MIM" if grid is SWING_GRID
-            else "anchor-points" if grid is ANCHORS else "single-point")
+            else "anchor-points" if grid is ANCHORS
+            else "reference-window" if block in REF_WINDOW else "single-point")
 
     def label(k):
         return f"{k[0]}/{k[1]}C/{k[2]:.2f}V"
@@ -675,7 +687,15 @@ def main(block: str, report_path: str, range_report: Path | None = None, superse
     head = [f"# {block} {kind} record {rid}", ""]
     if supersedes:
         head.append(f"- **Supersedes** {supersedes}")
-    if block in VALUES_SWING:
+    if block in REF_WINDOW:
+        drive = REF_WINDOW[block]
+        head += [f"- **Deck**: `sd_mod`, the reference modulator with its transistor clock generator, on the"
+                 f" `{drive}` drive over the first {REF_CLOCKS} clocks from reset at a 0.25 ns largest step."
+                 " An envelope over part of a capture can only be smaller than over all of it: a fraction"
+                 " over the limit here is a miss of `sd_mod` itself, and a point with no missed fraction"
+                 " is **not** a pass.",
+                 f"- **OTA range input**: `{range_name}` sha256 `{range_digest}`"]
+    elif block in VALUES_SWING:
         if block in SWING_DC:
             level = SWING_DC[block]
             where = ("the row 2.7 endpoint, -2 dBFS; an endpoint of the 129 DC levels of"
@@ -694,7 +714,7 @@ def main(block: str, report_path: str, range_report: Path | None = None, superse
                  " the windows they cover. Equivalence at other PVT points and at other MIM"
                  " sections is not established.",
                  f"- **OTA range input**: `{range_name}` sha256 `{range_digest}`"]
-    if block in SWING_DECISION:
+    if block in SWING_DECISION or block in REF_WINDOW:
         head.append("- **Decision probe**: the probe compares `q > VDD/2` with the sign of `x2`"
                     " from 100 to 140 ns of each clock when `|x2|` exceeds 5 mV. A resolved decision"
                     " requires a separate rail validity check and the input at the strobe."
@@ -774,6 +794,8 @@ def main(block: str, report_path: str, range_report: Path | None = None, superse
               if grid is SWING_GRID
               else "- **Grid**: three anchor points (typical/27C/3.30V, ss/125C/2.97V, ff/-40C/3.63V); not the 45-point grid"
               if grid is ANCHORS
+              else f"- **Grid**: the {len(grid)} points of the request, where `reduced_deck_bound` leaves"
+              " the reduced deck's verdict open; not the 135-point grid" if block in REF_WINDOW
               else "- **Grid**: one nominal point (typical/27C/3.30V); this is not PVT evidence",
               ""]
     lines += [f"- `{p.relative_to(ROOT)}` sha256 `{sha(data)}`" for p, data in netlists.items()]
