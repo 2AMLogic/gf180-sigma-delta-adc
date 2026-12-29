@@ -2241,6 +2241,29 @@ The DAC step figures of the first three agree within 2e-4. The fleet's longest
 whole-job ceiling is 7200 s, so a 2^14-clock record needs the deck without the
 transistor clock generator. The short overlap with `sd_mod` is characterized above.
 
+## Row 2.9 design options (`modulator/swing_options.py`)
+
+`modulator/swing_options.py` edits copies of `sd_mod.spice` and of the
+`ota_settle` bench for each design option of decision record 0004 (series
+resistance in the charge-transfer paths, capacitance at the first amplifier's
+input, first- and second-integrator scaling), and builds their decks at five
+screening points as one `klt sim` deck list. `design/` is not written.
+
+```sh
+W=.klt/options   # inside the repository, so klt can stage the includes
+python3 sim/modulator/swing_options.py generate $W --clocks 384 \
+    --drives swing_peak_pos,swing_peak_neg --options base,rsw10k
+klt sim $W/decks.json --wait-for-capacity 600 -o $W/out
+python3 sim/modulator/swing_options.py record $W
+```
+
+`record` takes further work directories and keeps each unit's longest window.
+It takes the unchanged circuit (`base`) from the committed 2^14-clock swing and
+`ota_settle` records. A short window can reject an option; only 2^14 clocks
+from all three start phases can report it within 70 %. The records are under
+`modulator/options/records/`, outside `modulator/records/`, so the row 2.9
+grade of the committed circuit does not read them.
+
 ## What these records do not cover
 
 - Every limit in these benches is a design target taken from issue #3 or
