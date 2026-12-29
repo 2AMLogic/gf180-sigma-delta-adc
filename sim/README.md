@@ -7,7 +7,7 @@ Testbenches and PVT corner results (ngspice).
 | `behavioral/` | ideal-loop model and its records (`behavioral/README.md`): `python3 -I sim/behavioral/modulator_check.py`, standard library only, no SPICE |
 | `analysis/` | waveform and spectrum reductions with unit tests: non-overlap deadtime, integrator settling, closed-loop DAC step, integrator swing (row 2.9), bitstream to PCM through the DR-0003 chain, coherent SNDR/ENOB/SFDR (DR-0001 §4), the join of a transient's two halves (`splice`), analytic 125 C noise budget (DR-0001 §3) |
 | `clkgen/`, `comparator/`, `ota/` | transistor-level benches (`testbench/`) and append-only 45-point records (`records/`), including the loaded OTA linear range that the row 2.9 swing check needs and the comparator trip-region brackets (`comparator_trip`) |
-| `modulator/` | closed-loop benches on the assembled modulator: DAC step sign (`sd_mod`, one nominal point), `sd_mod` against `sd_mod_fast` from reset (`equiv_*`, three anchor points, over 120-clock windows and over the row 2.9 tone's first half-wave: `equiv_dc`, `equiv_tone`, `equiv_dc_fine`, `equiv_tone_half`), the row 2.9 swing record (`swing_tone`, 135 PVT x MIM points, all captured through their endpoint, every one over the limit), swing with a late-window threshold probe at the drive's three start phases (`swing_decision`, `swing_peak_pos`, `swing_peak_neg`: three anchors each, near-peak for the two peak decks, and all 45 points at 2.97 V of each exact peak), at the drive's two DC endpoints (`swing_dc_pos`, `swing_dc_neg`: both endpoints at the three anchors), at zero input and at the sweep's two half-levels (`swing_dc_zero`, `swing_dc_p08`, `swing_dc_n08`: the -0.8 V level at the three anchors), at the two exact peaks at 3.30 V and 3.63 V (90 (positive) and 90 (negative) of 90 points each) and the PCM capture decks for the FFT record (`pcm_capture_*`, three anchors, one decision and the comparator's input per clock; the run of 2026-12-27 exceeded the job ceiling, so the record runs as two rounds: a head and state deck, then a tail deck restarted from that state; both rounds are recorded under `records/` as the `pcm_capture` record) |
+| `modulator/` | closed-loop benches on the assembled modulator: DAC step sign (`sd_mod`, one nominal point), `sd_mod` against `sd_mod_fast` from reset (`equiv_*`, three anchor points, over 120-clock windows and over the row 2.9 tone's half-wave from a rising and from a falling zero crossing: `equiv_dc`, `equiv_tone`, `equiv_dc_fine`, `equiv_tone_half`, `equiv_tone_half_neg`), the row 2.9 swing record (`swing_tone`, 135 PVT x MIM points, all captured through their endpoint, every one over the limit), swing with a late-window threshold probe at the drive's three start phases (`swing_decision`, `swing_peak_pos`, `swing_peak_neg`: three anchors each, near-peak for the two peak decks, and all 45 points at 2.97 V of each exact peak), at the drive's two DC endpoints (`swing_dc_pos`, `swing_dc_neg`: both endpoints at the three anchors), at zero input and at the sweep's two half-levels (`swing_dc_zero`, `swing_dc_p08`, `swing_dc_n08`: the -0.8 V level at the three anchors), at the two exact peaks at 3.30 V and 3.63 V (90 (positive) and 90 (negative) of 90 points each) and the PCM capture decks for the FFT record (`pcm_capture_*`, three anchors, one decision and the comparator's input per clock; the run of 2026-12-27 exceeded the job ceiling, so the record runs as two rounds: a head and state deck, then a tail deck restarted from that state; both rounds are recorded under `records/` as the `pcm_capture` record) |
 
 ## Running a sub-block bench
 
@@ -22,9 +22,9 @@ python3 sim/record_subblocks.py <bench> <scratch>/report.json
 
 `<bench>` is `clkgen`, `comparator`, `comparator_trip`, `ota_ac`, `ota_slew`,
 `ota_range`, `ota_settle`, `ota_settle_mimff`, `ota_settle_mimss`, `equiv_dc`,
-`equiv_tone`, `equiv_dc_fine`, `equiv_tone_half`, `swing_tone`, `swing_decision`,
-`swing_peak_pos`, `swing_peak_neg`, `swing_dc_pos`, `swing_dc_neg`, `swing_dc_zero`,
-`swing_dc_p08` or `swing_dc_n08`. The two settling `_*` requests
+`equiv_tone`, `equiv_dc_fine`, `equiv_tone_half`, `equiv_tone_half_neg`,
+`swing_tone`, `swing_decision`, `swing_peak_pos`, `swing_peak_neg`, `swing_dc_pos`,
+`swing_dc_neg`, `swing_dc_zero`, `swing_dc_p08` or `swing_dc_n08`. The two settling `_*` requests
 run the `ota_settle` deck with the `mimcap_ff` and `mimcap_ss` sections (spec
 row 1.4). The nine `swing_*` benches grade the same 135 points; the last
 eight also compare the latch threshold with the sign of `x2` in each clock's
@@ -280,8 +280,8 @@ checked for it as follows:
 
 - The `equiv` windows report no fast-deck decision against its own `x2`
   outside ±5 mV at the three anchors, at every step run, and the 2,048-clock
-  `equiv_tone_half` record none at any anchor over the row 2.9 tone's first
-  half-wave.
+  `equiv_tone_half` and `equiv_tone_half_neg` records none at any anchor over
+  the row 2.9 tone's half-wave from a rising and from a falling zero crossing.
 - The 16,384-clock swing captures from each exact peak (`swing_peak_pos`,
   `swing_peak_neg`) carry the late-window probe at all 135 points each, and
   those from a rising zero crossing (`swing_decision`), at the DC endpoints
@@ -548,6 +548,49 @@ their shared clocks (306 and 169 matched clocks, 1.25 and 0.49 mV). The
 generator's strobe is 4.85 to 5.10 ns later than the ideal phases at the
 slow anchor and 2.60 to 2.75 ns earlier at the fast one.
 
+**The tone's negative half-wave from reset (`equiv_tone_half_neg`).**
+`equiv_tone_neg.spice` is `equiv_tone.spice` with its two sine sources
+inverted (`SIN(1.65 -0.8 1k 9785.625n)` on `vinp`, `+0.8` on `vinn`), so the
+drive starts at a falling zero crossing at the reset release and its negative
+half-wave comes first; every other card is the same. `equiv_tone_half_neg.request.json`
+is `equiv_tone_half.request.json` with that deck: 2,048 clocks at 0.25 ns from
+reset through the -1.6 V peak to the next zero crossing, decimated by 2, at
+the three anchors. This is the row 2.9 drive at a 180° start phase, not the
+second half-wave of the rising start, which follows 2,048 clocks of the loop's
+history: that comparison would need 4,096 clocks at 0.25 ns in one transient,
+about twice the 4,390 to 4,946 s a half-wave takes, past the 7,200 s ceiling. The negative half-wave from reset exercises the decks' difference
+with the DAC's other polarity first, and the fast anchor's switched
+common-mode transient over it.
+
+**The tone's negative half-wave from reset at 0.25 ns**
+([fleet record](modulator/records/20261229-034916-4baba0c-equiv_tone_half_neg.md),
+job `klt-sim-5d8e8fc79b8d` on a Spot `m6i.4xlarge`, submitted 02:20 UTC on
+2026-12-29 and launched at 02:23 UTC, 4,390 to 4,764 s per unit). Through
+the negative half-wave to its -1.6 V peak neither deck decides against its
+own `x2` at any anchor, at none of the eight instants about the strobe, and
+no read is unresolved. The decks part inside the trip region (first
+disagreement at `|x2|` 0.66, 1.44 and 0.44 mV, after 306, 39 and 169 shared
+clocks) and then run different patterns: 351, 428 and 377 decisions differ.
+Through the shared clocks the settled states differ by at most 0.14 and 1.28
+mV (nominal), 0.64 and 2.25 mV (slow) and 0.20 and 0.49 mV (fast): the
+nominal and slow `x2` figures miss the 1 mV limit, where over the rising
+half-wave only the nominal anchor did (1.25 mV; the slow anchor's 0.22 mV
+was taken over four shared clocks, this over 39). Across the three anchors
+the reference's envelopes reach 1.16 to 1.32 Vpp on the `x1` nodes and 2.31
+to 2.57 Vpp differentially, against 1.17 to 1.32 and 2.34 to 2.57 over the
+rising half-wave, and 0.41 to 0.50 Vpp on the `x2` nodes and 0.65 to 0.75
+Vpp differentially. The fast deck's differential envelopes are within 0.97 %
+and 1.3 % (nominal), 0.35 % and 2.9 % (slow) and 1.8 % and 1.4 % (fast) of
+them; its `x1` node envelopes within 2.3 % and 0.44 % (nominal), 0.84 % and
+0.24 % (slow) and 10.1 % and 6.1 % (fast); its `x2` node envelopes within
+6.0 % and 6.8 % (nominal), 6.1 % and 3.9 % (slow) and 33 % and 25 % (fast).
+Seven node limits and the nominal and slow `x2_diff_max_v` are missed; the
+verdict is FAIL on those. The generator's strobe is 4.85 to 5.10 ns later
+than the ideal phases at the slow anchor and 2.56 to 2.73 ns earlier at the
+fast one, as over the rising half-wave. The fast anchor's `x1p` difference,
+10.1 %, exceeds the rising half-wave's 6.6 %, and `x2p` reaches 33.5 %
+against 32.8 %: both widen the bound of the next section.
+
 **Batch fleet, 2026-12-26.** Between 23:06 and 23:53 UTC every launch was
 first refused with `batch_no_capacity` (`shared_vcpu_budget`: 80 to 96 vCPU
 running and 128 to 224 vCPU reserved against 224, the oldest launch
@@ -668,10 +711,11 @@ loop. It does not include the switched common-mode offset (up to 92 mV in the
 Every swing figure above row 2.9's limit or below it comes from
 `sd_mod_fast`. `analysis/reduced_deck_bound.py` (`python3 -I
 sim/analysis/reduced_deck_bound.py`, no simulation) takes, per envelope, the
-largest relative difference `r` from `sd_mod` in the three 0.25 ns
+largest relative difference `r` from `sd_mod` in the four 0.25 ns
 records ([zero input](modulator/records/20261226-211836-dd7f1ef-equiv_dc_fine.md),
 [tone, 120 clocks](modulator/records/20261226-213203-073278d-equiv_tone.md),
-[tone, first half-wave](modulator/records/20261227-010206-ff6b869-equiv_tone_half.md)),
+[tone, first half-wave](modulator/records/20261227-010206-ff6b869-equiv_tone_half.md),
+[tone, negative half-wave](modulator/records/20261229-034916-4baba0c-equiv_tone_half_neg.md)),
 and reads each fast-deck fraction `f` as the interval `f / (1 + r)` to
 `f / (1 - r)`. The two nodes of an integrator each take their own `r`
 (`p` / `n` in the column heads), and their verdicts are then combined. A cell is **miss / open / pass** points: the interval wholly
@@ -680,10 +724,10 @@ misses and passes only if all four pass. Each point is taken from its newest
 record. A record that supersedes a capture and marks its point `INCOMPLETE`
 voids it until a later complete capture; `MISSING` voids nothing.
 
-| Drive | Points | `x1_vdd` (±2.4 %) | `x1 node` (±6.6 / 11.2 %) | `x2_vdd` (±4.7 %) | `x2 node` (±32.8 / 33.0 %) | Point |
+| Drive | Points | `x1_vdd` (±2.4 %) | `x1 node` (±10.1 / 11.2 %) | `x2_vdd` (±4.7 %) | `x2 node` (±33.5 / 33.0 %) | Point |
 |---|---:|---:|---:|---:|---:|---:|
-| `swing_tone` | 135 | 96 / 37 / 2 | 130 / 5 / 0 | 0 / 0 / 135 | 0 / 30 / 105 | 130 / 5 / 0 |
-| `swing_peak_pos` | 135 | 135 / 0 / 0 | 135 / 0 / 0 | 0 / 0 / 135 | 0 / 29 / 106 | 135 / 0 / 0 |
+| `swing_tone` | 135 | 96 / 37 / 2 | 116 / 19 / 0 | 0 / 0 / 135 | 0 / 30 / 105 | 116 / 19 / 0 |
+| `swing_peak_pos` | 135 | 135 / 0 / 0 | 135 / 0 / 0 | 0 / 0 / 135 | 0 / 30 / 105 | 135 / 0 / 0 |
 | `swing_peak_neg` | 135 | 135 / 0 / 0 | 135 / 0 / 0 | 0 / 0 / 135 | 0 / 30 / 105 | 135 / 0 / 0 |
 | `swing_dc_pos` | 3 | 3 / 0 / 0 | 3 / 0 / 0 | 0 / 0 / 3 | 0 / 1 / 2 | 3 / 0 / 0 |
 | `swing_dc_neg` | 3 | 3 / 0 / 0 | 3 / 0 / 0 | 0 / 0 / 3 | 0 / 1 / 2 | 3 / 0 / 0 |
@@ -693,21 +737,25 @@ voids it until a later complete capture; `MISSING` voids nothing.
 
 - Every point of both exact peaks and of both DC endpoints still misses at
   this `r`, on `x1_vdd`.
-- From a rising zero crossing, 5 of 135 points are open. At 37 the `x1_vdd`
+- From a rising zero crossing, 19 of 135 points are open. At 37 the `x1_vdd`
   verdict (fast-deck figures of 67.1 to 87.2 % of VDD over the grid) is inside
-  the difference.
+  the difference, and at 19 of those so is the `x1` node verdict: the negative
+  half-wave's 10.1 % on `x1p` at the fast anchor moves the edge of a certain
+  miss from a fast-deck node fraction of 0.746 to 0.771, so 19 points are
+  open there where 5 were.
 - The half-levels are open at two of three anchors. Reference captures, or a
   tighter bound, are needed there.
-- The `x2` node verdict is open at 29 (positive peak) or 30 (the other two)
-  of each full drive's 135 points and
+- The `x2` node verdict is open at 30 of each full drive's 135 points and
   one of each three-anchor drive's: its `r` comes from the switched
-  common-mode transient at the fast anchor. `x2_vdd` passes everywhere.
+  common-mode transient at the fast anchor (33.5 % on `x2p` over the negative
+  half-wave, 32.8 % over the first). `x2_vdd` passes everywhere.
 
 `r` is an observed difference, not a proven bound. It was measured over at
 most 2,048 clocks, at three typical-MIM points, for zero input and the tone's
-first half-wave. Applying it to 16,384-clock captures, the other PVT points,
-the other MIM sections, the peak start phases and the DC drives is an
-extrapolation. So is the change of time step: the swing captures ran with a
+half-wave from a rising and from a falling zero crossing. Applying it to
+16,384-clock captures, the other PVT points, the other MIM sections, the
+rising start's own second half-wave, the peak start phases and the DC drives
+is an extrapolation. So is the change of time step: the swing captures ran with a
 5 ns maximum step, the paired comparisons with 0.25 ns (the first half-wave's
 export keeps every second sample), and `r` does not include what the coarser
 step does to a figure. It bounds envelopes only: it does **not** bound the SNDR, ENOB
@@ -2175,8 +2223,10 @@ transistor clock generator. The short overlap with `sd_mod` is characterized abo
 - The assembled modulator has the DAC step sign check at one nominal point;
   the `equiv_dc`, `equiv_tone` and `equiv_dc_fine` records at three anchors
   over 120 clocks; the `equiv_tone_half` record over the row 2.9 tone's first
-  half-wave (the negative half-wave, the other 42 PVT points and the other
-  MIM sections are not compared); endpoint-verified captures at all 135
+  half-wave and the `equiv_tone_half_neg` record over the negative half-wave
+  from a falling zero crossing at the reset release (the rising start's own
+  second half-wave, the other 42 PVT points and the other MIM sections are
+  not compared); endpoint-verified captures at all 135
   `swing_tone` points (every one over the row 2.9 limit on the `x1` nodes;
   the 16 archived extrema are among them); and the late-window threshold
   comparison over 16,384 clocks at three anchors from a rising zero crossing

@@ -1,8 +1,9 @@
 """Compare ``sd_mod`` with ``sd_mod_fast`` (ideal phases) over one ``equiv`` waveform.
 
 Both top levels run in one transient on the same stimulus (``equiv_dc.spice``,
-``equiv_tone.spice``); the ``a_`` nodes are the reference with the transistor
-clock generator and the ``b_`` nodes the deck under test.  States are read
+``equiv_tone.spice``, ``equiv_tone_neg.spice``); the ``a_`` nodes are the
+reference with the transistor clock generator and the ``b_`` nodes the deck
+under test.  States are read
 where ``phi1`` leaves the rail going up, at each modulator's own strobe, as
 ``dac_sign_eval`` does; decisions are read where ``phi2`` leaves the rail,
 after the comparator has decided.
@@ -51,7 +52,9 @@ PERIOD_S = 244.140625e-9
 TRIP_V = 5e-3  # inside +/- 5 mV either comparator decision is admissible
 BENCH_CLOCKS = 120  # the equiv_dc, equiv_tone and equiv_dc_fine requests capture this many clocks after reset
 # The row 2.9 tone is 1 kHz: its first half-wave, from the reset release through the 1.6 V
-# peak to the next zero crossing, is 2048 clocks (equiv_tone_half).
+# peak to the next zero crossing, is 2048 clocks (equiv_tone_half). The tone from a falling
+# zero crossing (``equiv_tone_neg.spice``) puts its negative half-wave first over the same
+# 2048 clocks (equiv_tone_half_neg).
 HALF_WAVE_CLOCKS = 2048
 # every second solver sample leaves the fleet: the half-wave capture holds 2 million of them
 WAVEFORM_DECIMATE = 2

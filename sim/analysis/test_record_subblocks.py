@@ -68,15 +68,23 @@ class RecorderFixture(unittest.TestCase):
         for d in (bench, REPO / "design" / "netlist"):
             shutil.copytree(d, self.root / d.relative_to(REPO), dirs_exist_ok=True)
 
-    def waveform_report(self, block, corners):
-        """Give synthetic waveforms the same report schema as klt, for the fixture deck."""
+    def waveform_report(self, block, corners, template=None):
+        """Give synthetic waveforms the same report schema as klt, for the fixture deck.
+
+        ``template`` names the bench whose earliest archived report is the schema
+        when ``block`` has none yet; its deck entry is rewritten to ``block``'s
+        request deck, so the closure still names every committed netlist."""
         folder = "clkgen" if block == "clkgen" else "modulator"
-        source = min((REPO / "sim" / folder / "records").glob(f"*-{block}.report.json.gz"))
+        source = min((REPO / "sim" / folder / "records").glob(f"*-{template or block}.report.json.gz"))
         report = json.loads(gzip.decompress(source.read_bytes()))
         for c in corners:
             c["measurements"] = report["corners"][0]["measurements"]
         report["corners"] = corners
         env = report["environment"]
+        if template:
+            deck = (f"sim/{folder}/testbench/"
+                    + json.loads((REPO / "sim" / folder / "testbench" / f"{block}.request.json").read_text())["netlist"])
+            report["netlist"]["path"] = env["netlist_closure"][0]["path"] = deck
         for entry in env["netlist_closure"]:
             if entry.get("scope") == "repo":
                 entry["sha256"] = hashlib.sha256((self.root / entry["path"]).read_bytes()).hexdigest()
@@ -759,6 +767,12 @@ class EquivalenceVerdictTest(RecorderFixture):
 class EquivalenceHalfWaveTest(RecorderFixture):
     """``equiv_tone_half``: the row 2.9 tone's first half-wave from a decimated capture."""
 
+    bench = "equiv_tone_half"
+    template = None  # the bench's own earliest record is the report schema
+    start = "rising"
+    deck = "equiv_tone.spice"
+    half_wave = "half-wave: 2048 clocks (500 µs) from reset through the peak to the next zero crossing"
+
     def setUp(self):
         super().setUp()
         self.mirror(REPO / "sim" / "modulator" / "testbench")
@@ -781,28 +795,29 @@ class EquivalenceHalfWaveTest(RecorderFixture):
             if decimate is not None:
                 corner["waveform_decimate"] = decimate  # klt echoes the stride the worker applied
             corners.append(corner)
-        report = self.waveform_report("equiv_tone", corners)  # the same deck as the 120-clock bench
+        report = self.waveform_report(self.bench, corners, self.template)
         with contextlib.redirect_stdout(io.StringIO()):
-            rc = record_subblocks.main("equiv_tone_half", str(report))
-        return rc, self.record("equiv_tone_half", "modulator")
+            rc = record_subblocks.main(self.bench, str(report))
+        return rc, self.record(self.bench, "modulator")
 
     def test_request_captures_the_half_wave_and_thins_its_waveform(self):
         equiv = record_subblocks.equiv_eval
-        request = json.loads((REPO / "sim" / "modulator" / "testbench" / "equiv_tone_half.request.json").read_text())
+        request = json.loads((REPO / "sim" / "modulator" / "testbench" / f"{self.bench}.request.json").read_text())
         tstep, tstop, tstart, tmax = request["analysis"]["args"].split()
         self.assertEqual(tstop, f"{(equiv.RESET_S + equiv.HALF_WAVE_CLOCKS * equiv.PERIOD_S) * 1e9:.6f}n")
         self.assertEqual((tstep, tstart, tmax), ("0.25n", "0", "0.25n"))
-        self.assertEqual(request["netlist"], "equiv_tone.spice")
+        self.assertEqual(request["netlist"], self.deck)
         self.assertEqual(request["options"]["waveform_decimate"], equiv.WAVEFORM_DECIMATE)
         self.assertEqual(request["options"]["waveform_vectors"], equiv.WAVEFORM_VECTORS)
         self.assertEqual([(u["process"]["name"], u["temperature_c"], u["supply_v"]["vdd"])
                           for u in request["corners"]["units"]], record_subblocks.ANCHORS)
         self.assertLessEqual(request["options"]["timeout_s"], request["batch"]["job_timeout_s"])
         self.assertEqual(request["batch"]["image_profile"], "simlong")
-        _, figures = record_subblocks.WAVEFORM["equiv_tone_half"]
+        _, figures = record_subblocks.WAVEFORM[self.bench]
         self.assertEqual(figures[0], ("clocks", "", 1, equiv.HALF_WAVE_CLOCKS, equiv.HALF_WAVE_CLOCKS))
         self.assertEqual(figures[1:], record_subblocks.EQUIV[1:])
-        self.assertEqual(record_subblocks.GRIDS["equiv_tone_half"], record_subblocks.ANCHORS)
+        self.assertEqual(record_subblocks.GRIDS[self.bench], record_subblocks.ANCHORS)
+        self.assertEqual(record_subblocks.HALF_WAVE_START[self.bench], self.start)
 
     def test_identical_decks_over_the_half_wave_pass_and_the_record_names_the_capture(self):
         rc, text = self.grade()
@@ -810,7 +825,9 @@ class EquivalenceHalfWaveTest(RecorderFixture):
         self.assertIn("anchor-points record", text)
         self.assertIn("PASS (3/3 points, 0 with a missed limit, 0 run problems)", text)
         self.assertIn("| clocks |  | 2048 | 2048 |", text)
-        self.assertIn("for the tone's first half-wave: 2048 clocks (500 µs)", text)
+        self.assertIn(f"1.6 V peak from a {self.start} zero crossing at the reset release, for the tone's first",
+                      text)
+        self.assertIn(self.half_wave, text)
         self.assertIn("decimated by 2: every 2-th solver sample (largest step 0.25 ns)", text)
         self.assertIn("at 0.5 ns resolution", text)
 
@@ -831,12 +848,46 @@ class EquivalenceHalfWaveTest(RecorderFixture):
         values = dict.fromkeys((name for name, *_ in record_subblocks.EQUIV_HALF), 0.0)
         values.update(clocks=120, matched_clocks=120)
         with mock.patch.dict(record_subblocks.WAVEFORM,
-                             {"equiv_tone_half": (lambda w, vdd: dict(values), record_subblocks.EQUIV_HALF)}):
+                             {self.bench: (lambda w, vdd: dict(values), record_subblocks.EQUIV_HALF)}):
             rc, text = self.grade()
         self.assertEqual(rc, 1)
         self.assertIn("FAIL (3/3 points, 3 with a missed limit, 0 run problems)", text)
         self.assertEqual(text.split("## Every point")[1].count("| 120 | 120 |"), 3)
         self.assertEqual(text.split("## Every point")[1].count("| clocks |  |"), 3)  # Missed, Diagnostics
+
+
+class EquivalenceNegativeHalfWaveTest(EquivalenceHalfWaveTest):
+    """``equiv_tone_half_neg``: the tone from a falling zero crossing, its negative half-wave first.
+
+    The inherited tests run the recorder on this bench; its report schema is the
+    rising deck's record, so no record of this bench is needed to grade one.
+    """
+
+    bench = "equiv_tone_half_neg"
+    template = "equiv_tone_half"
+    start = "falling"
+    deck = "equiv_tone_neg.spice"
+    half_wave = ("half-wave, the negative one: 2048 clocks (500 µs) from reset through the -1.6 V peak"
+                 " to the next zero crossing. This is the drive of `equiv_tone_half` at a 180 deg"
+                 " start phase from reset, not its second half-wave")
+
+    def test_the_deck_is_the_tone_deck_with_its_input_inverted(self):
+        testbench = REPO / "sim" / "modulator" / "testbench"
+        cards = lambda name: [line for line in (testbench / name).read_text().splitlines()  # noqa: E731
+                              if not line.startswith(("*", "Vinp", "Vinn"))]
+        self.assertEqual(cards("equiv_tone_neg.spice"), cards("equiv_tone.spice"))
+        # -0.8 sin(wt) on each side is the rising deck's input at a 180 deg start phase
+        sources = lambda name: [line for line in (testbench / name).read_text().splitlines()  # noqa: E731
+                                if line.startswith(("Vinp", "Vinn"))]
+        self.assertEqual(sources("equiv_tone_neg.spice"),
+                         ["Vinp vinp 0 SIN(1.65 -0.8 1k 9785.625n)", "Vinn vinn 0 SIN(1.65 0.8 1k 9785.625n)"])
+        self.assertEqual(sources("equiv_tone.spice"),
+                         ["Vinp vinp 0 SIN(1.65 0.8 1k 9785.625n)", "Vinn vinn 0 SIN(1.65 -0.8 1k 9785.625n)"])
+        # the request is the half-wave request's with the deck alone changed
+        half = json.loads((testbench / "equiv_tone_half.request.json").read_text())
+        request = json.loads((testbench / "equiv_tone_half_neg.request.json").read_text())
+        self.assertEqual((half.pop("netlist"), request.pop("netlist")), ("equiv_tone.spice", self.deck))
+        self.assertEqual(request, half)
 
 
 class ArchiveReplayTest(RecorderFixture):
