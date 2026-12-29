@@ -101,14 +101,6 @@ def offset_label(offset_s):
     return f"{'m' if offset_s < 0 else 'p' if offset_s > 0 else ''}{round(abs(offset_s) * 1e9):g}ns"
 
 
-def _at_strobe(time, col, side, crossings, offset_s):
-    """``(x2, common mode)`` of ``side`` at ``crossings + offset_s``, interpolated."""
-    x2 = [interpolate(time, col[f"{side}_x2"], t + offset_s) for t in crossings]
-    cm = [(interpolate(time, col[f"{side}_x2p"], t + offset_s) + interpolate(time, col[f"{side}_x2n"], t + offset_s)) / 2
-          for t in crossings]
-    return x2, cm
-
-
 def _motion(time, values, crossings, first, last):
     """The largest excursion of ``values`` from its value at each entry of
     ``crossings``, over ``[crossing + first, crossing + last]``."""
@@ -183,14 +175,15 @@ def figures(time, col, vdd, start_s=RESET_S):
     # sa and sb hold each crossing less GUARD_S (states)
     ca, cb = [sa[i] + GUARD_S for i in clocks], [sb[i] + GUARD_S for i in clocks]
     for offset_s in STROBE_OFFSETS_S:
-        xa2_at, _ = _at_strobe(time, col, "a", ca, offset_s)
+        xa2_at = [interpolate(time, col["a_x2"], t + offset_s) for t in ca]
         out[f"ref_errors_at_{offset_label(offset_s)}"] = sum(
             1 for j, i in enumerate(clocks) if ya[i] is not None and ya[i] * xa2_at[j] < -TRIP_V)
     first, last = STROBE_OFFSETS_S[0], STROBE_OFFSETS_S[-1]
     out["ref_x2_move_max_v"] = _motion(time, col["a_x2"], ca, first, last)
     out["fast_x2_move_max_v"] = _motion(time, col["b_x2"], cb, first, last)
     for side, name, crossings_ in (("a", "ref", ca), ("b", "fast", cb)):
-        _, cm = _at_strobe(time, col, side, crossings_, 0.0)
+        cm = [(interpolate(time, col[f"{side}_x2p"], t) + interpolate(time, col[f"{side}_x2n"], t)) / 2
+              for t in crossings_]
         out[f"{name}_x2_cm_min_v"], out[f"{name}_x2_cm_max_v"] = min(cm), max(cm)
         tail = [interpolate(time, col[TAIL[side]], t + first) for t in crossings_]
         out[f"{name}_tail_before_min_v"], out[f"{name}_tail_before_max_v"] = min(tail), max(tail)
