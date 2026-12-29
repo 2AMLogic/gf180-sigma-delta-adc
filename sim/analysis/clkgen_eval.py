@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from functools import cache
+
 from deadtime import active_intervals, deadtime, edge_lag
 from waveform import columns
 
@@ -12,6 +14,8 @@ PHASE2 = ("phi2", "phi2b", "phi2d", "phi2db")
 def evaluate(waveform, vdd):
     time, sig = columns(waveform, PHASE1 + PHASE2)
 
+    # per call, so a lookup never outlives its waveform and supply
+    @cache
     def ivs(p, threshold):
         return active_intervals(time, sig[p], vdd, threshold, complement=p.endswith("b"))
 
