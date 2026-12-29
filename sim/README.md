@@ -601,6 +601,68 @@ are `lost_shard`, and its shard map stays resumable. The stale
 `--submit-only` shard of the day before (`klt-sim-646502800201`, uploaded
 at 23:06 UTC and never launched in 7.5 h) was cancelled before the launch.
 
+## Row 2.9 grade over the grid
+
+`analysis/swing_grade.py` (`python3 -I sim/analysis/swing_grade.py`, no
+simulation) accounts for the 45 PVT points at each of the three MIM sections
+(135) under every swing drive. A point is measured when some record holds all
+six of its fractions and no later record voided that capture; the newest such
+capture is the one graded. A point that a record attempted without one is
+incomplete, and a point that no record attempted is missing. Neither counts as
+a limit miss. A measured point is over when any fraction exceeds 70 %. The
+figures are `sd_mod_fast`'s as recorded; the next section says which verdicts
+outlast its difference from `sd_mod`.
+
+| Drive | Measured | Over 70 % | Within | Incomplete | Missing |
+|---|---:|---:|---:|---:|---:|
+| `swing_tone` | 135 | 135 | 0 | 0 | 0 |
+| `swing_peak_pos` | 135 | 135 | 0 | 0 | 0 |
+| `swing_peak_neg` | 135 | 135 | 0 | 0 | 0 |
+| `swing_dc_pos` | 3 | 3 | 0 | 0 | 132 |
+| `swing_dc_neg` | 3 | 3 | 0 | 0 | 132 |
+| `swing_dc_zero` | 3 | 1 | 2 | 0 | 132 |
+| `swing_dc_p08` | 3 | 2 | 1 | 0 | 132 |
+| `swing_dc_n08` | 3 | 2 | 1 | 0 | 132 |
+
+Worst corner per metric, over each drive's measured points. A three-point drive
+has only the three typical-MIM anchors to choose from, so its worst corner is
+not a grid worst corner. `swing_decision` repeats the `swing_tone` drive at the
+anchors to probe decisions and is not counted again.
+
+| Drive | `x1_vdd_frac` | `x1p_range_frac` | `x1n_range_frac` | `x2_vdd_frac` | `x2p_range_frac` | `x2n_range_frac` |
+|---|---|---|---|---|---|---|
+| `swing_tone` | 0.8722 `ff_mimss/-40C/2.97V` | 1.7010 `fs_mimss/125C/2.97V` | 1.7000 `fs_mimss/125C/2.97V` | 0.2538 `ff_mimss/125C/2.97V` | 0.7698 `ff/125C/2.97V` | 0.7718 `ff/125C/2.97V` |
+| `swing_peak_pos` | 0.9548 `fs_mimss/-40C/2.97V` | 1.8760 `ss_mimss/125C/2.97V` | 1.8120 `fs/125C/2.97V` | 0.2543 `ff_mimss/27C/2.97V` | 0.7742 `ff_mimff/125C/2.97V` | 0.7728 `ff_mimff/125C/2.97V` |
+| `swing_peak_neg` | 0.9677 `ff_mimss/-40C/2.97V` | 1.8270 `fs_mimss/125C/2.97V` | 1.8910 `fs_mimss/125C/2.97V` | 0.2536 `ff_mimss/125C/2.97V` | 0.7736 `ff_mimff/125C/2.97V` | 0.7696 `ff_mimff/125C/2.97V` |
+| `swing_dc_pos` | 0.8798 `ss/125C/2.97V` | 1.8570 `ss/125C/2.97V` | 1.7940 `ss/125C/2.97V` | 0.2284 `ss/125C/2.97V` | 0.7075 `ss/125C/2.97V` | 0.6465 `ss/125C/2.97V` |
+| `swing_dc_neg` | 0.8637 `ss/125C/2.97V` | 1.7610 `ss/125C/2.97V` | 1.8230 `ss/125C/2.97V` | 0.2287 `ss/125C/2.97V` | 0.6314 `ss/125C/2.97V` | 0.7078 `ss/125C/2.97V` |
+| `swing_dc_zero` | 0.5318 `ss/125C/2.97V` | 1.1470 `ss/125C/2.97V` | 1.1470 `ss/125C/2.97V` | 0.1934 `ss/125C/2.97V` | 0.6497 `ss/125C/2.97V` | 0.6497 `ss/125C/2.97V` |
+| `swing_dc_p08` | 0.7082 `ss/125C/2.97V` | 1.4640 `ss/125C/2.97V` | 1.4740 `ss/125C/2.97V` | 0.2100 `ss/125C/2.97V` | 0.6673 `ss/125C/2.97V` | 0.6462 `ss/125C/2.97V` |
+| `swing_dc_n08` | 0.7082 `ss/125C/2.97V` | 1.4740 `ss/125C/2.97V` | 1.4640 `ss/125C/2.97V` | 0.2100 `ss/125C/2.97V` | 0.6462 `ss/125C/2.97V` | 0.6676 `ss/125C/2.97V` |
+| all drives | 0.9677 `ff_mimss/-40C/2.97V` | 1.8760 `ss_mimss/125C/2.97V` | 1.8910 `fs_mimss/125C/2.97V` | 0.2543 `ff_mimss/27C/2.97V` | 0.7742 `ff_mimff/125C/2.97V` | 0.7728 `ff_mimff/125C/2.97V` |
+
+**Row 2.9 fails.** All 405 points of the three sinusoidal start phases are over
+the limit, and so are both DC endpoints at all three anchors. DC coverage
+reaches both endpoints (+1.6 V and -1.6 V) at the three anchors only; zero and
++/-0.8 V are likewise at the anchors, and the other 124 of the 129 levels of
+the B check have no record.
+
+**Capture window.** Every swing request's `.meas MAX`/`MIN` cards start at
+9785.62 ns, 5 ps before the reset release, and end 2^14 clocks after it, so
+the extrema include the startup and every charge-transfer excursion. A capture
+whose `capture_end_s` is short is incomplete.
+
+**The linear range.** Each node fraction divides by the `ota_range` figure of
+the same PVT point: the smaller of the two sides' 6 dB boundaries, so the range
+is symmetric about VCM and conservative on the wider side. It serves both
+integrators because both instantiate `sd_ota`, biased at 20 uA as in the
+bench. It serves all three MIM sections because `sd_ota` holds no capacitor and
+the gain is taken at 10 Hz, where neither the load nor the integrating
+capacitor sets it. It is the OTA's range under an ideal average common-mode
+loop. It does not include the switched common-mode offset (up to 92 mV in the
+`ota_settle` records), and the 6 dB edge is a choice of the bench: the narrower
+3 dB edge would raise every node fraction.
+
 ## What the reduced deck's verdicts survive
 
 Every swing figure above row 2.9's limit or below it comes from
