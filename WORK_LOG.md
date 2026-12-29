@@ -10,8 +10,48 @@ Entries are grouped by date, newest first. Each entry references the merged PR o
 
 ## Entries
 
+### 2026-12-29
+
+- **PR #65**: sim: row 2.9 coverage and worst corners over the 135-point grid (Part of #3)
+- **PR #63**: sim: which row 2.9 verdicts survive the reduced deck's difference from sd_mod (Part of #3)
+
+### 2026-12-28
+
+- **PR #62**: sim: map the comparator trip evidence to criterion 3; zero-input and +0.8 V DC swing records (Part of #3)
+- **PR #61**: sim: the exact peaks at 3.30 V and 3.63 V at all 180 points; both exact peaks captured at all 270 points of the grid (Part of #3)
+- **PR #31**: chore: remove the unused sim/harness scaffold
+- **PR #57**: sim: the exact peaks at 3.30 V and 3.63 V at 135 of 180 points, both peaks at both anchors, the negative peak complete at 3.30 V (Part of #3)
+- **PR #55**: sim: the exact peaks at 3.30 V and 3.63 V at 99 of 180 points, the fast anchor's positive peak and the nominal anchor's negative peak measured, and one request per remaining shard (Part of #3)
+- **PR #56**: sim: share named waveform column lookup across clock, settling and DAC sign reductions
+- **PR #52**: sim: the exact peaks at 3.30 V and 3.63 V at 63 of 180 points, every point over the row 2.9 limit with no decision against x2; the DC sweep's zero and half-level decks (Part of #3)
+- **PR #53**: sim: grade two-round PCM captures from the joined rows, not the joined text
+- **PR #50**: sim: both exact peaks at all 45 points at 2.97 V and the +1.6 V endpoint at the anchors, every point over the row 2.9 limit (Part of #3)
+- **PR #49**: sim: the row 2.9 DC endpoints, the peak phases at 2.97 V, and a first-OTA bias probe of the charge-transfer excursion (Part of #3)
+- **Issue #17** (closed): Operator decision: remove the unused sim/harness scaffold (4,285 lines) in favour of klt sim
+- **Issue #54** (closed): Share named waveform column lookup across clock, settling and DAC sign reductions
+- **Issue #51** (closed): Grade two-round PCM captures directly from parsed rows
+
+### 2026-12-27
+
+- **PR #48**: sim: align row 2.9 peaks at reset and check late-window threshold disagreements (Part of #3)
+- **PR #46**: sim: the FFT record at the three anchors from both rounds of the PCM capture; units collected from the fleet bind through their completion record (Part of #3)
+- **PR #45**: sim: the two-job PCM capture on the fleet: round A home through the splice, --tail on real reports, exact capture ends (Part of #3)
+- **PR #44**: sim: row 2.9 at all 135 points through their endpoint, and a PCM capture that spans two jobs (Part of #3)
+- **PR #43**: sim: swing_tone shards 8, 10 and 11 through their endpoint: 80 points, every one over the row 2.9 limit (Part of #3)
+- **PR #42**: sim: share the report reader and archive writer between the recorders
+- **PR #41**: sim: ten swing_tone shards through their endpoint: 80 points, every one over the row 2.9 limit (Part of #3)
+- **PR #39**: sim: comparator trip grid at 0.05 ns passes at all 45 points; the PCM capture exceeds the job ceiling (Part of #3)
+- **PR #38**: sim: read the comparator's input in the PCM capture decks and count the decisions against it (Part of #3)
+- **PR #37**: sim: half-wave equivalence record at the anchors, single-run PCM captures and their record reduction (Part of #3)
+- **Issue #40** (closed): Share append-only report I/O between the simulation recorders
+
 ### 2026-12-26
 
+- **PR #36**: sim: PCM capture decks for the FFT record, one settled decision per clock (Part of #3)
+- **PR #35**: sim: comparator trip grid at every point, and the time step behind the decision errors (Part of #3)
+- **PR #32**: flow: synthesize, place-and-route, STA and signoff (DRC/LVS/ERC) for the pinned decimator
+- **PR #29**: sim: bracket the comparator trip region from a set prior (part of #3)
+- **Issue #4** (closed): Synthesize, place-and-route, STA and signoff (DRC/LVS/ERC) for the pinned decimator on gf180mcuD
 - **PR #25**: sim: OTA AC record at 45 points, the ideal-phase modulator deck, its equivalence and the row 2.9 swing request (part of #3)
 - **PR #27**: sim: read each request, waveform and netlist once when recording evidence (#22)
 - **PR #26**: sim: share the chain response fold and floor with the alternate-tap regressions (part of #21)
