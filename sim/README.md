@@ -601,6 +601,57 @@ are `lost_shard`, and its shard map stays resumable. The stale
 `--submit-only` shard of the day before (`klt-sim-646502800201`, uploaded
 at 23:06 UTC and never launched in 7.5 h) was cancelled before the launch.
 
+## What the reduced deck's verdicts survive
+
+Every swing figure above row 2.9's limit or below it comes from
+`sd_mod_fast`. `analysis/reduced_deck_bound.py` (`python3 -I
+sim/analysis/reduced_deck_bound.py`, no simulation) takes, per envelope, the
+largest relative difference `r` from `sd_mod` in the three 0.25 ns
+records ([zero input](modulator/records/20261226-211836-dd7f1ef-equiv_dc_fine.md),
+[tone, 120 clocks](modulator/records/20261226-213203-073278d-equiv_tone.md),
+[tone, first half-wave](modulator/records/20261227-010206-ff6b869-equiv_tone_half.md)),
+and reads each fast-deck fraction `f` as the interval `f / (1 + r)` to
+`f / (1 - r)`. The two nodes of an integrator each take their own `r`
+(`p` / `n` in the column heads), and their verdicts are then combined. A cell is **miss / open / pass** points: the interval wholly
+over 70 %, straddling it, or wholly within it. A point misses if any metric
+misses and passes only if all four pass. Each point is taken from its newest
+record. A record that supersedes a capture and marks its point `INCOMPLETE`
+voids it until a later complete capture; `MISSING` voids nothing.
+
+| Drive | Points | `x1_vdd` (±2.4 %) | `x1 node` (±6.6 / 11.2 %) | `x2_vdd` (±4.7 %) | `x2 node` (±32.8 / 33.0 %) | Point |
+|---|---:|---:|---:|---:|---:|---:|
+| `swing_tone` | 135 | 96 / 37 / 2 | 130 / 5 / 0 | 0 / 0 / 135 | 0 / 30 / 105 | 130 / 5 / 0 |
+| `swing_peak_pos` | 135 | 135 / 0 / 0 | 135 / 0 / 0 | 0 / 0 / 135 | 0 / 29 / 106 | 135 / 0 / 0 |
+| `swing_peak_neg` | 135 | 135 / 0 / 0 | 135 / 0 / 0 | 0 / 0 / 135 | 0 / 30 / 105 | 135 / 0 / 0 |
+| `swing_dc_pos` | 3 | 3 / 0 / 0 | 3 / 0 / 0 | 0 / 0 / 3 | 0 / 1 / 2 | 3 / 0 / 0 |
+| `swing_dc_neg` | 3 | 3 / 0 / 0 | 3 / 0 / 0 | 0 / 0 / 3 | 0 / 1 / 2 | 3 / 0 / 0 |
+| `swing_dc_zero` | 3 | 0 / 0 / 3 | 1 / 0 / 2 | 0 / 0 / 3 | 0 / 1 / 2 | 1 / 0 / 2 |
+| `swing_dc_p08` | 3 | 0 / 1 / 2 | 1 / 2 / 0 | 0 / 0 / 3 | 0 / 1 / 2 | 1 / 2 / 0 |
+| `swing_dc_n08` | 3 | 0 / 1 / 2 | 1 / 2 / 0 | 0 / 0 / 3 | 0 / 1 / 2 | 1 / 2 / 0 |
+
+- Every point of both exact peaks and of both DC endpoints still misses at
+  this `r`, on `x1_vdd`.
+- From a rising zero crossing, 5 of 135 points are open. At 37 the `x1_vdd`
+  verdict (fast-deck figures of 67.1 to 87.2 % of VDD over the grid) is inside
+  the difference.
+- The half-levels are open at two of three anchors. Reference captures, or a
+  tighter bound, are needed there.
+- The `x2` node verdict is open at 29 (positive peak) or 30 (the other two)
+  of each full drive's 135 points and
+  one of each three-anchor drive's: its `r` comes from the switched
+  common-mode transient at the fast anchor. `x2_vdd` passes everywhere.
+
+`r` is an observed difference, not a proven bound. It was measured over at
+most 2,048 clocks, at three typical-MIM points, for zero input and the tone's
+first half-wave. Applying it to 16,384-clock captures, the other PVT points,
+the other MIM sections, the peak start phases and the DC drives is an
+extrapolation. So is the change of time step: the swing captures ran with a
+5 ns maximum step, the paired comparisons with 0.25 ns (the first half-wave's
+export keeps every second sample), and `r` does not include what the coarser
+step does to a figure. It bounds envelopes only: it does **not** bound the SNDR, ENOB
+or SFDR of the FFT record, which describe the ideal-phase loop, and past the
+first trip-region disagreement the two decks' decision sequences differ.
+
 ## Row 2.9 swing record (`swing_tone`)
 
 `swing_tone.spice` drives the fast deck with a 1 kHz, 1.6 V peak differential
