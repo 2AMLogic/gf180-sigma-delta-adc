@@ -137,9 +137,24 @@ def ns(seconds: float) -> str:
     return f"{seconds * 1e9:.7f}n"
 
 
+def end_period(clocks: int) -> int:
+    """The last sample of a capture that holds ``clocks`` post-reset decisions, in clock periods from zero."""
+    return FIRST_SAMPLE + clocks - 1
+
+
+def splice_period(clocks_a: int) -> int:
+    """The splice, in clock periods from zero: the head's last sample, one past its ``clocks_a``-th decision."""
+    return end_period(clocks_a + 1)
+
+
+def tail_periods(clocks_a: int, clocks: int) -> int:
+    """The clock periods the tail of a ``clocks``-decision record runs for after the splice."""
+    return end_period(clocks) - splice_period(clocks_a)
+
+
 def stop_s(clocks: int) -> float:
     """End of a transient whose capture holds ``clocks`` post-reset decisions."""
-    return (FIRST_SAMPLE + clocks - 1) * PERIOD_S
+    return end_period(clocks) * PERIOD_S
 
 
 def sources(phase_deg: float | None = None) -> str:
@@ -240,7 +255,7 @@ def deck(section: str, temperature_c: int, vdd: float, clocks: int) -> str:
 
 def t_a(clocks_a: int) -> float:
     """The splice: ``clocks_a`` post-reset decisions lie behind it and the next strobe follows it."""
-    return stop_s(clocks_a + 1)
+    return splice_period(clocks_a) * PERIOD_S
 
 
 def drive_phase_deg(t: float) -> float:
@@ -305,7 +320,7 @@ def read_state(data: bytes) -> tuple[float, dict[str, float]]:
 def tail_deck(section: str, temperature_c: int, vdd: float, clocks_a: int, clocks: int, ic: dict) -> str:
     """The rest of the record from the splice: the sources at their values there and every node
     voltage set to the state deck's (``.ic`` with ``uic``)."""
-    return capture_deck(section, temperature_c, vdd, stop_s(clocks) - t_a(clocks_a), clocks - clocks_a - 1,
+    return capture_deck(section, temperature_c, vdd, stop_s(clocks) - t_a(clocks_a), tail_periods(clocks_a, clocks),
                         drive_phase_deg(t_a(clocks_a)), ic)
 
 
