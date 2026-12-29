@@ -116,6 +116,15 @@ class ReferenceWindow(unittest.TestCase):
             self.assertEqual(sorted(units), sorted(bound.open_points(drive, difference)), drive)
             self.assertEqual(request["analysis"]["args"], "1n 509785.6250n 0 0.25n", drive)
 
+    def test_the_shard_copies_hold_their_units_and_differ_in_corners_and_batch_only(self):
+        grading = json.loads((self.TESTBENCH / "ref_swing_tone.request.json").read_text())
+        for tag, units in (("ss4", slice(4, 8)), ("ssfs4", slice(8, 12))):
+            run = json.loads((self.TESTBENCH / f"ref_swing_tone_{tag}.request.json").read_text())
+            self.assertEqual(run["corners"]["units"], grading["corners"]["units"][units], tag)
+            for key in ("corners", "batch"):
+                run.pop(key)
+            self.assertEqual(run, {k: v for k, v in grading.items() if k not in ("corners", "batch")}, tag)
+
 
 if __name__ == "__main__":
     unittest.main()
