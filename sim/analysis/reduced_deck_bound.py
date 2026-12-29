@@ -9,8 +9,9 @@ otherwise.
 
 Each graded fraction takes the ``r`` of its own envelope; the two nodes of an
 integrator are classified separately and their verdicts combined.  ``r`` is the largest difference seen in the records of :data:`EQUIVALENCE`
-(0.25 ns step, three typical-MIM anchors, zero input and the tone up to its
-first half-wave).  It is an observation over those windows, not a proven bound:
+(0.25 ns step, three typical-MIM anchors, zero input and the tone's half-wave
+from a rising and from a falling zero crossing).  It is an observation over
+those windows, not a proven bound:
 applying it to 16,384-clock captures, other PVT points, other MIM sections and
 other drives is an extrapolation.  So is applying it to the swing captures'
 5 ns maximum step: the comparisons ran at 0.25 ns.
@@ -34,7 +35,7 @@ from pathlib import Path
 LIMIT = 0.70  # swing_eval.LIMIT; repeated so that ``python3 -I`` runs this file alone
 RECORDS = Path(__file__).resolve().parents[1] / "modulator" / "records"
 EQUIVALENCE = ("20261226-211836-dd7f1ef-equiv_dc_fine", "20261226-213203-073278d-equiv_tone",
-               "20261227-010206-ff6b869-equiv_tone_half")
+               "20261227-010206-ff6b869-equiv_tone_half", "20261229-034916-4baba0c-equiv_tone_half_neg")
 DRIVES = ("swing_tone", "swing_peak_pos", "swing_peak_neg", "swing_dc_pos", "swing_dc_neg",
           "swing_dc_zero", "swing_dc_p08", "swing_dc_n08")
 # graded metric -> (record column, envelope whose difference bounds it) pairs

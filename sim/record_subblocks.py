@@ -10,8 +10,9 @@ Usage (from the repository root, numpy not needed):
 ``<bench>`` is ``clkgen``, ``comparator``, ``comparator_trip``, ``ota_ac``,
 ``ota_slew``, ``ota_range``, ``ota_settle``, ``ota_settle_mimff``,
 ``ota_settle_mimss``, ``dac_sign``, ``equiv_dc``, ``equiv_tone``,
-``equiv_dc_fine``, ``equiv_tone_half``, ``swing_tone``, ``swing_decision``,
-``swing_peak_pos``, ``swing_peak_neg``, ``swing_dc_pos`` or ``swing_dc_neg``;
+``equiv_dc_fine``, ``equiv_tone_half``, ``equiv_tone_half_neg``, ``swing_tone``,
+``swing_decision``, ``swing_peak_pos``, ``swing_peak_neg``, ``swing_dc_pos`` or
+``swing_dc_neg``;
 the ``ota_*`` benches live under ``sim/ota`` and the rest under
 ``sim/modulator``.  The two ``_mim*`` requests run the ``ota_settle`` deck at
 the other two MIM corners (spec row 1.4).  ``dac_sign`` is a single nominal
@@ -25,8 +26,9 @@ at zero input and ``swing_dc_p08`` and ``swing_dc_n08`` halfway from zero to
 each endpoint.  The decks of the last eight also compare the latch
 threshold with the sign of the deck's own ``x2`` in the hold window of each
 clock.
-``equiv_tone_half`` grades the first 2048 clocks of the row 2.9 drive from a
-decimated waveform and refuses a capture the worker did not decimate as its
+``equiv_tone_half`` and ``equiv_tone_half_neg`` grade the first 2048 clocks of
+the row 2.9 drive from a decimated waveform, the tone from a rising and from a
+falling zero crossing, and refuse a capture the worker did not decimate as its
 request asks.
 ``swing_tone`` uses the newest ``ota_range.report.json.gz`` by default;
 pass ``--range-report PATH`` to replay a specific range characterization.
@@ -97,8 +99,12 @@ SWING_DC_ENDPOINT_V = 1.6  # the row 2.7 endpoint, -2 dBFS: the last level of th
 SWING_DRIVES = {**SWING_DRIVES, **dict.fromkeys(SWING_DC)}
 SWING_DECISION = frozenset(SWING_DRIVES) - {"swing_tone"}
 GRIDS = {"dac_sign": [("typical", 27, 3.3)], "equiv_dc": ANCHORS, "equiv_tone": ANCHORS,
-         "equiv_dc_fine": ANCHORS, "equiv_tone_half": ANCHORS,
+         "equiv_dc_fine": ANCHORS, "equiv_tone_half": ANCHORS, "equiv_tone_half_neg": ANCHORS,
          **{bench: SWING_GRID for bench in SWING_DRIVES}}
+# the half-wave benches run the row 2.9 tone from reset at each of its zero crossings
+# (``equiv_tone.spice`` rising, ``equiv_tone_neg.spice`` falling), so each half-wave of
+# the drive is once the first: the loop starts from its reset state in both
+HALF_WAVE_START = {"equiv_tone_half": "rising", "equiv_tone_half_neg": "falling"}
 
 # (name, unit, scale, lower limit, upper limit) in SI units.  Deadtime is the
 # issue #3 requirement; the others are design targets of this bench, not
@@ -225,8 +231,9 @@ WAVEFORM = {"clkgen": (clkgen_eval.evaluate, CLKGEN),
             "equiv_dc": (equiv_eval.evaluate, EQUIV),
             "equiv_tone": (equiv_eval.evaluate, EQUIV),
             "equiv_dc_fine": (equiv_eval.evaluate, EQUIV),
-            # the half-wave bench grades 2048 clocks from a decimated waveform
-            "equiv_tone_half": (partial(equiv_eval.evaluate, clocks=equiv_eval.HALF_WAVE_CLOCKS), EQUIV_HALF)}
+            # the half-wave benches grade 2048 clocks from a decimated waveform
+            "equiv_tone_half": (partial(equiv_eval.evaluate, clocks=equiv_eval.HALF_WAVE_CLOCKS), EQUIV_HALF),
+            "equiv_tone_half_neg": (partial(equiv_eval.evaluate, clocks=equiv_eval.HALF_WAVE_CLOCKS), EQUIV_HALF)}
 # benches reduced from their own per-corner measurement values
 VALUES = {"ota_range": (range_eval.evaluate, RANGE), "comparator_trip": (comparator_eval.evaluate, TRIP)}
 VALUES_SWING = {bench: (None, SWING + (DECISION if bench in SWING_DECISION else [])) for bench in SWING_DRIVES}
@@ -530,6 +537,7 @@ def main(block: str, report_path: str, range_report: Path | None = None, superse
           run_request: Path | None = None) -> int:
     folder = {"dac_sign": "modulator", "equiv_dc": "modulator", "equiv_tone": "modulator",
               "equiv_dc_fine": "modulator", "equiv_tone_half": "modulator",
+              "equiv_tone_half_neg": "modulator",
               **{bench: "modulator" for bench in SWING_DRIVES},
               "comparator_trip": "comparator"}.get(
                   block, "ota" if block.startswith("ota_") else block)
@@ -681,7 +689,8 @@ def main(block: str, report_path: str, range_report: Path | None = None, superse
         head += [f"- **Deck**: `sd_mod_fast` uses ideal phases, {drive}. Its"
                  " comparison with `sd_mod` at the"
                  " three typical-MIM anchors is in the `equiv_dc`, `equiv_tone`, `equiv_dc_fine`"
-                 " and, where one is recorded, `equiv_tone_half` records; `sim/README.md` states"
+                 " and, where one is recorded, `equiv_tone_half` and `equiv_tone_half_neg`"
+                 " records; `sim/README.md` states"
                  " the windows they cover. Equivalence at other PVT points and at other MIM"
                  " sections is not established.",
                  f"- **OTA range input**: `{range_name}` sha256 `{range_digest}`"]
@@ -704,16 +713,24 @@ def main(block: str, report_path: str, range_report: Path | None = None, superse
         if 0 < len(unmeasured) <= 8:
             summary += f" ({', '.join(label(k) for k in unmeasured)})"
         head.append(summary)
-    if block == "equiv_tone_half":
+    if block in HALF_WAVE_START:
         # the acquisition is part of the figures: say what the capture holds
         decimate = request["options"]["waveform_decimate"]
         step_ns = float(request["analysis"]["args"].split()[3].rstrip("n"))
+        clocks_us = equiv_eval.HALF_WAVE_CLOCKS * equiv_eval.PERIOD_S * 1e6
+        first = (f"from a rising zero crossing at the reset release, for the tone's first"
+                 f" half-wave: {equiv_eval.HALF_WAVE_CLOCKS} clocks ({clocks_us:g} µs) from reset"
+                 " through the peak to the next zero crossing"
+                 if HALF_WAVE_START[block] == "rising" else
+                 f"from a falling zero crossing at the reset release, for the tone's first"
+                 f" half-wave, the negative one: {equiv_eval.HALF_WAVE_CLOCKS} clocks"
+                 f" ({clocks_us:g} µs) from reset through the -1.6 V peak to the next zero"
+                 " crossing. This is the drive of `equiv_tone_half` at a 180 deg start phase"
+                 " from reset, not its second half-wave, which follows 2048 clocks of the loop's"
+                 " history")
         head += [f"- **Deck**: `sd_mod` (reference, transistor clock generator) beside `sd_mod_fast`"
                  " (ideal phases) in one transient on the row 2.9 drive, a 1 kHz differential sine of"
-                 " 1.6 V peak from a rising zero crossing at the reset release, for the tone's first"
-                 f" half-wave: {equiv_eval.HALF_WAVE_CLOCKS} clocks"
-                 f" ({equiv_eval.HALF_WAVE_CLOCKS * equiv_eval.PERIOD_S * 1e6:g} µs) from reset"
-                 " through the peak to the next zero crossing. The waveform is decimated by"
+                 f" 1.6 V peak {first}. The waveform is decimated by"
                  f" {decimate}: every {decimate}-th solver sample (largest step {step_ns:g} ns)"
                  " leaves the fleet, so the envelopes, the strobe timing and the `x2` samples"
                  f" about each strobe are taken at {decimate * step_ns:g} ns resolution; of the"
