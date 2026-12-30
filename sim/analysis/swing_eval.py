@@ -1,4 +1,4 @@
-"""Integrator swing of one modulator waveform against spec row 2.9.
+"""Integrator swing of one modulator capture against spec row 2.9.
 
 Each integrator's differential peak-to-peak envelope, taken symmetrically
 (``2 * max|xp - xn|``), is compared with VDD; each output node's symmetric
@@ -7,13 +7,11 @@ linear range.  Both limits are 70 % (DR-0001 D3).  The linear range is an
 input: it has to come from a loaded OTA characterization at the same PVT and
 MIM point, which this reduction does not do.
 
-Every sample from ``start_s`` on is graded, so ``start_s`` must be the reset
-release (post-reset edge 0), not a later, quieter instant.
-
-``swing_tone.spice`` keeps no waveform: ngspice takes each node's maximum and
+The swing benches keep no waveform: ngspice takes each signal's maximum and
 minimum over the graded window (``.meas MAX``/``MIN``), and
-:func:`from_extrema` grades those.  The two paths give the same figures
-(``test_swing.py``).
+:func:`from_extrema` grades those.  The window is set by the request's
+``.meas`` cards; it must open at the reset release (post-reset edge 0), not a
+later, quieter instant.
 
 Standard library only.
 """
@@ -56,27 +54,3 @@ def from_extrema(extrema, vdd, linear_range_v):
         out[f"{k}_vdd_frac"] = 2 * max(abs(lo), abs(hi)) / vdd
     out["failed"] = sorted(n for n, v in out.items() if n.endswith("_frac") and v > LIMIT)
     return out
-
-
-def evaluate(waveform, vdd, linear_range_v, start_s):
-    """Swing fractions of one waveform.
-
-    ``linear_range_v`` maps each node name to its available symmetric per-node
-    range in volts (twice the smaller linear excursion from VCM).  Raises
-    ``ValueError`` on a missing or non-positive range or an empty record.
-    """
-    names = [v["name"] for v in waveform["variables"]]
-    cols = list(zip(*waveform["points"]))
-    keep = [i for i, t in enumerate(cols[0]) if t >= start_s]
-    if not keep:
-        raise ValueError("no samples after the reset release")
-    extrema = {}
-    for n in NODES:
-        v = [cols[names.index(f"v({n})")][i] for i in keep]
-        extrema[n] = (min(v), max(v))
-    for k in INTEGRATORS:
-        p = [cols[names.index(f"v({k}p)")][i] for i in keep]
-        m = [cols[names.index(f"v({k}n)")][i] for i in keep]
-        d = [a - b for a, b in zip(p, m)]
-        extrema[k] = (min(d), max(d))
-    return from_extrema(extrema, vdd, linear_range_v)
