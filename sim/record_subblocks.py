@@ -103,8 +103,10 @@ SWING_DECISION = frozenset(SWING_DRIVES) - {"swing_tone"}
 # part of a capture is over it in all of it; a fraction within it says nothing. The grid of
 # such a record is its request's own units, not the 135-point grid.
 REF_WINDOW = {"ref_swing_tone": "swing_tone", "ref_swing_dc_p08": "swing_dc_p08",
-              "ref_swing_dc_n08": "swing_dc_n08"}
+              "ref_swing_dc_p08_512": "swing_dc_p08", "ref_swing_dc_n08": "swing_dc_n08"}
 REF_CLOCKS = 2048
+# a shorter window of the same deck, for a single-point probe: it too can only show a miss
+REF_SHORT_CLOCKS = {"ref_swing_dc_p08_512": 512}
 GRIDS = {"dac_sign": [("typical", 27, 3.3)], "equiv_dc": ANCHORS, "equiv_tone": ANCHORS,
          "equiv_dc_fine": ANCHORS, "equiv_tone_half": ANCHORS, "equiv_tone_half_neg": ANCHORS,
          **{bench: SWING_GRID for bench in SWING_DRIVES}}
@@ -690,7 +692,7 @@ def main(block: str, report_path: str, range_report: Path | None = None, superse
     if block in REF_WINDOW:
         drive = REF_WINDOW[block]
         head += [f"- **Deck**: `sd_mod`, the reference modulator with its transistor clock generator, on the"
-                 f" `{drive}` drive over the first {REF_CLOCKS} clocks from reset at a 0.25 ns largest step."
+                 f" `{drive}` drive over the first {REF_SHORT_CLOCKS.get(block, REF_CLOCKS)} clocks from reset at a 0.25 ns largest step."
                  " An envelope over part of a capture can only be smaller than over all of it: a fraction"
                  " over the limit here is a miss of `sd_mod` itself, and a point with no missed fraction"
                  " is **not** a pass.",

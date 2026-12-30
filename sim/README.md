@@ -25,7 +25,7 @@ python3 sim/record_subblocks.py <bench> <scratch>/report.json
 `equiv_tone`, `equiv_dc_fine`, `equiv_tone_half`, `equiv_tone_half_neg`,
 `swing_tone`, `swing_decision`, `swing_peak_pos`, `swing_peak_neg`, `swing_dc_pos`,
 `swing_dc_neg`, `swing_dc_zero`, `swing_dc_p08`, `swing_dc_n08`, `ref_swing_tone`,
-`ref_swing_dc_p08` or `ref_swing_dc_n08` ("What the reduced deck's verdicts survive"; their grid
+`ref_swing_dc_p08`, `ref_swing_dc_p08_512` or `ref_swing_dc_n08` ("What the reduced deck's verdicts survive"; their grid
 is the request's own units). The two settling `_*` requests
 run the `ota_settle` deck with the `mimcap_ff` and `mimcap_ss` sections (spec
 row 1.4). The nine `swing_*` benches grade the same 135 points; the last
@@ -772,12 +772,15 @@ a fraction over 70 % in the first 2048 clocks of `sd_mod` is a miss of the
 reference, with no reduced-deck bound needed. The `ref_swing_*` decks are the
 swing decks with `sd_mod` (transistor clock generator) in place of
 `sd_mod_fast`, run from reset at a 0.25 ns largest step ([ref_swing_tone 20261229-072152](modulator/records/20261229-072152-49e800a-ref_swing_tone.md), [ref_swing_tone 20261229-080033](modulator/records/20261229-080033-37b90b6-ref_swing_tone.md), [ref_swing_dc_n08 20261229-085202](modulator/records/20261229-085202-37b90b6-ref_swing_dc_n08.md), [ref_swing_tone 20261229-085210](modulator/records/20261229-085210-37b90b6-ref_swing_tone.md), [ref_swing_tone 20261229-220528](modulator/records/20261229-220528-fd321e0-ref_swing_tone.md), [ref_swing_tone 20261229-234235](modulator/records/20261229-234235-fefcb70-ref_swing_tone.md)).
-A fraction within 70 % in this window settles nothing.
+`ref_swing_dc_p08_512` is the `ref_swing_dc_p08` deck cut to the first 512
+clocks (to 134.8 µs) at its first unit only, a single-corner run on the
+dispatch host ([ref_swing_dc_p08_512 041628](modulator/records/20261230-041628-65f2467-ref_swing_dc_p08_512.md)).
+A fraction within 70 % in either window settles nothing.
 
 | Drive | Open on the reduced deck | Miss on `sd_mod` | Still open |
 |---|---:|---:|---:|
 | `swing_tone` | 19 | 19 | 0 |
-| `swing_dc_p08` | 2 | 0 | 2 |
+| `swing_dc_p08` | 2 | 1 | 1 |
 | `swing_dc_n08` | 2 | 1 | 1 |
 
 - All 19 open points from a rising zero crossing miss on `sd_mod`, each on an
@@ -785,10 +788,15 @@ A fraction within 70 % in this window settles nothing.
   135 passes row 2.9 on this drive.
 - At -0.8 V DC, `typical/27C/3.30V` misses on `sd_mod`. `ff/-40C/3.63V` is
   within 70 % over the window and stays open.
-- Not captured, because the fleet refused the launches: both +0.8 V points.
+- At +0.8 V DC, `typical/27C/3.30V` misses on `sd_mod` within 512 clocks:
+  `x1_vdd` 83.4 %, `x1p` and `x1n` 0.824 and 0.945 of range.
+- Not captured: `ff/-40C/3.63V` at +0.8 V. The fleet refused every launch of
+  the two-point 2048-clock request for 100 minutes on 2026-12-30
+  (`klt-sim-bcf9d8787d74`, cancelled; `batch_no_capacity` and
+  `batch_concurrency_cap`).
 - The probe flags a late-window disagreement on `sd_mod` at
   `sf_mimff/27C/3.63V` (tone, maximum windowed `|x2|` 15.05 mV) and at
-  `typical/27C/3.30V` (-0.8 V DC, 37.33 mV). The `equiv_*` records saw none
+  `typical/27C/3.30V` (-0.8 V DC, 37.33 mV; +0.8 V DC, 36.52 mV). The `equiv_*` records saw none
   on the reference in their windows. The probe gives no count or time of the
   clocks and checks neither rail validity nor `x2` at the strobe, so whether
   these are wrong decisions is not established.
@@ -2302,7 +2310,8 @@ grade of the committed circuit does not read them.
   three levels. The other 124 DC levels, the DC endpoints, zero input and the
   half-levels at the other 132 points, and probe coverage
   at the other PVT points and the other MIM sections are pending. The
-  `ref_swing_*` records run `sd_mod` over 2048 clocks at 21 points only
+  `ref_swing_*` records run `sd_mod` over 2048 clocks (one point over 512) at
+  22 points only
   ("Open points run on `sd_mod` itself"). The
   FFT record is the preliminary three-anchor evidence (512 words, typical
   MIM, ideal phases): the `equiv_*` records bind the fast deck to `sd_mod` on

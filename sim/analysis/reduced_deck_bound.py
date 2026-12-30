@@ -129,13 +129,14 @@ def summary(drive, difference, folder=RECORDS):
 
 
 def reference_misses(drive, folder=RECORDS):
-    """``{point: record}`` where ``sd_mod`` itself is over the limit in a ``ref_<drive>`` record.
+    """``{point: record}`` where ``sd_mod`` itself is over the limit in a ``ref_<drive>[_<clocks>]`` record.
 
     Those records cover part of a capture, so a fraction over the limit is a miss with no
     difference to allow for, and a fraction within it settles nothing.
     """
     out = {}
-    for record in sorted(folder.glob(f"*-ref_{drive}.md")):
+    records = [*folder.glob(f"*-ref_{drive}.md"), *folder.glob(f"*-ref_{drive}_[0-9]*.md")]
+    for record in sorted(records):
         for point, row in rows(record).items():
             values = [number(row.get(column)) for column, _ in PAIRS]
             if any(v is not None and classify(v, 0) == "miss" for v in values):
