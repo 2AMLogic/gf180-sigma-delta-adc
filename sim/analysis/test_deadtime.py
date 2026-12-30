@@ -1,6 +1,6 @@
 import unittest
 
-from deadtime import active_intervals, deadtime, edge_lag
+from deadtime import active_intervals, deadtime, edge_lag, interpolate
 
 VDD = 3.3
 T = [i * 0.1 for i in range(2001)]  # ns
@@ -48,6 +48,9 @@ class DeadtimeTest(unittest.TestCase):
     def test_edge_lag_sign(self):
         self.assertAlmostEqual(edge_lag(T, phase(10, 40), phase(11, 42), VDD), 2.0, places=6)
         self.assertLess(edge_lag(T, phase(10, 42), phase(11, 40), VDD), 0)
+
+    def test_repeated_timestamp_does_not_divide_by_zero(self):
+        self.assertEqual(interpolate([0, 1, 1, 2], [0, 1, 3, 3], 1), 3)
 
 
 if __name__ == "__main__":

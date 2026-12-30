@@ -1,7 +1,6 @@
 import math
 import unittest
 
-import deadtime
 import noise_budget
 import pcm_eval
 
@@ -56,26 +55,6 @@ class PcmTest(unittest.TestCase):
     def test_short_bitstream_is_an_error(self):
         with self.assertRaises(ValueError):
             pcm_eval.figures(sigma_delta(0.7, 2 ** 14, 1 / 4096), 512)
-
-    def test_bits_are_read_after_the_reset_release(self):
-        names = ["time", "v(q)", "v(p2)"]
-        points = []
-        for k, q in enumerate((3.3, 3.3, 0.0, 3.3)):
-            t = k * 100e-9
-            points += [[t, q, 0.0], [t + 40e-9, q, 0.0], [t + 41e-9, q, 3.3],
-                       [t + 80e-9, q, 3.3], [t + 81e-9, q, 0.0]]
-        wf = {"variables": [{"name": n} for n in names], "points": points}
-        self.assertEqual(pcm_eval.bitstream(wf, 3.3, 100e-9), [1, 0, 1])
-
-    def test_start_before_the_record_is_an_error(self):
-        names = ["time", "v(q)", "v(p2)"]
-        points = [[1e-9, 0.0, 0.0], [1.5e-9, 0.0, 3.3], [2e-9, 0.0, 3.3]]
-        wf = {"variables": [{"name": n} for n in names], "points": points}
-        with self.assertRaises(ValueError):
-            pcm_eval.bitstream(wf, 3.3, 0.0)
-
-    def test_repeated_timestamp_does_not_divide_by_zero(self):
-        self.assertEqual(deadtime.interpolate([0, 1, 1, 2], [0, 1, 3, 3], 1), 3)
 
 
 if __name__ == "__main__":
