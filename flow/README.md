@@ -193,6 +193,39 @@ antenna ratios on `Metal1`–`Metal5` (worst ratio 132.6 on `Metal4`/`Metal5`).
 Gate 3 holds. The recorded ERC spec hash includes the original `_comment`.
 The rerun path in that comment was corrected after the run.
 
+## Activity-based power (issue #73)
+
+`power/run_power.py` reads the outputs of the place-and-route step under
+`build/par/`, simulates the as-built netlist with a modulator bitstream
+(`power/tb_power.v`), checks its output words against the bit-exact model and
+reports OpenROAD/OpenSTA power from the VCD with the extracted wiring:
+
+```
+python3 flow/power/run_power.py --out flow/reports/<UTC>-power.json
+```
+
+It needs `iverilog`, `vvp`, `openroad` and `PDK_ROOT`. The result of record is
+the `reports/<time>-power.md` with its `.json`; `reports/<time>-power-par.json`
+is the place-and-route replay it was computed from. `klt sta` takes no VCD, so
+the script calls OpenROAD directly
+([klayout-tools #12032](https://github.com/2AMLogic/klayout-tools/issues/12032)).
+
+The [current power record](reports/20261230T013300Z-power.md) gives preliminary
+nominal channel totals of 5.313 mW for the −3 dBFS tone and 4.988 mW at zero
+input, using extracted wiring and zero-delay digital activity. Both exceed
+the proposed 3.5 mW budget. The record withdraws the earlier delay-annotated
+result and revises the history clock-gating estimate. A [corrected SDF capture
+with placement-estimated wiring](reports/20261230T013827Z-power-placement.md)
+gives 5.276 mW digital for the tone. A corresponding SDF capture with the
+original routed-GDS SPEF is pending.
+
+Each invocation keeps its simulation and OpenROAD logs in its own directory
+under `build/power/`. A single writer publishes complete JSON checkpoints to
+the requested output name. Extracted rows require complete VCD and loaded
+design-net parasitic coverage in the power session. With OpenROAD on `PATH` and
+`PDK_ROOT` set, `python3 -IB flow/power/test_run_power.py` also runs the
+one-flop integration test against the GF180 library and a 10 fF extracted load.
+
 ## Choices recorded
 
 - **Utilization 70 %.** DR-0003 plans 65–75 %. The starter's 40 % would

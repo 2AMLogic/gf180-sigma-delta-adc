@@ -1,0 +1,198 @@
+{
+ "parasitics": "placement-estimate",
+ "physical_input": "post-CTS DEF",
+ "tools": {
+  "openroad": "26Q3-1510-g6cb3f2b704",
+  "iverilog": "Icarus Verilog version 13.0 (stable) (v13_0)"
+ },
+ "inputs_sha256": {
+  "post_cts_def": "39a5cc7d38be239638a7372c818fc154864c4111df9f31261de064d540c1ff05",
+  "as_built_netlist": "9a035d7fd42682a6c8af7e1f15d0553d0e8fe671b53e98459b0458680418afa6",
+  "synthesized_netlist": "cab970c2c1f9111cd7cd46d850fad99555d4d27242c43d1c388c63137bbb0f21"
+ },
+ "instances_per_group": {
+  "clock_tree": 194,
+  "history_ff": 1134,
+  "other_ff": 231,
+  "history_d_logic": 2423,
+  "other_comb": 4981
+ },
+ "clock_Hz": 4096000.0,
+ "warmup_clocks": 2048,
+ "capture_clocks": 4096,
+ "stimuli_sha256": {
+  "zero_input": "c0d416b262ffe24abec71d8d82229f7cb36e313cb0c5d3d3e784a6f193e4ca68",
+  "tone_1kHz_m3dBFS": "8968035643c289a84637534b3e787522137db0e3793eb47cefbf6a6d46438f18"
+ },
+ "simulations": {
+  "zero_input_zero": {
+   "words_compared": 48,
+   "words_in_capture": 32,
+   "match": true,
+   "simulator_messages": {},
+   "sdf_annotation": null
+  },
+  "tone_1kHz_m3dBFS_sdf": {
+   "words_compared": 48,
+   "words_in_capture": 32,
+   "match": true,
+   "simulator_messages": {
+    "SDF ERROR: tt.sdf:N: Could not find intermodpath!": 16,
+    "SDF ERROR: tt.sdf:N: Unable to match ModPath AN -> ZN in tb_power.u_dut._N_": 2000,
+    "SDF ERROR: tt.sdf:N: Unable to match ModPath AN -> Z in tb_power.u_dut._N_": 1576,
+    "SDF ERROR: tt.sdf:N: Unable to match ModPath S -> Z in tb_power.u_dut._N_": 22,
+    "SDF WARNING: tt.sdf:N: TIMINGCHECK not supported.": 1365,
+    "SDF ERROR: tt.sdf:N: Unable to match ModPath AN -> ZN in tb_power.u_dut.u_coef/_N_": 12,
+    "SDF ERROR: tt.sdf:N: Unable to match ModPath AN -> Z in tb_power.u_dut.u_coef/_N_": 4,
+    "VPI error: Could not insert intermodpath!": 16
+   },
+   "sdf_annotation": {
+    "cell_paths": 54828,
+    "unmatched_cell_paths": 3614
+   }
+  }
+ },
+ "power": [
+  {
+   "stimulus": "zero_input",
+   "delay_model": "zero",
+   "corner": "tt_025C_3v30",
+   "total_mW": {
+    "internal": 2.090710681,
+    "switching": 0.7461142959,
+    "leakage": 0.0006990556471000001,
+    "total": 2.837523818
+   },
+   "groups_mW": {
+    "clock_tree": {
+     "internal": 0.35179697863269993,
+     "switching": 0.5165912139230002,
+     "leakage": 1.4890877364789996e-05,
+     "total": 0.8684030603299004
+    },
+    "history_ff": {
+     "internal": 1.302878816088002,
+     "switching": 0.0,
+     "leakage": 0.00022165237449180383,
+     "total": 1.303100431046
+    },
+    "history_d_logic": {
+     "internal": 0.01908399607373109,
+     "switching": 0.029286683286699977,
+     "leakage": 9.661667063846938e-05,
+     "total": 0.048467295917356705
+    },
+    "other_ff": {
+     "internal": 0.2927413369249997,
+     "switching": 0.03967808448877642,
+     "leakage": 4.866264269709981e-05,
+     "total": 0.3324680812900001
+    },
+    "other_comb": {
+     "internal": 0.12420741999653158,
+     "switching": 0.16055848546758766,
+     "leakage": 0.00025278208892704645,
+     "total": 0.28501868777989675
+    },
+    "physical": {
+     "internal": 0.0,
+     "switching": 0.0,
+     "leakage": 6.440931190299827e-05,
+     "total": 6.440931190299827e-05
+    }
+   },
+   "clock_tree_history_share_mW": 0.6284035743359325,
+   "clock_tree_history_dynamic_mW": 0.6283958909292104,
+   "annotation": {
+    "vcd": 30646,
+    "unannotated": 0
+   },
+   "parasitic_annotation": null,
+   "clock_gating_estimate_mW": {
+    "saving_low": 1.8088699709445437,
+    "saving_high": 1.8573372668619004
+   }
+  },
+  {
+   "stimulus": "tone_1kHz_m3dBFS",
+   "delay_model": "sdf",
+   "corner": "tt_025C_3v30",
+   "total_mW": {
+    "internal": 3.322462318,
+    "switching": 1.953187631,
+    "leakage": 0.0007383079605,
+    "total": 5.276388489
+   },
+   "groups_mW": {
+    "clock_tree": {
+     "internal": 0.35179697863269993,
+     "switching": 0.5165912139230002,
+     "leakage": 1.4890877364789996e-05,
+     "total": 0.8684030603299004
+    },
+    "history_ff": {
+     "internal": 1.342158695480001,
+     "switching": 0.008160968953538206,
+     "leakage": 0.00024956159680569994,
+     "total": 1.3505692380780001
+    },
+    "history_d_logic": {
+     "internal": 0.11382657861235998,
+     "switching": 0.08498426996213229,
+     "leakage": 9.736326478838e-05,
+     "total": 0.1989082124584497
+    },
+    "other_ff": {
+     "internal": 0.32409037975500005,
+     "switching": 0.04340686591669661,
+     "leakage": 5.068126086950002e-05,
+     "total": 0.36754792653400015
+    },
+    "other_comb": {
+     "internal": 1.1905868994587245,
+     "switching": 1.300041590845095,
+     "leakage": 0.00026139628483266933,
+     "total": 2.490889886133133
+    },
+    "physical": {
+     "internal": 0.0,
+     "switching": 0.0,
+     "leakage": 6.440931190299827e-05,
+     "total": 6.440931190299827e-05
+    }
+   },
+   "clock_tree_history_share_mW": 0.6284035743359325,
+   "clock_tree_history_dynamic_mW": 0.6283958909292104,
+   "annotation": {
+    "vcd": 30646,
+    "unannotated": 0
+   },
+   "parasitic_annotation": null,
+   "clock_gating_estimate_mW": {
+    "saving_low": 1.8066095515620675,
+    "saving_high": 2.0055177640205173
+   }
+  }
+ ],
+ "interconnect_corner": "nom",
+ "placement_rc_layer": "Metal2",
+ "pdk": "gf180mcuD open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
+ "capture_sha256": {
+  "tt.sdf": "cf8454a47187c4a603efba5eed1c9397423281b84d7eb4527ee32bbcf517239e",
+  "tone_1kHz_m3dBFS_sdf.vcd": "06415f6ee29e12e64fa82c56bf7470a6c504fce1f73cd381c4e5ffbfbccc8277",
+  "zero_input_zero.vcd": "afd7648a7f0c8e0d33ae6882084879ecbfcb13227aed7a03a091162dde91f9dc"
+ },
+ "clock_buffer_check": {
+  "instance": "clkbuf_0_clk",
+  "from": "I",
+  "to": "Z",
+  "sdf_typ_ps": {
+   "rise": 598,
+   "fall": 463
+  },
+  "observed_vcd_ps": {
+   "rise": 598,
+   "fall": 463
+  }
+ }
+}
