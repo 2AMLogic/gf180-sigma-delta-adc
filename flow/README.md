@@ -210,10 +210,16 @@ is the place-and-route replay it was computed from. `klt sta` takes no VCD, so
 the script calls OpenROAD directly
 ([klayout-tools #12032](https://github.com/2AMLogic/klayout-tools/issues/12032)).
 
-Result of record: [`reports/20261230T003323Z-power.md`](reports/20261230T003323Z-power.md)
-(preliminary). At `tt` with the tone the decimator takes 3.17 mW at zero delay and
-5.28 mW with annotated delays; with the recorded analog current the sum is over
-the proposed 3.5 mW of row 2.8.
+The [current power record](reports/20261230T013300Z-power.md) gives preliminary
+nominal channel totals of 5.313 mW for the −3 dBFS tone and 4.988 mW at zero
+input, using extracted wiring and zero-delay digital activity. Both exceed
+the proposed 3.5 mW budget. The record withdraws the earlier delay-annotated
+result and revises the history clock-gating estimate.
+
+Each invocation keeps its simulation and OpenROAD logs in its own directory
+under `build/power/`. A single writer publishes complete JSON checkpoints to
+the requested output name. Extracted rows require complete VCD and loaded
+design-net parasitic coverage in the power session.
 
 ## Choices recorded
 

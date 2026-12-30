@@ -29,6 +29,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import tempfile
 
 FLOW = pathlib.Path(__file__).resolve().parents[1]
 REPO = FLOW.parent
@@ -40,6 +41,7 @@ import modulator_check  # noqa: E402
 
 LIB = "gf180mcu_fd_sc_mcu9t5v0"
 CORNERS = ["tt_025C_3v30", "ss_n40C_3v00", "ss_125C_3v00", "ff_n40C_3v60", "ff_125C_3v60"]
+SDF_CELL_FLAGS = ["-gspecify", "-Ttyp"]
 SDF_CORNERS = ["tt_025C_3v30", "ss_125C_3v00", "ff_n40C_3v60"]
 WARMUP = 2048    # clocks after reset before the capture; word 16 (first retained) is at edge 1973
 CAPTURE = 4096   # one period of the 1 kHz tone at 4.096 MHz: 32 output words
@@ -58,8 +60,8 @@ def sha256(path):
 
 
 def run(cmd, cwd, log):
-    res = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
-    pathlib.Path(log).write_text(res.stdout + res.stderr)
+    res = subprocess.run(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    pathlib.Path(log).write_text(res.stdout)
     if res.returncode:
         raise SystemExit(f"{cmd[0]} failed (rc {res.returncode}), see {log}")
     return res.stdout
@@ -156,7 +158,7 @@ def classify(cells):
 def stimuli():
     n = WARMUP + CAPTURE
     zero, *_ = modulator_check.loop([0.0] * n, modulator_check.COEF)
-    return {"tone_1kHz_m3dBFS": capture_stim.bitstream(n), "zero_input": [1 if v > 0 else 0 for v in zero]}
+    return {"zero_input": [1 if v > 0 else 0 for v in zero], "tone_1kHz_m3dBFS": capture_stim.bitstream(n)}
 
 
 def expected_words(bits):
@@ -169,11 +171,46 @@ def expected_words(bits):
     return out
 
 
-def compile_sim(delay, cellv):
-    out = f"{BUILD}/sim_{delay}.vvp"
-    mode = ["-DFUNCTIONAL"] if delay == "zero" else ["-gspecify", "-ginterconnect"]
-    run(["iverilog", "-g2012", *mode, "-o", out, "power/tb_power.v", "build/par/decimator.v",
-         str(cellv / "primitives.v"), str(cellv / f"{LIB}.v")], FLOW, FLOW / f"{BUILD}/iverilog_{delay}.log")
+def write_sdf(path):
+    return f"write_sdf -include_typ -divider . {path}\n"
+
+
+def check_sdf(path, transcript):
+    """Icarus returns zero even for skipped files and unmatched cell paths."""
+    if f"SDF INFO: Loading {path.name} from " not in transcript:
+        raise SystemExit(f"{path}: simulator did not load the requested SDF")
+    unmatched = 0
+    for line in transcript.splitlines():
+        if "Unable to match ModPath" in line:
+            unmatched += 1
+        elif "Could not find intermodpath!" in line or "Could not insert intermodpath!" in line:
+            continue  # Icarus cannot model some bit-select interconnects.
+        elif "TIMINGCHECK not supported" in line:
+            continue
+        elif re.search(r"SDF (WARNING|ERROR)|Skipping this annotation|VPI error", line, re.I):
+            raise SystemExit(f"{path}: {line}")
+    # Icarus emits one unmatched-ModPath diagnostic per rejected IOPATH.
+    # Also fail on a syntactically valid file with no applicable cell delays.
+    sdf = path.read_text()
+    if re.search(r"\(\s*[-+.\deE]*\s*:\s*:", sdf):
+        raise SystemExit(f"{path}: empty typical delay field")
+    paths = len(re.findall(r"\(IOPATH\s", sdf))
+    if unmatched >= paths:
+        raise SystemExit(f"{path}: no annotated cell paths ({unmatched} rejected of {paths})")
+    return {"cell_paths": paths, "unmatched_cell_paths": unmatched}
+
+
+def run_directory():
+    parent = FLOW / BUILD
+    parent.mkdir(parents=True, exist_ok=True)
+    return pathlib.Path(tempfile.mkdtemp(dir=parent, prefix="run-")).relative_to(FLOW)
+
+
+def compile_sim(delay, cellv, scratch):
+    out = scratch / f"sim_{delay}.vvp"
+    mode = ["-DFUNCTIONAL"] if delay == "zero" else [*SDF_CELL_FLAGS, "-ginterconnect"]
+    run(["iverilog", "-g2012", "-s", "tb_power", *mode, "-o", out, "power/tb_power.v", "build/par/decimator.v",
+         str(cellv / "primitives.v"), str(cellv / f"{LIB}.v")], FLOW, FLOW / scratch / f"iverilog_{delay}.log")
     return out
 
 
@@ -181,24 +218,63 @@ def simulate(vvp, tag, bits, sdf):
     args = ["vvp", pathlib.Path(vvp).name, f"+bits={tag}.bits", f"+warmup={WARMUP}", f"+capture={CAPTURE}",
             f"+words={tag}.words", f"+vcd={tag}.vcd"]
     if sdf:
-        args.append(f"+sdf={sdf}")
-    log = FLOW / f"{BUILD}/{tag}.vvp.log"
-    capture_stim.write_hex(bits, FLOW / f"{BUILD}/{tag}.bits")
-    run(args, FLOW / BUILD, log)
+        args.extend([f"+sdf={sdf}", "-sdf-info"])
+    scratch = FLOW / vvp.parent
+    log = scratch / f"{tag}.vvp.log"
+    capture_stim.write_hex(bits, scratch / f"{tag}.bits")
+    transcript = run(args, scratch, log)
+    annotation = check_sdf(scratch / sdf, transcript) if sdf else None
     got = []
-    for line in (FLOW / f"{BUILD}/{tag}.words").read_text().split("\n"):
+    for line in (scratch / f"{tag}.words").read_text().split("\n"):
         if line:
             edge, valid, word = line.split()
             got.append((int(edge), int(word, 16) if valid == "1" and "x" not in word else None))
     want = expected_words(bits)
     in_capture = sum(1 for e, _ in want if e >= WARMUP)
-    notes = collections.Counter(re.sub(r"\d+", "N", ln)[:160] for ln in log.read_text().split("\n")
+    notes = collections.Counter(re.sub(r"\d+", "N", ln)[:160] for ln in transcript.splitlines()
                                 if "warning" in ln.lower() or "error" in ln.lower())
     return {"words_compared": len(want), "words_in_capture": in_capture, "match": got == want,
-            "simulator_messages": dict(notes)}
+            "simulator_messages": dict(notes), "sdf_annotation": annotation}
 
 
 # ---- OpenROAD ----
+
+# OpenSTA also counts dangling CTS outputs as unannotated. Query the drivers
+# of the actual signal/clock nets that have a load in this power session.
+PARASITIC_REPORT = """
+set design_nets 0
+set annotated 0
+foreach net [get_nets *] {
+    set dbnet [sta::sta_to_db_net $net]
+    if {[$dbnet getSigType] in {POWER GROUND} ||
+        [$dbnet getITermCount] + [llength [$dbnet getBTerms]] < 2} {continue}
+    incr design_nets
+    set drivers [sta::net_driver_pins $net]
+    set covered [expr {[llength $drivers] > 0}]
+    foreach pin $drivers {
+        if {![sta::parasitics_annotated $pin [sta::cmd_scene]]} {set covered 0}
+    }
+    incr annotated $covered
+}
+puts "@@DESIGN_NETS $annotated $design_nets"
+report_parasitic_annotation
+"""
+
+
+def check_parasitics(output):
+    warning = re.search(r"^.*\[WARNING STA-(?:1650|1648)\].*$", output, re.M)
+    if warning:
+        raise SystemExit(f"SPEF reader rejected annotation: {warning[0]}")
+    nets = re.search(r"^@@DESIGN_NETS (\d+) (\d+)$", output, re.M)
+    partial = re.search(r"^Found (\d+) partially unannotated drivers\.$", output, re.M)
+    if not nets or not partial:
+        raise SystemExit("missing SPEF annotation report")
+    annotated, total = map(int, nets.groups())
+    if total == 0 or annotated != total or int(partial[1]):
+        raise SystemExit(f"incomplete SPEF annotation: {annotated}/{total} design nets, "
+                         f"{partial[1]} partially unannotated drivers")
+    return {"design_nets": total, "annotated_design_nets": annotated, "partially_unannotated_drivers": 0}
+
 
 def tcl_head(pdk, corner, parasitics):
     ref = pdk / "libs.ref" / LIB
@@ -211,28 +287,35 @@ set_propagated_clock [get_clocks clk]
 set_input_delay 0 -clock clk [get_ports {{din rst}}]
 set_output_delay 0 -clock clk [all_outputs]
 {WIRES[parasitics]}
+{PARASITIC_REPORT if parasitics == "extracted" else ""}
 """
 
 
-def openroad(script, name):
-    path = f"{BUILD}/{name}.tcl"
+def openroad(script, name, scratch):
+    path = scratch / f"{name}.tcl"
     (FLOW / path).write_text(script)
-    return run(["openroad", "-no_init", "-exit", "-threads", "1", path], FLOW, FLOW / f"{BUILD}/{name}.log")
+    return run(["openroad", "-no_init", "-exit", "-threads", "1", path], FLOW, FLOW / scratch / f"{name}.log")
 
 
-def power(pdk, corner, parasitics, tag, group, share):
-    out = openroad(tcl_head(pdk, corner, parasitics) + f"""read_vcd -scope tb_power/u_dut {BUILD}/{tag}.vcd
+def power(pdk, corner, parasitics, tag, group, share, scratch):
+    out = openroad(tcl_head(pdk, corner, parasitics) + f"""read_vcd -scope tb_power/u_dut {scratch}/{tag}.vcd
 puts "@@ANNOTATION"
 report_activity_annotation
 puts "@@TOTAL"
 report_power -digits 9
 puts "@@INSTANCES"
 report_power -instances [get_cells *] -digits 9
-""", f"power_{tag}_{corner}")
+""", f"power_{tag}_{corner}", scratch)
     ann = out.split("@@ANNOTATION")[1].split("@@TOTAL")[0]
+    counts = {k: int(v) for k, v in re.findall(r"^\s*(\w+)\s+(\d+)\s*$", ann, re.M)}
+    if counts.get("vcd", 0) <= 0 or counts.get("unannotated") != 0 or any(
+            v for k, v in counts.items() if k not in ("vcd", "unannotated")):
+        raise SystemExit(f"{tag}: incomplete VCD activity annotation: {counts}")
+    wire_coverage = check_parasitics(out) if parasitics == "extracted" else None
     total = re.search(r"^Total\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)", out.split("@@TOTAL")[1], re.M).groups()
     sums = {g: dict.fromkeys(PARTS, 0.0) for g in GROUPS}
     clock_history = 0.0
+    clock_history_dynamic = 0.0
     seen = set()
     for line in out.split("@@INSTANCES")[1].split("\n"):
         f = line.split()
@@ -249,29 +332,50 @@ report_power -instances [get_cells *] -digits 9
             sums[g][part] += float(v) * 1e3
         if g == "clock_tree":
             clock_history += float(f[3]) * 1e3 * share[name]
+            clock_history_dynamic += (float(f[0]) + float(f[1])) * 1e3 * share[name]
     missing = set(group) - seen
     if missing:
         raise SystemExit(f"{len(missing)} netlist instances without a power row, e.g. {sorted(missing)[:3]}")
     total_mw = {p: float(v) * 1e3 for p, v in zip(PARTS, total)}
     if not math.isclose(sum(s["total"] for s in sums.values()), total_mw["total"], rel_tol=1e-4):
         raise SystemExit("group sum does not equal the reported total")
-    counts = dict((k, int(v)) for k, v in re.findall(r"^\s*(vcd|unannotated)\s+(\d+)", ann, re.M))
     return {"total_mW": total_mw, "groups_mW": sums, "clock_tree_history_share_mW": clock_history,
-            "annotation": counts}
+            "clock_tree_history_dynamic_mW": clock_history_dynamic,
+            "annotation": counts, "parasitic_annotation": wire_coverage}
 
 
-def gating_estimate(p, counts):
+def gating_estimate(p, counts, idle_internal):
     """Estimated saving from clock gating the history flops (no RTL change made).
 
-    The sample memory shifts once every 32 clocks, so 31/32 of the power of the
-    history flops and of their share of the clock tree is removable. Charged
-    against it: one clock gate per 21-bit entry (54), each assumed to cost as
-    much as one history flop. The upper figure also removes the hold/shift logic
-    that only feeds history D pins.
+    Use the zero-delay, zero-input history internal power at this Liberty
+    corner as the clock-only baseline (the stored word is constant). Assume
+    the same hold-cycle energy for both stimuli and delay models. Retain any
+    excess internal power, all Q switching and leakage, and every 32nd clock.
     """
-    ff = p["groups_mW"]["history_ff"]["total"]
-    low = 31 / 32 * (ff + p["clock_tree_history_share_mW"]) - model.SR_DEPTH * ff / counts["history_ff"]
+    ff = p["groups_mW"]["history_ff"]
+    gate_cost = model.SR_DEPTH * ff["total"] / counts["history_ff"]
+    clock_internal = min(idle_internal, ff["internal"])
+    low = (1 - 1 / model.CIC_R) * (clock_internal + p["clock_tree_history_dynamic_mW"]) - gate_cost
     return {"saving_low": low, "saving_high": low + p["groups_mW"]["history_d_logic"]["total"]}
+
+
+def checkpoint(out, result, *, first=False):
+    """Claim the append-only name on first publication. Readers always see complete JSON."""
+    fd, name = tempfile.mkstemp(dir=out.parent, prefix=f".{out.name}.")
+    tmp = pathlib.Path(name)
+    try:
+        with os.fdopen(fd, "w") as f:
+            json.dump(result, f, indent=1)
+            f.write("\n")
+        if first:
+            try:
+                os.link(tmp, out)
+            except FileExistsError:
+                raise SystemExit(f"{out} exists: records are append-only")
+        else:
+            os.replace(tmp, out)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def main():
@@ -285,8 +389,8 @@ def main():
         raise SystemExit(f"{args.out} exists: records are append-only")
     pdk = pathlib.Path(os.environ["PDK_ROOT"]) / "gf180mcuD"
     cellv = pdk / "libs.ref" / LIB / "verilog"
-    (FLOW / BUILD).mkdir(parents=True, exist_ok=True)
-
+    scratch = run_directory()
+    print(f"Scratch: {FLOW / scratch}", flush=True)
     cells = parse_netlist(FLOW / "build/par/decimator.v")
     group, share = classify(cells)
     result = {
@@ -295,8 +399,8 @@ def main():
             "syn/decimator_synth.v", "par/decimator.v", "par/decimator.def", "par/decimator.gds",
             *(["par/decimator_route.spef"] if args.parasitics == "extracted" else []))},
         "parasitics": args.parasitics,
-        "tools": {"openroad": run(["openroad", "-version"], FLOW, FLOW / f"{BUILD}/ver.log").strip(),
-                  "iverilog": run(["iverilog", "-V"], FLOW, FLOW / f"{BUILD}/ver.log").split("\n")[0]},
+        "tools": {"openroad": run(["openroad", "-version"], FLOW, FLOW / scratch / "openroad_version.log").strip(),
+                  "iverilog": run(["iverilog", "-V"], FLOW, FLOW / scratch / "iverilog_version.log").split("\n")[0]},
         "interconnect_corner": "nom",
         "clock_Hz": model.FS,
         "warmup_clocks": WARMUP,
@@ -311,15 +415,21 @@ def main():
         result["stimuli"][name] = {"sha256": hashlib.sha256(bytes(bits)).hexdigest(),
                                    "ones_fraction_capture": sum(bits[WARMUP:]) / CAPTURE}
 
-    vvps = {d: compile_sim(d, cellv) for d in ("zero", *(["sdf"] if args.sdf_corners else []))}
+    checkpoint(args.out, result, first=True)
+    vvps = {d: compile_sim(d, cellv, scratch) for d in ("zero", *(["sdf"] if args.sdf_corners else []))}
     jobs = [("zero", None)] + [("sdf", c) for c in args.sdf_corners]
     # zero delay first, then SDF corner by corner; the result file is rewritten after
     # every step, so an interrupted run leaves what it finished
+    idle_internal = {}
     for delay, sdf_corner in jobs:
         if sdf_corner:
-            openroad(tcl_head(pdk, sdf_corner, args.parasitics) + f"write_sdf -divider . {BUILD}/{sdf_corner}.sdf\n",
-                     f"sdf_{sdf_corner}")
-        for sname, bits in stim.items():
+            openroad(tcl_head(pdk, sdf_corner, args.parasitics) + write_sdf(scratch / f"{sdf_corner}.sdf"),
+                     f"sdf_{sdf_corner}", scratch)
+        # Establish the clock-only baseline first. For the slower SDF runs,
+        # publish the tone first so an interrupted run retains that capture.
+        names = stim if delay == "zero" else reversed(stim)
+        for sname in names:
+            bits = stim[sname]
             tag = f"{sname}_{delay}" + (f"_{sdf_corner}" if sdf_corner else "")
             sim = simulate(vvps[delay], tag, bits, f"{sdf_corner}.sdf" if sdf_corner else None)
             result["simulations"][tag] = sim
@@ -328,13 +438,18 @@ def main():
                 raise SystemExit(f"{tag}: netlist output differs from the model")
             corners = [sdf_corner] if sdf_corner else CORNERS
             with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
-                rows = pool.map(lambda c: power(pdk, c, args.parasitics, tag, group, share), corners)
+                rows = pool.map(lambda c: power(pdk, c, args.parasitics, tag, group, share, scratch), corners)
                 for corner, p in zip(corners, rows):
-                    p["clock_gating_estimate_mW"] = gating_estimate(p, result["instances_per_group"])
+                    if delay == "zero" and sname == "zero_input":
+                        if p["groups_mW"]["history_ff"]["switching"] != 0:
+                            raise SystemExit("history Q toggled during the clock-only baseline")
+                        idle_internal[corner] = p["groups_mW"]["history_ff"]["internal"]
+                    p["clock_gating_estimate_mW"] = gating_estimate(p, result["instances_per_group"],
+                                                                    idle_internal[corner])
                     result["power"].append({"stimulus": sname, "delay_model": delay, "corner": corner, **p})
                     print(tag, corner, round(p["total_mW"]["total"], 4), "mW", flush=True)
-                    args.out.write_text(json.dumps(result, indent=1) + "\n")
-            (FLOW / f"{BUILD}/{tag}.vcd").unlink()
+                    checkpoint(args.out, result)
+            (FLOW / scratch / f"{tag}.vcd").unlink()
 
 
 if __name__ == "__main__":
