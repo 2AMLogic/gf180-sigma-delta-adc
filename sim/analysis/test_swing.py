@@ -3,11 +3,15 @@ import gzip
 import json
 import math
 import re
+import sys
 import unittest
 from pathlib import Path
 
 import range_eval
 import swing_eval
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import record_subblocks  # noqa: E402
 
 RANGE = {n: 1.4 for n in swing_eval.NODES}
 WORDS = ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
@@ -39,13 +43,16 @@ def names(text):
     return re.findall(r"`(\w+)`", text)
 
 
-def waveform(x1p_peak, x2p_peak=1.75):
-    names = ["time"] + [f"v({n})" for n in swing_eval.NODES]
-    # the first sample sits in reset, far outside every limit
-    points = [[0.0, 3.0, 0.3, 3.0, 0.3],
-              [1.0, 1.65, 1.65, 1.65, 1.65],
-              [2.0, x1p_peak, 3.3 - x1p_peak, x2p_peak, 3.3 - x2p_peak]]
-    return {"variables": [{"name": n} for n in names], "points": points}
+def measurements(x1p_peak=2.05, x2p_peak=1.75):
+    """One corner's ``.meas`` values, under the names the recorder receives.
+
+    Each node swings from VCM to its peak, its partner to the mirror image."""
+    values = {"idd_avg": -250e-6}
+    for k, peak in (("x1", x1p_peak), ("x2", x2p_peak)):
+        values.update({f"{k}p_min": 1.65, f"{k}p_max": peak,
+                       f"{k}n_min": 3.3 - peak, f"{k}n_max": 1.65,
+                       f"{k}_min": 0.0, f"{k}_max": 2 * peak - 3.3})
+    return values
 
 
 class SwingTest(unittest.TestCase):
@@ -410,42 +417,41 @@ class SwingTest(unittest.TestCase):
         self.assertEqual(measure["unit"], "s")
         self.assertAlmostEqual(measure["limits"]["min"], end_ns * 1e-9, delta=1e-15)
 
-    def test_within_limits_ignores_samples_before_reset_release(self):
-        m = swing_eval.evaluate(waveform(2.05), 3.3, RANGE, start_s=1.0)
-        self.assertEqual(m["failed"], [])
-        self.assertAlmostEqual(m["x1p_range_frac"], 0.8 / 1.4)
-        self.assertAlmostEqual(m["x1_vdd_frac"], 1.6 / 3.3)
+    def test_every_extremum_is_taken_from_reset_release_to_the_endpoint(self):
+        path = Path(__file__).resolve().parents[1] / "modulator/testbench/swing_tone.request.json"
+        cards = {m["name"]: m["spice"] for m in json.loads(path.read_text())["measurements"]}
+        for signal in swing_eval.NODES + swing_eval.INTEGRATORS:
+            for extreme in ("max", "min"):
+                name = f"{signal}_{extreme}"
+                self.assertEqual(cards[name], f".meas tran {name} {extreme.upper()} v({signal}) "
+                                              "FROM=9785.62n TO=4009785.6250n")
 
-    def test_excess_swing_fails_node_and_supply_limits(self):
-        m = swing_eval.evaluate(waveform(2.90), 3.3, RANGE, start_s=1.0)
+    def test_swing_within_limits_passes_and_keeps_the_supply_current(self):
+        m = record_subblocks.swing_figures(measurements(), 3.3, RANGE)
+        self.assertEqual(m["failed"], [])
+        for node in swing_eval.NODES:
+            self.assertAlmostEqual(m[f"{node}_range_frac"], (0.8 if node[1] == "1" else 0.2) / 1.4)
+        self.assertAlmostEqual(m["x1_vdd_frac"], 1.6 / 3.3)
+        self.assertAlmostEqual(m["x2_vdd_frac"], 0.4 / 3.3)
+        self.assertEqual(m["idd_avg"], -250e-6)
+
+    def test_excess_swing_fails_node_and_differential_limits(self):
+        m = record_subblocks.swing_figures(measurements(x1p_peak=2.90), 3.3, RANGE)
         self.assertEqual(m["failed"], ["x1_vdd_frac", "x1n_range_frac", "x1p_range_frac"])
 
+    def test_missing_extremum_is_an_error(self):
+        for signal in swing_eval.NODES + swing_eval.INTEGRATORS:
+            for extreme in ("min", "max"):
+                values = measurements()
+                del values[f"{signal}_{extreme}"]
+                with self.subTest(signal=signal, extreme=extreme), self.assertRaises(ValueError):
+                    record_subblocks.swing_figures(values, 3.3, RANGE)
+
     def test_missing_linear_range_is_an_error(self):
-        with self.assertRaises(ValueError):
-            swing_eval.evaluate(waveform(2.0), 3.3, {"x1p": 1.4}, start_s=1.0)
-
-    def test_no_samples_after_the_release_is_an_error(self):
-        with self.assertRaises(ValueError):
-            swing_eval.evaluate(waveform(2.0), 3.3, RANGE, start_s=3.0)
-
-    def test_extrema_taken_by_meas_grade_the_same_as_the_waveform(self):
-        m = swing_eval.evaluate(waveform(2.05, 1.75), 3.3, RANGE, start_s=1.0)
-        w = waveform(2.05, 1.75)
-        names = [v["name"] for v in w["variables"]]
-        cols = list(zip(*w["points"]))
-        ext = {n: (min(cols[names.index(f"v({n})")][1:]), max(cols[names.index(f"v({n})")][1:]))
-               for n in swing_eval.NODES}
-        for k in swing_eval.INTEGRATORS:
-            d = [p - q for p, q in zip(cols[names.index(f"v({k}p)")][1:], cols[names.index(f"v({k}n)")][1:])]
-            ext[k] = (min(d), max(d))
-        self.assertEqual(swing_eval.from_extrema(ext, 3.3, RANGE), m)
-
-    def test_from_extrema_rejects_a_missing_extremum(self):
-        ext = {n: (1.0, 2.2) for n in swing_eval.NODES + swing_eval.INTEGRATORS}
-        del ext["x2"]
-        with self.assertRaises(ValueError):
-            swing_eval.from_extrema(ext, 3.3, RANGE)
-
+        for node in swing_eval.NODES:
+            ranges = {n: v for n, v in RANGE.items() if n != node}
+            with self.subTest(node=node), self.assertRaises(ValueError):
+                record_subblocks.swing_figures(measurements(), 3.3, ranges)
 
 if __name__ == "__main__":
     unittest.main()
