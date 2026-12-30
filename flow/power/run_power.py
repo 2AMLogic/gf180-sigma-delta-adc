@@ -177,8 +177,6 @@ def write_sdf(path):
 
 def check_sdf(path, transcript):
     """Icarus returns zero even for skipped files and unmatched cell paths."""
-    if f"SDF INFO: Loading {path.name} from " not in transcript:
-        raise SystemExit(f"{path}: simulator did not load the requested SDF")
     unmatched = 0
     for line in transcript.splitlines():
         if "Unable to match ModPath" in line:
@@ -189,6 +187,12 @@ def check_sdf(path, transcript):
             continue
         elif re.search(r"SDF (WARNING|ERROR)|Skipping this annotation|VPI error", line, re.I):
             raise SystemExit(f"{path}: {line}")
+    # Icarus 13 names the file on load. Version 12 names it on parsed
+    # headers, including TIMESCALE, and has no separate load message.
+    parsed_header = re.search(rf"^{re.escape(path.name)}:\d+:SDF INFO: TIMESCALE\s*:",
+                              transcript, re.M)
+    if f"SDF INFO: Loading {path.name} from " not in transcript and not parsed_header:
+        raise SystemExit(f"{path}: simulator did not load the requested SDF")
     # Icarus emits one unmatched-ModPath diagnostic per rejected IOPATH.
     # Also fail on a syntactically valid file with no applicable cell delays.
     sdf = path.read_text()
