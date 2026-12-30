@@ -94,6 +94,10 @@ class ReferenceWindow(unittest.TestCase):
             body = "\n".join(f"| {p} | " + " | ".join(c) + " |" for p, c in cells.items())
             (folder / "20260101-000000-abc-ref_swing_tone.md").write_text(f"## Every point\n\n{head}\n{body}\n")
             self.assertEqual(set(bound.reference_misses("swing_tone", folder)), {"over"})
+            # a shorter window of the drive (``_<clocks>``) settles a miss the same way
+            short = folder / "20260101-000000-abc-ref_swing_dc_p08_512.md"
+            short.write_text(f"## Every point\n\n{head}\n{body}\n")
+            self.assertEqual(set(bound.reference_misses("swing_dc_p08", folder)), {"over"})
             self.assertEqual(bound.latest("swing_tone", folder), {})  # not a capture of the drive
 
     def test_decks_are_the_fast_decks_on_the_reference(self):
@@ -115,6 +119,16 @@ class ReferenceWindow(unittest.TestCase):
                      for u in request["corners"]["units"]]
             self.assertEqual(sorted(units), sorted(bound.open_points(drive, difference)), drive)
             self.assertEqual(request["analysis"]["args"], "1n 509785.6250n 0 0.25n", drive)
+
+    def test_the_short_window_is_the_first_unit_over_512_clocks(self):
+        full = json.loads((self.TESTBENCH / "ref_swing_dc_p08.request.json").read_text())
+        short = json.loads((self.TESTBENCH / "ref_swing_dc_p08_512.request.json").read_text())
+        self.assertEqual(short["netlist"], full["netlist"])
+        self.assertEqual(short["corners"]["units"], full["corners"]["units"][:1])
+        # reset release at 9785.625 ns, then 512 clocks of 244.140625 ns
+        self.assertEqual(short["analysis"]["args"], "1n 134785.6250n 0 0.25n")
+        want = [m["spice"].replace("509785.6250n", "134785.6250n") for m in full["measurements"]]
+        self.assertEqual([m["spice"] for m in short["measurements"]], want)
 
     def test_the_shard_copies_hold_their_units_and_differ_in_corners_and_batch_only(self):
         grading = json.loads((self.TESTBENCH / "ref_swing_tone.request.json").read_text())
