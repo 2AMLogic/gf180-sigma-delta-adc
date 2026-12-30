@@ -193,6 +193,23 @@ antenna ratios on `Metal1`–`Metal5` (worst ratio 132.6 on `Metal4`/`Metal5`).
 Gate 3 holds. The recorded ERC spec hash includes the original `_comment`.
 The rerun path in that comment was corrected after the run.
 
+## Activity-based power (issue #73)
+
+`power/run_power.py` reads the outputs of the place-and-route step under
+`build/par/`, simulates the as-built netlist with a modulator bitstream
+(`power/tb_power.v`), checks its output words against the bit-exact model and
+reports OpenROAD/OpenSTA power from the VCD with the extracted wiring:
+
+```
+python3 flow/power/run_power.py --out flow/reports/<UTC>-power.json
+```
+
+It needs `iverilog`, `vvp`, `openroad` and `PDK_ROOT`. The result of record is
+the `reports/<time>-power.md` with its `.json`; `reports/<time>-power-par.json`
+is the place-and-route replay it was computed from. `klt sta` takes no VCD, so
+the script calls OpenROAD directly
+([klayout-tools #12032](https://github.com/2AMLogic/klayout-tools/issues/12032)).
+
 ## Choices recorded
 
 - **Utilization 70 %.** DR-0003 plans 65–75 %. The starter's 40 % would
