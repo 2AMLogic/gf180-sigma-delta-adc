@@ -1998,10 +1998,11 @@ post-reset clocks (116 s at the nominal point) through `klt sim` with the
 home with 422 resolved reads at each anchor; the unit record carries the
 deck's SHA-256 and those of `sd_mod.spice` and `sd_mod_ideal_clk.spice`. At
 the nominal anchor a run of the same transient that also saved every sample
-of `q` and `phi2` gives the same 422 decisions through `bitstream`, the
-waveform reader of the `equiv_*` reductions; the nominal and fast anchors
-decide alike on all 422 clocks, and the slow anchor opens with the
-complementary idle pattern and holds 257 ones, as both others do.
+of `q` and `phi2` gives the same 422 decisions through `pcm_eval.bitstream`,
+a raw-waveform reader since retired
+([source as used](https://github.com/2AMLogic/gf180-sigma-delta-adc/blob/0232ffea21237555275404c365ba3036c9ae50eb/sim/analysis/pcm_eval.py#L34-L45));
+the nominal and fast anchors decide alike on all 422 clocks, and the slow
+anchor opens with the complementary idle pattern and holds 257 ones, as both others do.
 A `--dry-run` of the batch request is valid: three units, the include
 closure staged, `$PDK_ROOT` resolved on the worker, a 7200 s job bound at the
 `simlong` ceiling.
