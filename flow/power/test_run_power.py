@@ -287,6 +287,7 @@ endmodule
         with self.assertRaisesRegex(SystemExit, "SPEF"):
             run_power.power(*args)
         skipped = self.simulate("missing.sdf")
+        self.assertIn("OBSERVED_NS 1.000", skipped)
         with self.assertRaisesRegex(SystemExit, "Skipping"):
             run_power.check_sdf(self.dir / "missing.sdf", skipped)
 

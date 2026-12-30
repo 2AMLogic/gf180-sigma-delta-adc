@@ -214,12 +214,17 @@ The [current power record](reports/20261230T013300Z-power.md) gives preliminary
 nominal channel totals of 5.313 mW for the −3 dBFS tone and 4.988 mW at zero
 input, using extracted wiring and zero-delay digital activity. Both exceed
 the proposed 3.5 mW budget. The record withdraws the earlier delay-annotated
-result and revises the history clock-gating estimate.
+result and revises the history clock-gating estimate. A [corrected SDF capture
+with placement-estimated wiring](reports/20261230T013827Z-power-placement.md)
+gives 5.276 mW digital for the tone. A corresponding SDF capture with the
+original routed-GDS SPEF is pending.
 
 Each invocation keeps its simulation and OpenROAD logs in its own directory
 under `build/power/`. A single writer publishes complete JSON checkpoints to
 the requested output name. Extracted rows require complete VCD and loaded
-design-net parasitic coverage in the power session.
+design-net parasitic coverage in the power session. With OpenROAD on `PATH` and
+`PDK_ROOT` set, `python3 -IB flow/power/test_run_power.py` also runs the
+one-flop integration test against the GF180 library and a 10 fF extracted load.
 
 ## Choices recorded
 
