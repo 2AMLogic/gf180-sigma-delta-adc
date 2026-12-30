@@ -1,0 +1,705 @@
+{
+ "schema": "sd-adc.decimator_power/1",
+ "inputs_sha256": {
+  "syn/decimator_synth.v": "cab970c2c1f9111cd7cd46d850fad99555d4d27242c43d1c388c63137bbb0f21",
+  "par/decimator.v": "9a035d7fd42682a6c8af7e1f15d0553d0e8fe671b53e98459b0458680418afa6",
+  "par/decimator.def": "e58c25852ddd65dee0be9726546c4d3a841e907cf342e39ae6ea2199c328d0a2",
+  "par/decimator.gds": "a66a13b20669a8bec5d03c2526fc8087d5d86e4bf5616c80483a7d12359a6fe8",
+  "par/decimator_route.spef": "a44bd70ccc18b248eb9eeba3ac7ca3a5b6122682ff2de4b8128d376d6680ba25"
+ },
+ "parasitics": "extracted",
+ "tools": {
+  "openroad": "26Q3-1510-g6cb3f2b704",
+  "iverilog": "Icarus Verilog version 13.0 (stable) (v13_0)"
+ },
+ "interconnect_corner": "nom",
+ "clock_Hz": 4096000.0,
+ "warmup_clocks": 2048,
+ "capture_clocks": 4096,
+ "instances_per_group": {
+  "clock_tree": 194,
+  "history_ff": 1134,
+  "other_ff": 231,
+  "history_d_logic": 2423,
+  "other_comb": 4981
+ },
+ "stimuli": {
+  "tone_1kHz_m3dBFS": {
+   "sha256": "8968035643c289a84637534b3e787522137db0e3793eb47cefbf6a6d46438f18",
+   "ones_fraction_capture": 0.5
+  },
+  "zero_input": {
+   "sha256": "c0d416b262ffe24abec71d8d82229f7cb36e313cb0c5d3d3e784a6f193e4ca68",
+   "ones_fraction_capture": 0.5
+  }
+ },
+ "simulations": {
+  "tone_1kHz_m3dBFS_zero": {
+   "words_compared": 48,
+   "words_in_capture": 32,
+   "match": true,
+   "simulator_messages": {}
+  },
+  "zero_input_zero": {
+   "words_compared": 48,
+   "words_in_capture": 32,
+   "match": true,
+   "simulator_messages": {}
+  },
+  "tone_1kHz_m3dBFS_sdf_tt_025C_3v30": {
+   "words_compared": 48,
+   "words_in_capture": 32,
+   "match": true,
+   "simulator_messages": {
+    "SDF ERROR: tt_NC_NvN.sdf:N: Could not find intermodpath!": 16,
+    "SDF ERROR: tt_NC_NvN.sdf:N: Unable to match ModPath AN -> ZN in tb_power.u_dut._N_": 2000,
+    "SDF ERROR: tt_NC_NvN.sdf:N: Unable to match ModPath AN -> Z in tb_power.u_dut._N_": 1576,
+    "SDF ERROR: tt_NC_NvN.sdf:N: Unable to match ModPath S -> Z in tb_power.u_dut._N_": 22,
+    "SDF WARNING: tt_NC_NvN.sdf:N: TIMINGCHECK not supported.": 1365,
+    "SDF ERROR: tt_NC_NvN.sdf:N: Unable to match ModPath AN -> ZN in tb_power.u_dut.u_coef/_N_": 12,
+    "SDF ERROR: tt_NC_NvN.sdf:N: Unable to match ModPath AN -> Z in tb_power.u_dut.u_coef/_N_": 4,
+    "VPI error: Could not insert intermodpath!": 16
+   }
+  }
+ },
+ "power": [
+  {
+   "stimulus": "tone_1kHz_m3dBFS",
+   "delay_model": "zero",
+   "corner": "tt_025C_3v30",
+   "total_mW": {
+    "internal": 2.244097646,
+    "switching": 0.9230768192000001,
+    "leakage": 0.0009808970844000001,
+    "total": 3.168155439
+   },
+   "groups_mW": {
+    "clock_tree": {
+     "internal": 0.3500008588134001,
+     "switching": 0.5181922438180003,
+     "leakage": 1.4890877364789996e-05,
+     "total": 0.8682079706529
+    },
+    "history_ff": {
+     "internal": 1.3265911266140036,
+     "switching": 0.0081639208822636,
+     "leakage": 0.00024957925766489787,
+     "total": 1.3350046330039982
+    },
+    "history_d_logic": {
+     "internal": 0.025563102764360027,
+     "switching": 0.0318387137835026,
+     "leakage": 9.736797904324024e-05,
+     "total": 0.05749918447018052
+    },
+    "other_ff": {
+     "internal": 0.2992785620120003,
+     "switching": 0.04447913324150686,
+     "leakage": 5.0684838299399994e-05,
+     "total": 0.3438083818989999
+    },
+    "other_comb": {
+     "internal": 0.24266396918052904,
+     "switching": 0.3204035192978441,
+     "leakage": 0.0002613997931724396,
+     "total": 0.5633288897935029
+    },
+    "physical": {
+     "internal": 0.0,
+     "switching": 0.0,
+     "leakage": 0.00030697349233708906,
+     "total": 0.00030697349233708906
+    }
+   },
+   "clock_tree_history_share_mW": 0.6290556724687637,
+   "annotation": {
+    "vcd": 30646,
+    "unannotated": 0
+   },
+   "clock_gating_estimate_mW": {
+    "saving_low": 1.8391117717360714,
+    "saving_high": 1.8966109562062519
+   }
+  },
+  {
+   "stimulus": "tone_1kHz_m3dBFS",
+   "delay_model": "zero",
+   "corner": "ss_n40C_3v00",
+   "total_mW": {
+    "internal": 1.736895647,
+    "switching": 0.7524314568999999,
+    "leakage": 0.000756514055,
+    "total": 2.490083454
+   },
+   "groups_mW": {
+    "clock_tree": {
+     "internal": 0.24305084452840012,
+     "switching": 0.42190267777100005,
+     "leakage": 1.2172312220139997e-05,
+     "total": 0.6649656927286002
+    },
+    "history_ff": {
+     "internal": 1.0647436168376996,
+     "switching": 0.00665291253277899,
+     "leakage": 0.00016560059025500282,
+     "total": 1.0715621355645992
+    },
+    "history_d_logic": {
+     "internal": 0.016604550000420396,
+     "switching": 0.02595265625359002,
+     "leakage": 7.978855156381761e-05,
+     "total": 0.04263699504516085
+    },
+    "other_ff": {
+     "internal": 0.23954051505679985,
+     "switching": 0.03636279339977847,
+     "leakage": 3.367963251399998e-05,
+     "total": 0.27593698768970015
+    },
+    "other_comb": {
+     "internal": 0.17295774968128957,
+     "switching": 0.2615599758503392,
+     "leakage": 0.00021156985775433945,
+     "total": 0.4347292947475521
+    },
+    "physical": {
+     "internal": 0.0,
+     "switching": 0.0,
+     "leakage": 0.00025367401127434583,
+     "total": 0.00025367401127434583
+    }
+   },
+   "clock_tree_history_share_mW": 0.49043817735843803,
+   "annotation": {
+    "vcd": 30646,
+    "unannotated": 0
+   },
+   "clock_gating_estimate_mW": {
+    "saving_low": 1.4621610347839733,
+    "saving_high": 1.5047980298291341
+   }
+  },
+  {
+   "stimulus": "tone_1kHz_m3dBFS",
+   "delay_model": "zero",
+   "corner": "ss_125C_3v00",
+   "total_mW": {
+    "internal": 1.864318154,
+    "switching": 0.7736794651,
+    "leakage": 0.009534831406,
+    "total": 2.647532616
+   },
+   "groups_mW": {
+    "clock_tree": {
+     "internal": 0.2775005864353,
+     "switching": 0.43353176533399995,
+     "leakage": 9.656796451399985e-05,
+     "total": 0.7111289106135004
+    },
+    "history_ff": {
+     "internal": 1.1172249088545014,
+     "switching": 0.006849656346112293,
+     "leakage": 0.0008579482810360066,
+     "total": 1.1249324974208004
+    },
+    "history_d_logic": {
+     "internal": 0.01997066972314058,
+     "switching": 0.026764651526920338,
+     "leakage": 0.0010093512060796801,
+     "total": 0.04774467249557733
+    },
+    "other_ff": {
+     "internal": 0.251859616128,
+     "switching": 0.0374467646158447,
+     "leakage": 0.00017462434587339987,
+     "total": 0.28948100407699995
+    },
+    "other_comb": {
+     "internal": 0.19776076182612448,
+     "switching": 0.26908673449504145,
+     "leakage": 0.0022061456425310935,
+     "total": 0.4690536412742051
+    },
+    "physical": {
+     "internal": 0.0,
+     "switching": 0.0,
+     "leakage": 0.0051901548579123,
+     "total": 0.0051901548579123
+    }
+   },
+   "clock_tree_history_share_mW": 0.5186654028026095,
+   "annotation": {
+    "vcd": 30646,
+    "unannotated": 0
+   },
+   "clock_gating_estimate_mW": {
+    "saving_low": 1.538667251678533,
+    "saving_high": 1.5864119241741101
+   }
+  },
+  {
+   "stimulus": "tone_1kHz_m3dBFS",
+   "delay_model": "zero",
+   "corner": "ff_n40C_3v60",
+   "total_mW": {
+    "internal": 2.7572179680000004,
+    "switching": 1.09827111,
+    "leakage": 0.0011345379110000002,
+    "total": 3.856623778
+   },
+   "groups_mW": {
+    "clock_tree": {
+     "internal": 0.4605843142291998,
+     "switching": 0.617660933144,
+     "leakage": 1.766522340580006e-05,
+     "total": 1.0782629497653993
+    },
+    "history_ff": {
+     "internal": 1.5942062980339982,
+     "switching": 0.009685194029637696,
+     "leakage": 0.000269525716242401,
+     "total": 1.604161014941001
+    },
+    "history_d_logic": {
+     "internal": 0.034367739236474494,
+     "switching": 0.03781351414837278,
+     "leakage": 0.00011576550100989222,
+     "total": 0.0722970184881793
+    },
+    "other_ff": {
+     "internal": 0.3599067204020001,
+     "switching": 0.05271756069992359,
+     "leakage": 5.477016055999999e-05,
+     "total": 0.41267905112299985
+    },
+    "other_comb": {
+     "internal": 0.308153931869268,
+     "switching": 0.38039379719366495,
+     "leakage": 0.000311501520672158,
+     "total": 0.6888592305168674
+    },
+    "physical": {
+     "internal": 0.0,
+     "switching": 0.0,
+     "leakage": 0.0003652905673284195,
+     "total": 0.0003652905673284195
+    }
+   },
+   "clock_tree_history_share_mW": 0.7727183989417711,
+   "annotation": {
+    "vcd": 30646,
+    "unannotated": 0
+   },
+   "clock_gating_estimate_mW": {
+    "saving_low": 2.22621331243984,
+    "saving_high": 2.2985103309280195
+   }
+  },
+  {
+   "stimulus": "tone_1kHz_m3dBFS",
+   "delay_model": "zero",
+   "corner": "ff_125C_3v60",
+   "total_mW": {
+    "internal": 3.0186828230000002,
+    "switching": 1.1044634740000001,
+    "leakage": 0.03437374107,
+    "total": 4.1575198989999995
+   },
+   "groups_mW": {
+    "clock_tree": {
+     "internal": 0.5318363269256005,
+     "switching": 0.6215431412680001,
+     "leakage": 0.0011207490069609952,
+     "total": 1.1545002650130003
+    },
+    "history_ff": {
+     "internal": 1.7022474311289983,
+     "switching": 0.009739841782198408,
+     "leakage": 0.007179555131651888,
+     "total": 1.7191668110989997
+    },
+    "history_d_logic": {
+     "internal": 0.0414280268627981,
+     "switching": 0.03801116989959551,
+     "leakage": 0.004699256958080157,
+     "total": 0.08413845384031701
+    },
+    "other_ff": {
+     "internal": 0.3853194594909997,
+     "switching": 0.0529848255559843,
+     "leakage": 0.001458279207606,
+     "total": 0.43976256404100017
+    },
+    "other_comb": {
+     "internal": 0.3578501675551582,
+     "switching": 0.3821859082888263,
+     "leakage": 0.011535981907758664,
+     "total": 0.7515720575259105
+    },
+    "physical": {
+     "internal": 0.0,
+     "switching": 0.0,
+     "leakage": 0.008379861755271684,
+     "total": 0.008379861755271684
+    }
+   },
+   "clock_tree_history_share_mW": 0.8154260739431662,
+   "annotation": {
+    "vcd": 30646,
+    "unannotated": 0
+   },
+   "clock_gating_estimate_mW": {
+    "saving_low": 2.3735217711417884,
+    "saving_high": 2.4576602249821056
+   }
+  },
+  {
+   "stimulus": "zero_input",
+   "delay_model": "zero",
+   "corner": "tt_025C_3v30",
+   "total_mW": {
+    "internal": 2.089553047,
+    "switching": 0.7528229034999999,
+    "leakage": 0.0009416336866,
+    "total": 2.843317576
+   },
+   "groups_mW": {
+    "clock_tree": {
+     "internal": 0.3500008588134001,
+     "switching": 0.5181922438180003,
+     "leakage": 1.4890877364789996e-05,
+     "total": 0.8682079706529
+    },
+    "history_ff": {
+     "internal": 1.3033338683640052,
+     "switching": 0.0,
+     "leakage": 0.00022165237449180383,
+     "total": 1.303555483291005
+    },
+    "history_d_logic": {
+     "internal": 0.019097524029720106,
+     "switching": 0.030163602214020004,
+     "leakage": 9.661667063846938e-05,
+     "total": 0.04935774296049738
+    },
+    "other_ff": {
+     "internal": 0.2927896737139998,
+     "switching": 0.040752958466440004,
+     "leakage": 4.866264269709981e-05,
+     "total": 0.3335912931520004
+    },
+    "other_comb": {
+     "internal": 0.12433421952983725,
+     "switching": 0.16371410895985952,
+     "leakage": 0.0002527820889270464,
+     "total": 0.2883011111336479
+    },
+    "physical": {
+     "internal": 0.0,
+     "switching": 0.0,
+     "leakage": 0.00030697349233708906,
+     "total": 0.00030697349233708906
+    }
+   },
+   "clock_tree_history_share_mW": 0.6290556724687637,
+   "annotation": {
+    "vcd": 30646,
+    "unannotated": 0
+   },
+   "clock_gating_estimate_mW": {
+    "saving_low": 1.810142986509371,
+    "saving_high": 1.8595007294698684
+   }
+  },
+  {
+   "stimulus": "zero_input",
+   "delay_model": "zero",
+   "corner": "ss_n40C_3v00",
+   "total_mW": {
+    "internal": 1.6260505650000001,
+    "switching": 0.6133598508,
+    "leakage": 0.0007393767305,
+    "total": 2.24014977
+   },
+   "groups_mW": {
+    "clock_tree": {
+     "internal": 0.24305084452840012,
+     "switching": 0.42190267777100005,
+     "leakage": 1.2172312220139997e-05,
+     "total": 0.6649656927286002
+    },
+    "history_ff": {
+     "internal": 1.0473180873807013,
+     "switching": 0.0,
+     "leakage": 0.00015592726335059707,
+     "total": 1.0474740171886994
+    },
+    "history_d_logic": {
+     "internal": 0.013730723613587613,
+     "switching": 0.024605228717310003,
+     "leakage": 7.919042144897756e-05,
+     "total": 0.038415143036889955
+    },
+    "other_ff": {
+     "internal": 0.23458042539970014,
+     "switching": 0.033313138456772994,
+     "leakage": 3.2979183455899944e-05,
+     "total": 0.26792654363969987
+    },
+    "other_comb": {
+     "internal": 0.08737182441454584,
+     "switching": 0.1335389950140886,
+     "leakage": 0.00020538925715103527,
+     "total": 0.22111620820160766
+    },
+    "physical": {
+     "internal": 0.0,
+     "switching": 0.0,
+     "leakage": 0.00025367401127434583,
+     "total": 0.00025367401127434583
+    }
+   },
+   "clock_tree_history_share_mW": 0.49043817735843803,
+   "annotation": {
+    "vcd": 30646,
+    "unannotated": 0
+   },
+   "clock_gating_estimate_mW": {
+    "saving_low": 1.4399727233633155,
+    "saving_high": 1.4783878664002055
+   }
+  },
+  {
+   "stimulus": "zero_input",
+   "delay_model": "zero",
+   "corner": "ss_125C_3v00",
+   "total_mW": {
+    "internal": 1.737754676,
+    "switching": 0.6306872819999999,
+    "leakage": 0.009496909115,
+    "total": 2.3779389450000004
+   },
+   "groups_mW": {
+    "clock_tree": {
+     "internal": 0.2775005864353,
+     "switching": 0.43353176533399995,
+     "leakage": 9.656796451399985e-05,
+     "total": 0.7111289106135004
+    },
+    "history_ff": {
+     "internal": 1.0975888486664003,
+     "switching": 0.0,
+     "leakage": 0.0008322653207106239,
+     "total": 1.0984211618337993
+    },
+    "history_d_logic": {
+     "internal": 0.015689007838582257,
+     "switching": 0.025390994453840004,
+     "leakage": 0.0010095664074731595,
+     "total": 0.04208956876051166
+    },
+    "other_ff": {
+     "internal": 0.2464469206398997,
+     "switching": 0.03431938300424523,
+     "leakage": 0.00017276463438049977,
+     "total": 0.28093906894720017
+    },
+    "other_comb": {
+     "internal": 0.10052878492499207,
+     "switching": 0.1374447971336104,
+     "leakage": 0.0021954322627312454,
+     "total": 0.24016901433639568
+    },
+    "physical": {
+     "internal": 0.0,
+     "switching": 0.0,
+     "leakage": 0.0051901548579123,
+     "total": 0.0051901548579123
+    }
+   },
+   "clock_tree_history_share_mW": 0.5186654028026095,
+   "annotation": {
+    "vcd": 30646,
+    "unannotated": 0
+   },
+   "clock_gating_estimate_mW": {
+    "saving_low": 1.5142468398803877,
+    "saving_high": 1.5563364086408993
+   }
+  },
+  {
+   "stimulus": "zero_input",
+   "delay_model": "zero",
+   "corner": "ff_n40C_3v60",
+   "total_mW": {
+    "internal": 2.562853508,
+    "switching": 0.8961992571,
+    "leakage": 0.0010973350300000002,
+    "total": 3.460149979
+   },
+   "groups_mW": {
+    "clock_tree": {
+     "internal": 0.4605843142291998,
+     "switching": 0.617660933144,
+     "leakage": 1.766522340580006e-05,
+     "total": 1.0782629497653993
+    },
+    "history_ff": {
+     "internal": 1.5668230988560001,
+     "switching": 0.0,
+     "leakage": 0.0002455808566679978,
+     "total": 1.5670686931319977
+    },
+    "history_d_logic": {
+     "internal": 0.023839091557861344,
+     "switching": 0.03579919481913999,
+     "leakage": 0.00011471504224395791,
+     "total": 0.05975300085559444
+    },
+    "other_ff": {
+     "internal": 0.35205380175600054,
+     "switching": 0.048292773556910494,
+     "leakage": 5.3036304946599756e-05,
+     "total": 0.4003996115079999
+    },
+    "other_comb": {
+     "internal": 0.1595471705639954,
+     "switching": 0.19444691537725506,
+     "leakage": 0.0003010233322964737,
+     "total": 0.35429510979651124
+    },
+    "physical": {
+     "internal": 0.0,
+     "switching": 0.0,
+     "leakage": 0.0003652905673284195,
+     "total": 0.0003652905673284195
+    }
+   },
+   "clock_tree_history_share_mW": 0.7727183989417711,
+   "annotation": {
+    "vcd": 30646,
+    "unannotated": 0
+   },
+   "clock_gating_estimate_mW": {
+    "saving_low": 2.1920464267258923,
+    "saving_high": 2.2517994275814868
+   }
+  },
+  {
+   "stimulus": "zero_input",
+   "delay_model": "zero",
+   "corner": "ff_125C_3v60",
+   "total_mW": {
+    "internal": 2.79394933,
+    "switching": 0.9014720562999999,
+    "leakage": 0.03226647095,
+    "total": 3.727687756
+   },
+   "groups_mW": {
+    "clock_tree": {
+     "internal": 0.5318363269256005,
+     "switching": 0.6215431412680001,
+     "leakage": 0.0011207490069609952,
+     "total": 1.1545002650130003
+    },
+    "history_ff": {
+     "internal": 1.672051202072996,
+     "switching": 0.0,
+     "leakage": 0.006420594416291854,
+     "total": 1.6784718482969965
+    },
+    "history_d_logic": {
+     "internal": 0.027704636920556955,
+     "switching": 0.03599190210348,
+     "leakage": 0.004655836238807971,
+     "total": 0.06835237504799349
+    },
+    "other_ff": {
+     "internal": 0.3766257065000005,
+     "switching": 0.048536334543913005,
+     "leakage": 0.0014033226101210028,
+     "total": 0.426565366529
+    },
+    "other_comb": {
+     "internal": 0.18573725818394773,
+     "switching": 0.19540072924470428,
+     "leakage": 0.010284251123557875,
+     "total": 0.3914222386399092
+    },
+    "physical": {
+     "internal": 0.0,
+     "switching": 0.0,
+     "leakage": 0.008379861755271684,
+     "total": 0.008379861755271684
+    }
+   },
+   "clock_tree_history_share_mW": 0.8154260739431662,
+   "annotation": {
+    "vcd": 30646,
+    "unannotated": 0
+   },
+   "clock_gating_estimate_mW": {
+    "saving_low": 2.336036381298872,
+    "saving_high": 2.4043887563468656
+   }
+  },
+  {
+   "stimulus": "tone_1kHz_m3dBFS",
+   "delay_model": "sdf",
+   "corner": "tt_025C_3v30",
+   "total_mW": {
+    "internal": 3.2570194449999996,
+    "switching": 2.019715961,
+    "leakage": 0.0009808863978999999,
+    "total": 5.277716089
+   },
+   "groups_mW": {
+    "clock_tree": {
+     "internal": 0.3500008588134001,
+     "switching": 0.5181922438180003,
+     "leakage": 1.4890877364789996e-05,
+     "total": 0.8682079706529
+    },
+    "history_ff": {
+     "internal": 1.3389059483679997,
+     "switching": 0.008163920882263604,
+     "leakage": 0.0002495770658032995,
+     "total": 1.3473194543180012
+    },
+    "history_d_logic": {
+     "internal": 0.1387276070642871,
+     "switching": 0.1288314457837123,
+     "leakage": 9.73679820187107e-05,
+     "total": 0.26765641954534347
+    },
+    "other_ff": {
+     "internal": 0.33025283801200006,
+     "switching": 0.04447913324150685,
+     "leakage": 5.068447871109999e-05,
+     "total": 0.3747826563109998
+    },
+    "other_comb": {
+     "internal": 1.0991346747492527,
+     "switching": 1.3200516755973524,
+     "leakage": 0.00026139840555630954,
+     "total": 2.4194477446888794
+    },
+    "physical": {
+     "internal": 0.0,
+     "switching": 0.0,
+     "leakage": 0.00030697349233708906,
+     "total": 0.00030697349233708906
+    }
+   },
+   "clock_tree_history_share_mW": 0.6290556724687637,
+   "annotation": {
+    "vcd": 30646,
+    "unannotated": 0
+   },
+   "clock_gating_estimate_mW": {
+    "saving_low": 1.8504553348214403,
+    "saving_high": 2.118111754366784
+   }
+  }
+ ]
+}

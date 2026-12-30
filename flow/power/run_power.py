@@ -46,6 +46,11 @@ CAPTURE = 4096   # one period of the 1 kHz tone at 4.096 MHz: 32 output words
 BUILD = "build/power"   # relative to flow/: the openroad wrapper mounts only the cwd
 GROUPS = ["clock_tree", "history_ff", "history_d_logic", "other_ff", "other_comb", "physical"]
 PARTS = ["internal", "switching", "leakage", "total"]
+WIRES = {
+    "extracted": "read_spef build/par/decimator_route.spef",
+    # fallback: tech-LEF wire RC over placement distances, not the routed geometry
+    "placement-estimate": "set_wire_rc -layer Metal2\nestimate_parasitics -placement",
+}
 
 
 def sha256(path):
@@ -195,7 +200,7 @@ def simulate(vvp, tag, bits, sdf):
 
 # ---- OpenROAD ----
 
-def tcl_head(pdk, corner):
+def tcl_head(pdk, corner, parasitics):
     ref = pdk / "libs.ref" / LIB
     return f"""read_lef {ref}/techlef/{LIB}__nom.tlef
 read_lef {ref}/lef/{LIB}.lef
@@ -205,7 +210,7 @@ create_clock -name clk -period {1e9 / model.FS} [get_ports clk]
 set_propagated_clock [get_clocks clk]
 set_input_delay 0 -clock clk [get_ports {{din rst}}]
 set_output_delay 0 -clock clk [all_outputs]
-read_spef build/par/decimator_route.spef
+{WIRES[parasitics]}
 """
 
 
@@ -215,8 +220,8 @@ def openroad(script, name):
     return run(["openroad", "-no_init", "-exit", "-threads", "1", path], FLOW, FLOW / f"{BUILD}/{name}.log")
 
 
-def power(pdk, corner, tag, group, share):
-    out = openroad(tcl_head(pdk, corner) + f"""read_vcd -scope tb_power/u_dut {BUILD}/{tag}.vcd
+def power(pdk, corner, parasitics, tag, group, share):
+    out = openroad(tcl_head(pdk, corner, parasitics) + f"""read_vcd -scope tb_power/u_dut {BUILD}/{tag}.vcd
 puts "@@ANNOTATION"
 report_activity_annotation
 puts "@@TOTAL"
@@ -272,6 +277,9 @@ def gating_estimate(p, counts):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--out", required=True, type=pathlib.Path)
+    ap.add_argument("--parasitics", choices=sorted(WIRES), default="extracted")
+    ap.add_argument("--sdf-corners", nargs="*", choices=SDF_CORNERS, default=SDF_CORNERS,
+                    help="corners for the delay-annotated runs (empty: zero delay only)")
     args = ap.parse_args()
     if args.out.exists():
         raise SystemExit(f"{args.out} exists: records are append-only")
@@ -285,7 +293,8 @@ def main():
         "schema": "sd-adc.decimator_power/1",
         "inputs_sha256": {n: sha256(FLOW / "build" / n) for n in (
             "syn/decimator_synth.v", "par/decimator.v", "par/decimator.def", "par/decimator.gds",
-            "par/decimator_route.spef")},
+            *(["par/decimator_route.spef"] if args.parasitics == "extracted" else []))},
+        "parasitics": args.parasitics,
         "tools": {"openroad": run(["openroad", "-version"], FLOW, FLOW / f"{BUILD}/ver.log").strip(),
                   "iverilog": run(["iverilog", "-V"], FLOW, FLOW / f"{BUILD}/ver.log").split("\n")[0]},
         "interconnect_corner": "nom",
@@ -302,13 +311,13 @@ def main():
         result["stimuli"][name] = {"sha256": hashlib.sha256(bytes(bits)).hexdigest(),
                                    "ones_fraction_capture": sum(bits[WARMUP:]) / CAPTURE}
 
-    vvps = {d: compile_sim(d, cellv) for d in ("zero", "sdf")}
-    jobs = [("zero", None)] + [("sdf", c) for c in SDF_CORNERS]
+    vvps = {d: compile_sim(d, cellv) for d in ("zero", *(["sdf"] if args.sdf_corners else []))}
+    jobs = [("zero", None)] + [("sdf", c) for c in args.sdf_corners]
     # zero delay first, then SDF corner by corner; the result file is rewritten after
     # every step, so an interrupted run leaves what it finished
     for delay, sdf_corner in jobs:
         if sdf_corner:
-            openroad(tcl_head(pdk, sdf_corner) + f"write_sdf -divider . {BUILD}/{sdf_corner}.sdf\n",
+            openroad(tcl_head(pdk, sdf_corner, args.parasitics) + f"write_sdf -divider . {BUILD}/{sdf_corner}.sdf\n",
                      f"sdf_{sdf_corner}")
         for sname, bits in stim.items():
             tag = f"{sname}_{delay}" + (f"_{sdf_corner}" if sdf_corner else "")
@@ -319,7 +328,7 @@ def main():
                 raise SystemExit(f"{tag}: netlist output differs from the model")
             corners = [sdf_corner] if sdf_corner else CORNERS
             with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
-                rows = pool.map(lambda c: power(pdk, c, tag, group, share), corners)
+                rows = pool.map(lambda c: power(pdk, c, args.parasitics, tag, group, share), corners)
                 for corner, p in zip(corners, rows):
                     p["clock_gating_estimate_mW"] = gating_estimate(p, result["instances_per_group"])
                     result["power"].append({"stimulus": sname, "delay_model": delay, "corner": corner, **p})

@@ -210,6 +210,11 @@ is the place-and-route replay it was computed from. `klt sta` takes no VCD, so
 the script calls OpenROAD directly
 ([klayout-tools #12032](https://github.com/2AMLogic/klayout-tools/issues/12032)).
 
+Result of record: [`reports/20261230T003323Z-power.md`](reports/20261230T003323Z-power.md)
+(preliminary). At `tt` with the tone the decimator takes 3.17 mW at zero delay and
+5.28 mW with annotated delays; with the recorded analog current the sum is over
+the proposed 3.5 mW of row 2.8.
+
 ## Choices recorded
 
 - **Utilization 70 %.** DR-0003 plans 65–75 %. The starter's 40 % would
