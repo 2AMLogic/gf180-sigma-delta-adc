@@ -146,20 +146,6 @@ class Decimator:
         return out
 
 
-def run_unrounded(bits, coefs=None):
-    """Serial register-level schedule, returning (edge, unrounded MAC, strobe)
-    per clock; edge is counted from the first with rst low."""
-    h = list(coefs) if coefs is not None else load_coefs()
-    dec = Decimator(h)
-    for edge, bit in enumerate(bits):
-        fc, sr = dec.fc, dec.sr
-        mac = dec.acc
-        if fc < N_TAPS:
-            mac = (0 if fc == 0 else dec.acc) + sr[fc + (fc >> CIC_LOG2R)] * h[fc]
-        dec.step(bit)
-        yield edge, mac, int(fc == N_TAPS)
-
-
 # ---- response of the quantized chain at the input rate (no simulation) ----
 
 def cic_mag(f):
