@@ -130,6 +130,13 @@ class ReferenceWindow(unittest.TestCase):
         want = [m["spice"].replace("509785.6250n", "134785.6250n") for m in full["measurements"]]
         self.assertEqual([m["spice"] for m in short["measurements"]], want)
 
+    def test_the_single_point_run_is_the_second_unit_and_differs_in_corners_only(self):
+        grading = json.loads((self.TESTBENCH / "ref_swing_dc_p08.request.json").read_text())
+        run = json.loads((self.TESTBENCH / "ref_swing_dc_p08_ff.request.json").read_text())
+        self.assertEqual(run["corners"]["units"], grading["corners"]["units"][1:])
+        run.pop("corners")
+        self.assertEqual(run, {k: v for k, v in grading.items() if k != "corners"})
+
     def test_the_shard_copies_hold_their_units_and_differ_in_corners_and_batch_only(self):
         grading = json.loads((self.TESTBENCH / "ref_swing_tone.request.json").read_text())
         for tag, units in (("ss4", slice(4, 8)), ("ssfs4", slice(8, 12))):
