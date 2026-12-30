@@ -7,7 +7,7 @@ The body below is a snapshot of GitHub label state as of the last merged docs-ma
 <!-- Maintained automatically by the Guide triage agent. Manual edits are fine but may be overwritten. -->
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-29T01:29:16Z (snapshot; compare against live labels)_
+_Generated: 2026-12-30T01:57:22Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -42,7 +42,7 @@ _None._
 
 Issues currently being built (`loom:building`).
 
-- **#3**: Design gf180mcuD 3.3 V OTA, non-overlapping clock generator, comparator, and 2nd-order SC modulator across 45 PVT corners
+- **#73**: Measure the routed decimator's power from modulator bit patterns
 
 ## PRs Awaiting Review
 
@@ -54,22 +54,22 @@ _None._
 
 PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides), and PRs marked `*(draft: not queued)*` are drafts the Champion queue skips.
 
-_None._
+- **#77**: flow: measure the routed decimator's power from modulator bit patterns — closes #73
 
 ## Proposed
 
 Issues carrying `loom:curated`.
 
 - **#3**: Design gf180mcuD 3.3 V OTA, non-overlapping clock generator, comparator, and 2nd-order SC modulator across 45 PVT corners *(curated)*
+- **#73**: Measure the routed decimator's power from modulator bit patterns *(curated)*
 
 ## Proposed (Architect / Hermit)
 
 - **#28**: Remove the unused per-edge MAC iterator from the decimator model *(hermit)* *(held)*
 - **#34**: Remove the test-only swing waveform adapter and exercise the recorder measurements *(hermit)* *(held)*
-- **#58**: Share PCM capture endpoint clock counts between the generator and recorder *(hermit)*
-- **#59**: Retire the raw-waveform PCM probe reader *(hermit)*
-- **#60**: Reuse clock-phase intervals across deadtime and on-time measurements *(hermit)*
-- **#64**: Remove discarded strobe interpolations from the modulator equivalence evaluator *(hermit)*
+- **#59**: Retire the raw-waveform PCM probe reader *(hermit)* *(held)*
+- **#75**: Share scientific package pins and remove unused arguments from the RTL CI runner *(hermit)*
+- **#78**: Remove the ignored bit width from the decimator capture hex reader *(hermit)*
 
 ## Epics
 
@@ -86,8 +86,8 @@ _None._
 | In Progress (`loom:building`) | 1 |
 | Held, no other bucket | 3 |
 | PRs awaiting review | 0 |
-| Approved PRs awaiting merge | 0 |
-| Curated | 1 |
-| Architect / Hermit proposals | 6 |
+| Approved PRs awaiting merge | 1 |
+| Curated | 2 |
+| Architect / Hermit proposals | 5 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->

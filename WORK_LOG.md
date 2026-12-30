@@ -10,10 +10,24 @@ Entries are grouped by date, newest first. Each entry references the merged PR o
 
 ## Entries
 
+### 2026-12-30
+
+- **PR #76**: sim: settle the remaining open row 2.9 tone points on sd_mod (Part of #3)
+
 ### 2026-12-29
 
+- **PR #74**: Compare circuit changes for integrator swing: partial results, record 0004 proposed (#72)
+- **PR #71**: sim: drop discarded strobe interpolations from the equivalence evaluator
+- **PR #70**: sim: share PCM capture endpoint clock counts between the generator and recorder
+- **PR #69**: sim: reuse clock-phase intervals across deadtime and on-time measurements
+- **PR #68**: sim: run sd_mod over a partial window at the open row 2.9 points (Part of #3)
+- **PR #67**: sim: sd_mod against sd_mod_fast over the tone's negative half-wave from reset at the three anchors (Part of #3)
 - **PR #65**: sim: row 2.9 coverage and worst corners over the 135-point grid (Part of #3)
 - **PR #63**: sim: which row 2.9 verdicts survive the reduced deck's difference from sd_mod (Part of #3)
+- **Issue #72** (closed): Find a circuit change that brings the first integrator's swing inside its limit
+- **Issue #64** (closed): Remove discarded strobe interpolations from the modulator equivalence evaluator
+- **Issue #58** (closed): Share PCM capture endpoint clock counts between the generator and recorder
+- **Issue #60** (closed): Reuse clock-phase intervals across deadtime and on-time measurements
 
 ### 2026-12-28
 
