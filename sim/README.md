@@ -775,7 +775,14 @@ swing decks with `sd_mod` (transistor clock generator) in place of
 `ref_swing_dc_p08_512` is the `ref_swing_dc_p08` deck cut to the first 512
 clocks (to 134.8 µs) at its first unit only, a single-corner run on the
 dispatch host ([ref_swing_dc_p08_512 041628](modulator/records/20261230-041628-65f2467-ref_swing_dc_p08_512.md)).
-A fraction within 70 % in either window settles nothing.
+`ref_swing_dc_p08_ff.request.json` is the `ref_swing_dc_p08` request narrowed
+to its second unit, run over the full 2048 clocks on the dispatch host with
+`--backend local`, and recorded with `--request`
+([ref_swing_dc_p08 060039](modulator/records/20261230-060039-f7de3fd-ref_swing_dc_p08.md)).
+That record marks the first unit `MISSING` and so reads `FAIL` on a run
+problem, not on a limit; `MISSING` voids nothing, and the 512-clock miss at that
+point stands.
+A fraction within 70 % in any of these windows settles nothing.
 
 | Drive | Open on the reduced deck | Miss on `sd_mod` | Still open |
 |---|---:|---:|---:|
@@ -790,10 +797,16 @@ A fraction within 70 % in either window settles nothing.
   within 70 % over the window and stays open.
 - At +0.8 V DC, `typical/27C/3.30V` misses on `sd_mod` within 512 clocks:
   `x1_vdd` 83.4 %, `x1p` and `x1n` 0.824 and 0.945 of range.
-- Not captured: `ff/-40C/3.63V` at +0.8 V. The fleet refused every launch of
-  the two-point 2048-clock request for 100 minutes on 2026-12-30
-  (`klt-sim-bcf9d8787d74`, cancelled; `batch_no_capacity` and
-  `batch_concurrency_cap`).
+  `ff/-40C/3.63V` is within 70 % over 2048 clocks and stays open:
+
+  | `x1p` | `x1n` | `x2p` | `x2n` | `x1_vdd` | `x2_vdd` |
+  |---:|---:|---:|---:|---:|---:|
+  | 0.6780 | 0.6344 | 0.2620 | 0.2421 | 0.6148 | 0.1923 |
+
+  Its window ends at 509.8 us, its mean supply current is 0.716 mA, and its
+  decision probe flags nothing. The node fractions divide by the `ota_range`
+  figure described above, under an ideal average common-mode loop, at typical
+  MIM only.
 - The probe flags a late-window disagreement on `sd_mod` at
   `sf_mimff/27C/3.63V` (tone, maximum windowed `|x2|` 15.05 mV) and at
   `typical/27C/3.30V` (-0.8 V DC, 37.33 mV; +0.8 V DC, 36.52 mV). The `equiv_*` records saw none
