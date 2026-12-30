@@ -771,23 +771,21 @@ An envelope over part of a capture can only be smaller than over all of it, so
 a fraction over 70 % in the first 2048 clocks of `sd_mod` is a miss of the
 reference, with no reduced-deck bound needed. The `ref_swing_*` decks are the
 swing decks with `sd_mod` (transistor clock generator) in place of
-`sd_mod_fast`, run from reset at a 0.25 ns largest step ([ref_swing_tone 20261229-072152](modulator/records/20261229-072152-49e800a-ref_swing_tone.md), [ref_swing_tone 20261229-080033](modulator/records/20261229-080033-37b90b6-ref_swing_tone.md), [ref_swing_dc_n08 20261229-085202](modulator/records/20261229-085202-37b90b6-ref_swing_dc_n08.md), [ref_swing_tone 20261229-085210](modulator/records/20261229-085210-37b90b6-ref_swing_tone.md)).
+`sd_mod_fast`, run from reset at a 0.25 ns largest step ([ref_swing_tone 20261229-072152](modulator/records/20261229-072152-49e800a-ref_swing_tone.md), [ref_swing_tone 20261229-080033](modulator/records/20261229-080033-37b90b6-ref_swing_tone.md), [ref_swing_dc_n08 20261229-085202](modulator/records/20261229-085202-37b90b6-ref_swing_dc_n08.md), [ref_swing_tone 20261229-085210](modulator/records/20261229-085210-37b90b6-ref_swing_tone.md), [ref_swing_tone 20261229-220528](modulator/records/20261229-220528-fd321e0-ref_swing_tone.md), [ref_swing_tone 20261229-234235](modulator/records/20261229-234235-fefcb70-ref_swing_tone.md)).
 A fraction within 70 % in this window settles nothing.
 
 | Drive | Open on the reduced deck | Miss on `sd_mod` | Still open |
 |---|---:|---:|---:|
-| `swing_tone` | 19 | 11 | 8 |
+| `swing_tone` | 19 | 19 | 0 |
 | `swing_dc_p08` | 2 | 0 | 2 |
 | `swing_dc_n08` | 2 | 1 | 1 |
 
-- Every point captured from a rising zero crossing misses on `sd_mod`: 11 of
-  the 19 open points, on an `x1` node fraction.
+- All 19 open points from a rising zero crossing miss on `sd_mod`, each on an
+  `x1` node fraction. With the reduced deck's certain misses, no point of the
+  135 passes row 2.9 on this drive.
 - At -0.8 V DC, `typical/27C/3.30V` misses on `sd_mod`. `ff/-40C/3.63V` is
   within 70 % over the window and stays open.
-- Not captured, because the fleet refused the launches: eight rising-zero-crossing
-  points (`ss` and `ss_mimff` at -40 and 27 C, `ss_mimss` and `fs` at -40 and
-  27 C, all 3.63 V; units 4 to 11 of `ref_swing_tone.request.json`) and both
-  +0.8 V points.
+- Not captured, because the fleet refused the launches: both +0.8 V points.
 - The probe flags a late-window disagreement on `sd_mod` at
   `sf_mimff/27C/3.63V` (tone, maximum windowed `|x2|` 15.05 mV) and at
   `typical/27C/3.30V` (-0.8 V DC, 37.33 mV). The `equiv_*` records saw none
@@ -2304,7 +2302,7 @@ grade of the committed circuit does not read them.
   three levels. The other 124 DC levels, the DC endpoints, zero input and the
   half-levels at the other 132 points, and probe coverage
   at the other PVT points and the other MIM sections are pending. The
-  `ref_swing_*` records run `sd_mod` over 2048 clocks at 12 points only
+  `ref_swing_*` records run `sd_mod` over 2048 clocks at 21 points only
   ("Open points run on `sd_mod` itself"). The
   FFT record is the preliminary three-anchor evidence (512 words, typical
   MIM, ideal phases): the `equiv_*` records bind the fast deck to `sd_mod` on
