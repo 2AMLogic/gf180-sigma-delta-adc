@@ -44,7 +44,7 @@ async def spectral_capture_minus3dbfs_1khz(dut):
     assert words >= 512 and words & (words - 1) == 0, words
     clocks = cs.capture_clocks(words)
     files = cs.paths(words)
-    bits = cs.read_hex(files["bits"], 1)
+    bits = cs.read_hex(files["bits"])
     assert len(bits) == clocks and all(b in (0, 1) for b in bits), len(bits)
     dut.rst.value = 1
     dut.start.value = 0
