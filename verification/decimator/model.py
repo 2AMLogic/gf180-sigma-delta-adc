@@ -136,14 +136,16 @@ class Decimator:
         self.fc = (fc + 1) & (FRAME - 1)
         return valid, dout
 
+    def iter_strobes(self, bits):
+        """Advance the model and yield (edge, signed word), counting edges from zero for this input."""
+        for edge, bit in enumerate(bits):
+            valid, word = self.step(bit)
+            if valid:
+                yield edge, word
+
     def run(self, bits):
         """Feed bits; return the list of output words (one per valid strobe)."""
-        out = []
-        for b in bits:
-            v, d = self.step(b)
-            if v:
-                out.append(d)
-        return out
+        return [word for _, word in self.iter_strobes(bits)]
 
 
 # ---- response of the quantized chain at the input rate (no simulation) ----

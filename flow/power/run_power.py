@@ -161,16 +161,6 @@ def stimuli():
     return {"zero_input": [1 if v > 0 else 0 for v in zero], "tone_1kHz_m3dBFS": capture_stim.bitstream(n)}
 
 
-def expected_words(bits):
-    dec = model.Decimator()
-    out = []
-    for edge, bit in enumerate(bits):
-        valid, dout = dec.step(bit)
-        if valid:
-            out.append((edge, dout & 0xFFFF))
-    return out
-
-
 def write_sdf(path):
     return f"write_sdf -include_typ -divider . {path}\n"
 
@@ -233,7 +223,7 @@ def simulate(vvp, tag, bits, sdf):
         if line:
             edge, valid, word = line.split()
             got.append((int(edge), int(word, 16) if valid == "1" and "x" not in word else None))
-    want = expected_words(bits)
+    want = [(edge, word & 0xFFFF) for edge, word in model.Decimator().iter_strobes(bits)]
     in_capture = sum(1 for e, _ in want if e >= WARMUP)
     notes = collections.Counter(re.sub(r"\d+", "N", ln)[:160] for ln in transcript.splitlines()
                                 if "warning" in ln.lower() or "error" in ln.lower())
