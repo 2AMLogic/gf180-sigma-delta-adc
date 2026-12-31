@@ -40,7 +40,7 @@ def write_hex(bits, path):
     return path
 
 
-def read_hex(path, bits_per_value=16):
+def read_hex(path):
     tokens = []
     for line in pathlib.Path(path).read_text().splitlines():
         if line.startswith("//"):          # $writememh writes "// 0x<address>" comment lines
