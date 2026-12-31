@@ -20,7 +20,7 @@ def _falls(time, values, level):
     return [t for t, rising in crossings(time, values, level) if not rising]
 
 
-def evaluate(waveform, vdd):
+def evaluate(waveform, vdd, *, ideal_step_v=IDEAL_STEP_V):
     time, col = columns(waveform, ("d", "ocm", "clk", "p2", "p1"))
     d, ocm = col["d"], col["ocm"]
     half = vdd / 2
@@ -42,7 +42,7 @@ def evaluate(waveform, vdd):
         "settle_err_int_pct": 100 * (interpolate(time, d, nominal) - settled) / abs(step),
         "hold_err_pct": 100 * (interpolate(time, d, hold_end) - before) / abs(step),
         "step_v": step,
-        "step_ratio": step / IDEAL_STEP_V,
+        "step_ratio": step / ideal_step_v,
         "ocm_err_mv": 1e3 * (interpolate(time, ocm, nominal) - 1.65),
         "vod_end_v": settled,
         "tau_window_ns": 1e9 * (nominal - last),
