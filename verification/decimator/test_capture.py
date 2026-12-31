@@ -29,7 +29,7 @@ for p in (HERE, HERE.parents[1] / "sim" / "behavioral", HERE.parents[1] / "sim" 
 import capture_stim as cs  # noqa: E402
 import decimator_selection as ds  # noqa: E402
 import model as m  # noqa: E402
-from test_decimator import BENCH_CLOCK_NS, compare_strobes, model_strobes  # noqa: E402
+from test_decimator import BENCH_CLOCK_NS, compare_strobes  # noqa: E402
 
 
 def signed16(v):
@@ -57,7 +57,7 @@ async def spectral_capture_minus3dbfs_1khz(dut):
     assert int(dut.done.value) == 1, "capture did not finish"
     rtl_words = cs.read_hex(files["words"])
     rtl_edges = cs.read_hex(files["edges"])
-    ref = model_strobes(bits)
+    ref = list(m.Decimator().iter_strobes(bits))
     assert len(ref) == words + m.DISCARD_WORDS, len(ref)
     assert all(v is None for v in rtl_words[len(ref):]), "the DUT produced more strobes than the model"
     rtl = list(zip(rtl_edges[:len(ref)], (signed16(w) for w in rtl_words[:len(ref)])))

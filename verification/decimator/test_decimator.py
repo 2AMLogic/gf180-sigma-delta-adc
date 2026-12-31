@@ -59,17 +59,6 @@ def modulator_bits(amp, freq_hz, n, coef=None):
     return [1 if v > 0 else 0 for v in y]
 
 
-def model_strobes(bits):
-    """(edge, word) of every strobe of an independent model run."""
-    d = m.Decimator()
-    out = []
-    for edge, bit in enumerate(bits):
-        v, w = d.step(bit)
-        if v:
-            out.append((edge, w))
-    return out
-
-
 def compare_strobes(rtl, ref):
     """Stream comparison of (edge, word) strobes; returns the list of differences."""
     diffs = []
@@ -160,7 +149,8 @@ async def mixed_stream_matches_model_every_clock(dut):
     await b.feed(bits)
     assert len(b.strobes) == words, len(b.strobes)
     assert [e for e, _, _ in b.strobes] == strobe_edges(words)
-    assert compare_strobes([(e, w) for e, w, _ in b.strobes], model_strobes(bits)) == []
+    ref = list(m.Decimator().iter_strobes(bits))
+    assert compare_strobes([(e, w) for e, w, _ in b.strobes], ref) == []
     for pattern in ((1, 0, 0, 0, 0, 0, 0, 0), (0, 1, 1, 1, 1, 1, 1, 1)):
         await b.feed(pattern_bits(pattern, m.FRAME * 8))
     dut._log.info(f"{b.edges} clocks compared on every edge; {len(b.strobes)} strobes")
@@ -333,7 +323,7 @@ async def stream_comparison_detects_errors(dut):
     await b.feed(bits)
     assert not b.mismatches
     clean = [(e, w) for e, w, _ in b.strobes]
-    ref = model_strobes(bits)
+    ref = list(m.Decimator().iter_strobes(bits))
     assert compare_strobes(clean, ref) == []
 
     def wrap(w):
