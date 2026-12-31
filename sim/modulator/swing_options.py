@@ -303,9 +303,9 @@ def settle_point(folder, point, p):
     rows = [[float(x) for x in line.split()] for line in path.read_text().splitlines() if line.strip()]
     waveform = {"variables": [{"name": n} for n in ("time", *names)],
                 "points": [[r[0], *r[1::2]] for r in rows]}
-    settling_eval.IDEAL_STEP_V = -0.225 * p["cs"] / p["ci"]
     try:
-        return settling_eval.evaluate(waveform, point[3])
+        return settling_eval.evaluate(waveform, point[3],
+                                      ideal_step_v=settling_eval.IDEAL_STEP_V * p["cs"] / p["ci"])
     except (ValueError, StopIteration, IndexError) as error:
         return {"error": str(error)}
 

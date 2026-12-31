@@ -8,7 +8,9 @@ from pathlib import Path
 
 MODULATOR = Path(__file__).resolve().parents[1] / "modulator"
 sys.path.insert(0, str(MODULATOR))
+import settling_eval  # noqa: E402
 import swing_options as so  # noqa: E402
+from test_waveform import settling_waveform  # noqa: E402
 
 SOURCE = (so.ROOT / "design" / "netlist" / "sd_mod.spice").read_text()
 SETTLE = (so.OTA_BENCH / "ota_settle.spice").read_text()
@@ -85,6 +87,35 @@ class DeckTest(unittest.TestCase):
             self.assertIsNone(so.swing_point(folder, so.POINTS[0], 16, so.linear_ranges()))
             (folder / "stdout.bin").write_text("capture_end_s = 9.8e-06 at= 9.8e-06\n")
             self.assertIsNone(so.swing_point(folder, so.POINTS[0], 16, so.linear_ranges()))
+
+
+class SettleTest(unittest.TestCase):
+    def capture(self, folder, waveform):
+        """Write ``waveform`` as the deck's ``settle.txt``: a time/value pair per node."""
+        names = [v["name"] for v in waveform["variables"]]
+        order = [names.index(n) if n in names else None
+                 for n in ("v(clk)", "v(vdd)", "v(p1)", "v(p2)", "v(d)", "v(ocm)")]
+        (folder / "settle.txt").write_text("".join(
+            " ".join(f"{row[0]!r} {3.3 if i is None else row[i]!r}" for i in order) + "\n"
+            for row in waveform["points"]))
+
+    def test_an_option_reference_step_does_not_leak_into_later_reductions(self):
+        waveform, point = settling_waveform(), so.POINTS[0]
+        nominal = settling_eval.evaluate(waveform, point[3])
+        flat = {**waveform, "points": [list(row) for row in waveform["points"]]}
+        d = [v["name"] for v in flat["variables"]].index("v(d)")
+        for row in flat["points"]:
+            row[d] = 0.0
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            self.capture(folder, waveform)
+            scaled = so.settle_point(folder, point, so.params("ci2"))
+            self.assertAlmostEqual(scaled["step_ratio"], 2 * nominal["step_ratio"], places=12)
+            self.assertEqual(settling_eval.evaluate(waveform, point[3]), nominal)
+            self.capture(folder, flat)
+            self.assertIn("error", so.settle_point(folder, point, so.params("ci2")))
+            self.assertEqual(settling_eval.evaluate(waveform, point[3]), nominal)
+        self.assertEqual(settling_eval.IDEAL_STEP_V, -0.225)
 
 
 class VerdictTest(unittest.TestCase):
