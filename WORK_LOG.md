@@ -12,7 +12,17 @@ Entries are grouped by date, newest first. Each entry references the merged PR o
 
 ### 2026-12-30
 
+- **PR #85**: verification: remove the unused per-edge MAC iterator from the decimator model
+- **PR #84**: sim: retire the raw-waveform PCM probe reader
+- **PR #83**: sim: remove the test-only swing waveform adapter and test the recorder's measurement path
+- **PR #82**: sim: the +0.8 V DC point at ff/-40C/3.63V is within 70 % on sd_mod over 2048 clocks (Part of #3)
+- **PR #81**: sim: the +0.8 V DC point at tt/27C/3.30V misses row 2.9 on sd_mod (Part of #3)
+- **PR #77**: flow: measure the routed decimator's power from modulator bit patterns
 - **PR #76**: sim: settle the remaining open row 2.9 tone points on sd_mod (Part of #3)
+- **Issue #28** (closed): Remove the unused per-edge MAC iterator from the decimator model
+- **Issue #59** (closed): Retire the raw-waveform PCM probe reader
+- **Issue #34** (closed): Remove the test-only swing waveform adapter and exercise the recorder measurements
+- **Issue #73** (closed): Measure the routed decimator's power from modulator bit patterns
 
 ### 2026-12-29
 
