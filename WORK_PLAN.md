@@ -7,7 +7,7 @@ The body below is a snapshot of GitHub label state as of the last merged docs-ma
 <!-- Maintained automatically by the Guide triage agent. Manual edits are fine but may be overwritten. -->
 
 <!-- guide:plan-body:start -->
-_Generated: 2027-01-01T04:35:43Z (snapshot; compare against live labels)_
+_Generated: 2027-01-01T19:02:36Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -25,7 +25,8 @@ _None._
 `loom:important`; taken before unlabelled work.
 
 - **#3**: Design gf180mcuD 3.3 V OTA, non-overlapping clock generator, comparator, and 2nd-order SC modulator across 45 PVT corners *(held)*
-- **#93**: Reuse the checked grading request for reference-window coverage *(hermit)*
+- **#93**: Reuse the checked grading request for reference-window coverage
+- **#97**: Count reference swing misses from one scan per drive
 
 ## Ready
 
@@ -62,11 +63,13 @@ _None._
 Issues carrying `loom:curated`.
 
 - **#3**: Design gf180mcuD 3.3 V OTA, non-overlapping clock generator, comparator, and 2nd-order SC modulator across 45 PVT corners *(curated)* *(held)*
+- **#7**: Champion: Merge-Risk Hold Digest *(curated)*
 
 ## Proposed (Architect / Hermit)
 
 - **#89**: Retire the one-job PCM capture path that cannot finish within the fleet job ceiling *(hermit)*
 - **#93**: Reuse the checked grading request for reference-window coverage *(hermit)*
+- **#97**: Count reference swing misses from one scan per drive *(hermit)*
 
 ## Epics
 
@@ -78,13 +81,13 @@ _None._
 |------|-------|
 | Operator merge-risk holds | 0 |
 | Very important | 0 |
-| Important | 2 |
+| Important | 3 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
 | In Progress (`loom:building`) | 0 |
-| Held, no other bucket | 4 |
+| Held, no other bucket | 3 |
 | PRs awaiting review | 0 |
 | Approved PRs awaiting merge | 0 |
-| Curated | 1 |
-| Architect / Hermit proposals | 2 |
+| Curated | 2 |
+| Architect / Hermit proposals | 3 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->

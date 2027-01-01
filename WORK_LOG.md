@@ -10,6 +10,11 @@ Entries are grouped by date, newest first. Each entry references the merged PR o
 
 ## Entries
 
+### 2027-01-01
+
+- **PR #98**: Refresh the ADC roadmap around analog qualification and routed area
+- **Issue #96** (closed): ROADMAP.md direction is stale: its `Now` and all three `Next` items are closed
+
 ### 2026-12-31
 
 - **PR #92**: Remove the ignored bit width from the decimator capture hex reader
