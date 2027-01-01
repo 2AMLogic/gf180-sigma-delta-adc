@@ -1,151 +1,107 @@
 # Roadmap
 
-This repository is an open-source canary block: a 3.3 V switched-capacitor
-second-order delta-sigma ADC and its digital decimation filter on the gf180mcu
-open PDK, designed and verified by AI agents with the open-source flow and
-[klayout-tools](https://github.com/2AMLogic/klayout-tools)
-([`README.md`](README.md), [`CLAUDE.md`](CLAUDE.md)). It is driving toward a
-ratified target specification and then recorded evidence, one rung at a time,
-up the README's design-stage ladder: `spec`, `schematic-sim`,
-`layout-DRC-LVS-clean`, `extracted-verified`, `silicon`. Its second job is the
-friction protocol: every klayout-tools gap met on the way is filed against the
-tool, generically ([`CLAUDE.md`](CLAUDE.md)).
+Status as of 2027-01-01, `main` @ [`b68ad57`](https://github.com/2AMLogic/gf180-sigma-delta-adc/commit/b68ad577fc5796123c4f2de495a74f10ba304ba4).
 
-Status as of 2026-12-24, `main` @ `b8f2971`. This file orders the work. It is
-not evidence and it sets no targets: the targets are the README's draft table
-until [`spec/`](spec/README.md) holds a ratified specification, and results of
-record are the append-only records under `sim/`, `verification/`, `flow/` and
-`layout/`. `WORK_PLAN.md` is a generated snapshot of the tracker, not direction.
+The next decisions for the 3.3 V gf180mcu delta-sigma ADC are which analog
+measurements to pursue and how to fit the digital decimator alongside the
+modulator. [Block overview](README.md) · [#3][analog] · [#33][area]
+
+This file orders the work. The [target specification](spec/target-spec.md)
+defines the rows and their ratification status. The [work plan](WORK_PLAN.md)
+is a tracker snapshot. Keep results in the append-only records and report
+klayout-tools gaps upstream as described in the [project instructions](CLAUDE.md).
 
 ## Where it stands
 
-- **Design stage: `spec`. Area: not yet measured** ([`README.md`](README.md)
-  § Status). Nothing is designed, taped out or measured.
-- **The target specification is a draft.** The README table (supply, clock and
-  oversampling ratio, SNDR/ENOB, dynamic range, input range, power, area) is
-  marked "DRAFT, engineering to ratify". [`spec/`](spec/README.md),
-  [`design/`](design/README.md), [`rtl/`](rtl/README.md),
-  [`verification/`](verification/README.md) and
-  [`measurements/`](measurements/README.md) hold only their README on `main`.
-- **What is on `main`:** the structural power-delivery gates for the digital
-  flow ([`flow/README.md`](flow/README.md)), a starter place-and-route
-  request with a placeholder top-level name
-  ([`flow/request-par.json`](flow/request-par.json)) and a bootstrap klt pin
-  that requires only `drc` ([`layout/toolchain.json`](layout/toolchain.json)).
-- **Decimator CI is pending (#2).** [CodeQL's Python analysis](https://github.com/2AMLogic/gf180-sigma-delta-adc/actions/runs/50761536954/job/156641888651)
-  passed on `771849e`. That commit has no checked-in `.github/workflows/`.
-  Issue #2 calls for CI to run the reuse check and the cocotb decimator tests.
-- **The specification is on `main` and partially ratified (PR #5).** Rows
-  2.1 (clock), 2.11 (output word), 3.6 (bitstream encoding) and 3.8 (output
-  format) are ratified; every other row is proposed. The modulator
-  coefficients and `kT/C` budget have behavioral (ideal-loop, no SPICE, no
-  RTL) evidence. Every decimator candidate evaluated at a 16 kS/s output was
-  rejected against the proposed response and folded-noise rows, because an
-  8 kHz band at a 16 kS/s output leaves no transition band. #1 now proposes
-  a 32 kS/s output (`f_out = 4·f_B`, the sibling's ratified geometry) with a
-  CIC-plus-FIR chain ([`spec/decision-records/0003`](spec/decision-records/0003-output-rate-and-decimator-selection.md)),
-  which passes those rows in the behavioral model.
+- **Whole converter.** The README reports design stage `spec` and area
+  `not yet measured`. The analog netlists include the OTA, clock generator,
+  comparator and switched-capacitor modulator. Transistor-level runs on the
+  reference modulator show integrator swing outside proposed row 2.9. The
+  three-anchor PCM spectra use ideal clock phases. Qualification of the
+  reference circuit across 45 PVT corners remains open. [README status](README.md#status) · [netlists](design/netlist/) · [swing record](sim/modulator/records/20261229-234235-fefcb70-ref_swing_tone.md) · [PCM record](sim/modulator/records/20261227-164734-9aa318b-pcm_capture.md) · [#3][analog]
+- **Specification and RTL.** Rows 2.1, 2.11, 3.6 and 3.8 are ratified. The
+  32 kS/s rate and decimator rows 2.2, 2.3, 3.1–3.5 and 3.7 are proposed.
+  The pinned RTL implements
+  the DR-0003 chain (CIC4 ÷32, then a 53-tap FIR ÷4). CI runs the reuse check,
+  behavioral tests and cocotb/Icarus regressions. [Spec](spec/target-spec.md) · [DR-0003](spec/decision-records/0003-output-rate-and-decimator-selection.md) · [RTL verification](verification/decimator/README.md) · [reuse lock](reuse.lock.json) · [CI workflow](.github/workflows/ci.yml) · [check script](scripts/check.sh)
+- **Digital layout.** The place-and-route request names `decimator` as its
+  top level. Its routed die occupies 411,394 µm², already above the proposed
+  whole-macro area in row 2.10. The flow records timing, DRC, LVS, ERC and
+  power for this block. Its klayout-tools pin at `e26fc891` requires
+  `synthesize`, `place-and-route`, `sta`, `drc`, `lvs` and `erc`.
+  [Routing request](flow/request-par.json) · [route report](flow/reports/20261226T202115Z-par.json) · [flow results and coverage](flow/README.md) · [toolchain pin](layout/toolchain.json)
 
 ## Now
 
-1. **Ratify the 32 kS/s output rate and the selected decimator, then the
-   remaining proposed rows** (#1, `loom:very-important`). DR-0003 selects
-   CIC4 `R = 32` plus a 53-tap FIR ÷ 4 on behavioral evidence; rows 2.2, 2.3
-   and 3.1–3.5, 3.7 wait on its EE and market reviews and the operator. The
-   circuit rows 1.x, 2.4–2.10 stay proposed until #2–#4 produce evidence.
-   Before requesting review, push `Status: RATIFIED` for the full spec or
-   mark only the rows proposed for partial ratification. An EE reviewer and
-   a separate market reviewer review that commit. Neither may have authored
-   the PR or the design. The operator then ratifies the reviewed commit.
-   Merge it once `2am/ratification` is green. A new push requires fresh
-   reviews before operator ratification ([`CLAUDE.md`](CLAUDE.md)).
+1. **Set the scope of analog qualification** ([#3][analog], `loom:operator`).
+   At the fast, −40 °C, 3.63 V corner, both half-level DC drives (±0.8 V)
+   stayed within the swing limit for 2,048 clocks. A passing verdict needs
+   16,384 clocks. Coherent spectra from `sd_mod` with its transistor clock
+   generator are also outstanding. Decide whether to narrow the criteria,
+   move them to a follow-up after the circuit choice, or fund longer captures.
+   DR-0004 records the swing options tried and remains proposed.
+   [DC results](sim/README.md#row-29-grade-over-the-grid) · [DR-0004](spec/decision-records/0004-integrator-swing-options.md) · [operator decision request](https://github.com/2AMLogic/gf180-sigma-delta-adc/issues/3#issuecomment-8212364008)
+2. **Decide the area budget** ([#33][area], `loom:operator`). This decision
+   can proceed alongside #3. Choose a smaller digital implementation with room
+   for the modulator, a revision to proposed row 2.10, or both. Record the
+   choice before rerouting or changing the specification. [Area comparison](flow/README.md) · [ratification procedure](CLAUDE.md)
 
 ## Next
 
-In dependency order, as the tracker records it. All three are parked
-(`loom:blocked`) today; see the next section.
-
-2. **Pin the reused decimator RTL and verify it in cocotb + Icarus** (#2):
-   a hash lock for the files taken from
-   [`sky130-sigma-delta-adc`](https://github.com/2AMLogic/sky130-sigma-delta-adc)
-   and listed in [`REUSE.md`](REUSE.md), `rtl/decimator.v` retargeted to
-   `CIC_LOG2R = 5`, `FIR_LOG2D = 2`, `N_TAPS = 53`, `COEF_W = 18` with the
-   coefficients of DR-0003 and the source change of its D5, a reuse check, bit-true and FFT SNDR tests
-   against the spec's rows, results recorded as "simulated RTL, no timing",
-   and a CI job to run them.
-3. **Design the analog half across the 45 PVT corners** (#3): gf180mcuD 3.3 V
-   OTA, non-overlapping clock generator, comparator and the second-order
-   switched-capacitor modulator, holding the `<= 70%` OTA output-swing rule up
-   to `-2 dBFS` and budgeting or simulating thermal noise explicitly
-   ([`CLAUDE.md`](CLAUDE.md)). This is the work that moves the design stage to
-   `schematic-sim`.
-4. **Take the pinned decimator through synthesis, place-and-route, STA and
-   signoff** (#4): `power.pdn == true`, gate-level LVS with
-   `power_connectivity.status == "match"`, one ERC island per supply, DRC
-   clean ([`flow/README.md`](flow/README.md)), with the klt pin extended to
-   every command the flow calls.
-
-## Later
-
-The README's stage ladder and layout name these, but no issue covers them yet:
-
-- Analog layout and a DRC-clean, LVS-matched macro of modulator plus routed
-  decimator, which is what allows the README's "Area (measured, post-layout)"
-  field to be filled in and the stage to read `layout-DRC-LVS-clean`.
-- Extracted verification against the ratified rows (`extracted-verified`).
-- Silicon characterization: [`measurements/`](measurements/README.md) is
-  "empty until tape-out".
-- Re-pointing the README target table at `spec/target-spec.md` once that file
-  is on `main`; PR #5 notes this as a follow-up and leaves the README unedited.
+- **While the decisions are pending, review the simulation tooling proposals.**
+  [#93][coverage] would have the recorder build the coverage grid from the
+  grading request it already checked. [#97][misses] would count swing misses
+  from one scan of the completed records per drive. Both await review as
+  `loom:hermit` proposals. [#89][capture] needs an operator ruling on retiring
+  the supported one-job PCM capture path. The recorded spectra used two jobs.
+  [Recorder](sim/record_subblocks.py) · [swing grader](sim/analysis/reduced_deck_bound.py) · [capture record](sim/modulator/records/20261227-164734-9aa318b-pcm_capture.md)
+- **Qualify the decimator on circuit data** ([#24][qualification]). Agree with
+  #3 on the blocker captures, non-ideal bitstreams and first settled input
+  edge it will supply. Use those inputs to grade alias rejection (row 3.4),
+  folded noise (3.5) and reset-to-valid timing (3.7).
+  [Existing RTL results and pending checks](verification/decimator/README.md)
+- **Prepare the first tagged release** ([#94][release]). First integrate the
+  modulator and routed decimator and commit a top-level layout that passes DRC
+  and LVS. Drawing that layout needs its own work item. Once the shared
+  packer is available, use it to publish the layout, renders and signoff
+  files. Mark the release as a pre-release if any Bronze (T1) items remain
+  unmet. [Release prerequisites][release] · [shared packer][packer]
 
 ## Blocked and waiting
 
-| Item | Waiting on |
+| Issue | What allows work to proceed |
 |---|---|
-| #1 rows 2.2, 2.3, 3.1–3.5, 3.7 (proposed) | The EE and market reviews and the operator's ratification of the 32 kS/s output rate and the selected chain (DR-0003). |
-| #2 | #1: the decimator rows of DR-0003 are selected but not ratified. Feasibility work may start against them (the 2026-12-21 settlement on #1). |
-| #3 | #1 (parked by the curator on the specification). |
-| #4 | #2: it consumes the pinned RTL and the top-level name #2 fixes. |
+| [#3][analog] · `loom:operator` | An operator decision on the two remaining measurements and the simulation time or follow-up needed. |
+| [#33][area] · `loom:operator` | An operator choice of digital area reduction, a spec revision, or both. |
+| [#89][capture] · `loom:hermit` | An operator ruling on withdrawing the one-job capture interface. |
+| [#24][qualification] · `loom:blocked` | Circuit-derived streams and settling information from [#3][analog]. |
+| [#94][release] · `loom:blocked` | Both [2AMLogic/klayout-tools#12407][packer] and a committed DRC-clean, LVS-matched layout of the complete ADC. |
 
-A settlement recorded on #1 on 2026-12-21 permits feasibility work in #2 and
-#3 to start against the proposed interface, with rework accepted as the risk.
-#1 states that this option was auto-selected and is not an operator ruling,
-and #2 and #3 still carry `loom:blocked`.
+## Later
+
+With the integrated layout, verify the extracted circuit at the anchors in
+the [target specification](spec/target-spec.md). Silicon characterization
+follows a tape-out. [Design-stage ladder](README.md#status) · [measurements](measurements/README.md)
 
 ## Not planned
 
-Only what the repository already rules out:
-
-- An on-die bandgap voltage reference and low-noise reference buffer.
-  `VREFP`/`VREFN` and `VCM` are supplied externally or from the sibling
-  [`gf180-bandgap`](https://github.com/2AMLogic/gf180-bandgap) and
-  [`gf180-opamp`](https://github.com/2AMLogic/gf180-opamp)
-  ([`README.md`](README.md) § "Not being built yet").
-- A multi-channel input multiplexer or programmable-gain instrumentation
-  front end (same section).
-- Relaxing a ratified spec row to make a result pass, or deleting a recorded
-  result; a result is superseded only by a later record that says why
-  ([`CLAUDE.md`](CLAUDE.md)).
-- Design-specific detail in klayout-tools issues; a tool gap is described
-  generically ([`CLAUDE.md`](CLAUDE.md)).
+The README places the bandgap reference, reference buffer, input multiplexer
+and programmable-gain front end outside the present block. [Block scope](README.md#status)
 
 ## Open direction questions
 
-1. The settlement on #1 that lets feasibility work in #2 and #3 start against
-   the proposed interface was auto-selected, not an operator ruling. Does the
-   operator confirm it, and should `loom:blocked` then come off #2 and #3?
-2. DR-0003 plans 0.30-0.35 mm² of placed digital logic for the selected
-   decimator, before the analog area, against the README's `<= 0.40 mm²`
-   target for the whole macro. If #4's routed dimensions exceed the target,
-   which gives way: the area row, or the history register's implementation?
-3. The README and `CLAUDE.md` both describe a `sinc³` decimation filter at
-   a "16 kS/s Nyquist output rate" with `OSR = 128`. The selected chain is
-   CIC plus FIR at `f_s/128 = 32 kS/s`. Should the README's output-rate cell
-   and the `sinc³` wording be corrected when DR-0003 is ratified, and under
-   which issue?
-4. No issue covers analog layout, modulator-plus-decimator integration or
-   extracted verification. Should these be opened now as blocked placeholders,
-   or only once #3 and #4 have produced evidence?
-5. The stage ladder ends at `silicon` and `measurements/` waits on a tape-out,
-   but the repository records no tape-out plan. Is silicon in scope for this
-   canary, or does it stop at `extracted-verified`?
+- Who will take on analog layout, top-level integration and extracted
+  verification? The release issue consumes the signed-off layout. [#94][release]
+- Which follow-up will align the README’s draft table and its “16 kS/s” and
+  “sinc³” descriptions with the selected chain? [README](README.md) · [spec reconciliation](spec/target-spec.md#5-readme-parity)
+- Does the project extend through tape-out and silicon characterization, or
+  stop at extracted verification? [Stage ladder](README.md#status) · [measurement scope](measurements/README.md)
+
+[analog]: https://github.com/2AMLogic/gf180-sigma-delta-adc/issues/3
+[qualification]: https://github.com/2AMLogic/gf180-sigma-delta-adc/issues/24
+[area]: https://github.com/2AMLogic/gf180-sigma-delta-adc/issues/33
+[capture]: https://github.com/2AMLogic/gf180-sigma-delta-adc/issues/89
+[coverage]: https://github.com/2AMLogic/gf180-sigma-delta-adc/issues/93
+[release]: https://github.com/2AMLogic/gf180-sigma-delta-adc/issues/94
+[misses]: https://github.com/2AMLogic/gf180-sigma-delta-adc/issues/97
+[packer]: https://github.com/2AMLogic/klayout-tools/issues/12407
