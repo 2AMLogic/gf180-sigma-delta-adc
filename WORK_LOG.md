@@ -10,6 +10,17 @@ Entries are grouped by date, newest first. Each entry references the merged PR o
 
 ## Entries
 
+### 2026-12-31
+
+- **PR #92**: Remove the ignored bit width from the decimator capture hex reader
+- **PR #91**: Share scientific package pins across behavioral and RTL checks
+- **PR #90**: Share the decimator model's valid-strobe iterator
+- **PR #88**: Remove shared mutable calibration from OTA settling evaluation
+- **Issue #78** (closed): Remove the ignored bit width from the decimator capture hex reader
+- **Issue #75** (closed): Share scientific package pins and remove unused arguments from the RTL CI runner
+- **Issue #80** (closed): Share the decimator strobe iterator between RTL tests and routed power checks
+- **Issue #86** (closed): Remove shared mutable calibration from OTA settling evaluation
+
 ### 2026-12-30
 
 - **PR #85**: verification: remove the unused per-edge MAC iterator from the decimator model
