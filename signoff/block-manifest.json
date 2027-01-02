@@ -1,0 +1,228 @@
+{
+  "block": "gf180-sigma-delta-adc",
+  "kind": "mixed-signal",
+  "partition_boundary": {
+    "analog": "sd_mod switched-capacitor modulator from vinp/vinn through the integrators, clock generator, feedback DAC and comparator to q/qb.",
+    "digital": "decimator from the one-bit din (modulator q), clk and rst through CIC4 and FIR to dout[15:0] and dout_valid."
+  },
+  "specification": {
+    "path": "spec/target-spec.md",
+    "status": "partially RATIFIED",
+    "ratified": false,
+    "rows": {
+      "1.1": {
+        "parameter": "Supply voltage `VDD` / `VSS`",
+        "status": "proposed"
+      },
+      "1.2": {
+        "parameter": "PVT grid",
+        "status": "proposed"
+      },
+      "1.3": {
+        "parameter": "Reference and common mode",
+        "status": "proposed"
+      },
+      "1.4": {
+        "parameter": "MIM capacitor corner",
+        "status": "proposed"
+      },
+      "2.1": {
+        "parameter": "Modulator clock `f_s`",
+        "status": "RATIFIED"
+      },
+      "2.2": {
+        "parameter": "Decimation ratio and oversampling ratio",
+        "status": "proposed"
+      },
+      "2.3": {
+        "parameter": "Signal bandwidth and output rate",
+        "status": "proposed"
+      },
+      "2.4": {
+        "parameter": "Fixed-tone SNDR / ENOB",
+        "status": "proposed"
+      },
+      "2.5": {
+        "parameter": "Dynamic range",
+        "status": "proposed"
+      },
+      "2.6": {
+        "parameter": "SFDR",
+        "status": "proposed"
+      },
+      "2.7": {
+        "parameter": "Differential input range",
+        "status": "proposed"
+      },
+      "2.8": {
+        "parameter": "Total active power, analog modulator + digital decimator",
+        "status": "proposed"
+      },
+      "2.9": {
+        "parameter": "Integrator output swing",
+        "status": "proposed"
+      },
+      "2.10": {
+        "parameter": "Macro area, modulator + routed digital decimator",
+        "status": "proposed"
+      },
+      "2.11": {
+        "parameter": "Output word",
+        "status": "RATIFIED"
+      },
+      "3.1": {
+        "parameter": "Architecture",
+        "status": "proposed"
+      },
+      "3.2": {
+        "parameter": "Clock and output rate",
+        "status": "proposed"
+      },
+      "3.3": {
+        "parameter": "Passband",
+        "status": "proposed"
+      },
+      "3.4": {
+        "parameter": "Single-tone alias rejection",
+        "status": "proposed"
+      },
+      "3.5": {
+        "parameter": "Folded noise",
+        "status": "proposed"
+      },
+      "3.6": {
+        "parameter": "1-bit input encoding",
+        "status": "RATIFIED"
+      },
+      "3.7": {
+        "parameter": "Reset and start-up",
+        "status": "proposed"
+      },
+      "3.8": {
+        "parameter": "Output format",
+        "status": "RATIFIED"
+      }
+    }
+  },
+  "require_coverage_disclosure": true,
+  "evidence": {
+    "1.digital": {
+      "file": "flow/reports/20261226T183940Z-synth.json",
+      "content_hash": "sha256:2b9bbbeec749ae21e471b47f190df003bb436844f7871ba6e81d142ac01c9d6a"
+    },
+    "3.digital": {
+      "file": "flow/reports/20261226T195503Z-drc.json",
+      "content_hash": "sha256:a66a13b20669a8bec5d03c2526fc8087d5d86e4bf5616c80483a7d12359a6fe8",
+      "coverage_disclosed": {
+        "layers_in_stream_without_rules": [
+          "0/0",
+          "21/10",
+          "34/10",
+          "36/10",
+          "63/63",
+          "81/10",
+          "204/10"
+        ],
+        "rules_skipped": [
+          "bjt.separation.comp.1",
+          "cap_mk.ongrid.1",
+          "comp.separation.guard_ring_mk.1",
+          "comp.tap_distance.nwell.lv.1",
+          "comp.tap_distance.psub.lv.1",
+          "comp.width.moscap.1",
+          "diode_mk.ongrid.1",
+          "dnwell.ongrid.1",
+          "drc_bjt.ongrid.1",
+          "efuse_mk.enclosing.lvs_source.1",
+          "efuse_mk.ongrid.1",
+          "efuse_mk.space.1",
+          "esd.area.1",
+          "esd.holes_area.1",
+          "esd.overlap.comp.1",
+          "esd.separation.nplus.1",
+          "esd.separation.pplus.1",
+          "esd.space.1",
+          "esd.width.1",
+          "fusetop.ongrid.1",
+          "ldmos_xtor.enclosing.mvpsd.1",
+          "metal1.separation.guard_ring_mk.1",
+          "metal2.separation.guard_ring_mk.1",
+          "metal3.separation.guard_ring_mk.1",
+          "metal4.separation.guard_ring_mk.1",
+          "metal5.separation.guard_ring_mk.1",
+          "metaltop.ongrid.1",
+          "metaltop.separation.guard_ring_mk.1",
+          "mim.enclosing.fusetop.1",
+          "mim.enclosing.via4.1",
+          "mim.space.1",
+          "mim_l_mk.ongrid.1",
+          "mvpsd.ongrid.1",
+          "mvsd.ongrid.1",
+          "mvsd.separation.dnwell.1",
+          "mvsd.width.1",
+          "nwell.separation.guard_ring_mk.1",
+          "pad.enclosing.metal5.1",
+          "pad.ongrid.1",
+          "plfuse.ongrid.1",
+          "plfuse.separation.comp.1",
+          "plfuse.separation.esd.1",
+          "plfuse.separation.nplus.1",
+          "plfuse.separation.resistor.1",
+          "plfuse.separation.sab.1",
+          "poly2.enclosing.sab.1",
+          "poly2.separation.guard_ring_mk.1",
+          "res_mk.ongrid.1",
+          "resistor.ongrid.1",
+          "sab.area.1",
+          "sab.ongrid.1",
+          "sab.separation.contact.1",
+          "sab.space.1",
+          "sab.width.1"
+        ],
+        "deck_scope": [
+          "10.4.2 MIM Option B",
+          "10.7 DRC_BJT Mark Layer",
+          "7.12 Contact",
+          "7.13 Metaln",
+          "7.14 Vian",
+          "7.15 MetalTop",
+          "7.4 Nwell",
+          "7.5 Comp",
+          "7.7 Poly2",
+          "7.8 Nplus",
+          "7.9 Pplus",
+          "9.1 Bond Pad",
+          "EF",
+          "ESD",
+          "GR",
+          "MDN",
+          "MDP",
+          "OFFGRID",
+          "SB"
+        ]
+      }
+    },
+    "4.digital": {
+      "file": "flow/reports/20261226T195503Z-lvs.json",
+      "content_hash": "sha256:a66a13b20669a8bec5d03c2526fc8087d5d86e4bf5616c80483a7d12359a6fe8"
+    },
+    "5.digital": {
+      "file": "flow/reports/20261226T202321Z-sta.json",
+      "content_hash": "sha256:e58c25852ddd65dee0be9726546c4d3a841e907cf342e39ae6ea2199c328d0a2"
+    },
+    "11.digital": [
+      {
+        "file": "flow/reports/20261226T195503Z-erc.json",
+        "content_hash": "sha256:a66a13b20669a8bec5d03c2526fc8087d5d86e4bf5616c80483a7d12359a6fe8"
+      },
+      {
+        "file": "flow/reports/20261226T195503Z-lvs.json",
+        "content_hash": "sha256:a66a13b20669a8bec5d03c2526fc8087d5d86e4bf5616c80483a7d12359a6fe8"
+      },
+      {
+        "file": "flow/reports/20261226T202115Z-par.json",
+        "content_hash": "sha256:cab970c2c1f9111cd7cd46d850fad99555d4d27242c43d1c388c63137bbb0f21"
+      }
+    ]
+  }
+}

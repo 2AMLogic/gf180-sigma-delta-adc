@@ -1,0 +1,15 @@
+{
+  "flow/erc-supply.json": "e92b6b5cda8f305354a61be17e75c69326d05d537e6dcbd51e025f17d7fee288",
+  "flow/reports/20261226T183940Z-synth.json": "b6f8bcba9cfd75f8c0749f18fa967e9292f9cae7120acb056e61bf44834b7d6c",
+  "flow/reports/20261226T195503Z-drc.json": "baa85652db031218ec9661a59a928f7ba108eb903f3cc4c7e697313d19b9e356",
+  "flow/reports/20261226T195503Z-erc.json": "439a69a44ff0de6ff688e588fc004ee9f3c64a0508aa474f3ace74e55c7b2ae7",
+  "flow/reports/20261226T195503Z-lvs.json": "583c4af1c82dea490fb9abc0b7a299279806fc81e310918990714958edbe4b37",
+  "flow/reports/20261226T202115Z-par.json": "67ca6056243afbd38ba0e03b99ddc5dd27fdf530d79bd7a9b5110724f78b6e5a",
+  "flow/reports/20261226T202321Z-sta.json": "1c9aafcdf31c5f6c6a7ff7672410a9010c151874e1a745881ba2873a011bb784",
+  "flow/request-synth.json": "ac5c98644f1fd31125afb7dbe9426f158d3cddf3a716cea2b103b50b07a04910",
+  "rtl/decimator.v": "8843d54730ade51d975b329d622d2f24870841ac3e812738b039d7b92ea5f844",
+  "rtl/decimator_coef.v": "696ab5f10b5aa7c548f86072e28f2a0daff98cb1781025ac1416254c2533f30d",
+  "signoff/block-manifest.json": "beb359b0026985460a78a424035ea30719b164bf68529e6eadfa39b3c2c1a697",
+  "signoff/tier-report.json": "4bfec3250203072f0dc82c9556ca2b3594669c3967ee1d3d2afab8496f077a61",
+  "spec/target-spec.md": "73a72bc6d6b8945f0297f4798a7e0ec45b09ac98629551ee61d399552dc497e8"
+}
