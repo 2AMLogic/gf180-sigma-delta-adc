@@ -98,6 +98,8 @@ rtl_cmd() {
 
 step "readme-pins" readme_pins
 step "reuse-check" python3 -I scripts/reuse-check.py
+step "signoff" python3 -IB signoff/run_signoff.py --check
+step "signoff-tests" python3 -IB signoff/test_signoff.py
 step "erc-rerun-command" python3 -IB flow/test_erc_command.py
 step "decimator-power" python3 -IB flow/power/test_run_power.py
 step "behavioral-tests" unit_tests "$BEHAVIORAL_DIR"

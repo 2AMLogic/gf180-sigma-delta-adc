@@ -63,7 +63,11 @@
     "klayout_package_min is unchanged. Two behaviours met at this revision are",
     "recorded in flow/README.md rather than here: the tap-cell gap warning that",
     "needs library.dont_use (klayout-tools #10883) and the DRC-dirty ORFS",
-    "split_cuts tuning (#4301, #9239)."
+    "split_cuts tuning (#4301, #9239).",
+    "",
+    "2027-01-02, issue #102. Add signoff for the mixed-signal T1 baseline.",
+    "The existing e26fc891 pin grades both partitions with --manifest and",
+    "verifies the committed tier report with --check."
   ],
   "klt_install": "git+https://github.com/2AMLogic/klayout-tools@e26fc89163247714aaa279aa04b37939e3c2ebf2",
   "klt_required_commands": [
@@ -72,7 +76,8 @@
     "sta",
     "drc",
     "lvs",
-    "erc"
+    "erc",
+    "signoff"
   ],
   "klt_last_verified_commit": "e26fc89163247714aaa279aa04b37939e3c2ebf2",
   "klayout_package_min": "klayout>=0.30"
