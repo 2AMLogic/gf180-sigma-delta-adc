@@ -33,7 +33,7 @@ designed and verified by AI agents — a **mixed-signal** block.
 
 ## Harness bootstrap
 
-Port the verified digital `sinc³` decimation filter RTL and mixed-signal SNDR/FFT bench architecture from `2AMLogic/sky130-sigma-delta-adc` (pinning reused RTL via `REUSE.md`), combining it with `gf180mcuD` 3.3 V OTA, MIM-capacitor, and `klt` physical-verification patterns from `2AMLogic/gf180-sar-adc` and `2AMLogic/gf180-opamp`.
+Port the verified digital CIC4-plus-FIR decimation filter RTL and mixed-signal SNDR/FFT bench architecture from `2AMLogic/sky130-sigma-delta-adc` (pinning reused RTL via `REUSE.md`), combining it with `gf180mcuD` 3.3 V OTA, MIM-capacitor, and `klt` physical-verification patterns from `2AMLogic/gf180-sar-adc` and `2AMLogic/gf180-opamp`.
 
 ## Direction
 

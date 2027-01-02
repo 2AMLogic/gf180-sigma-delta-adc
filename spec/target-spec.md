@@ -210,7 +210,7 @@ differences, each deliberate:
 | README draft row | README text | This file | Why |
 |---|---|---|---|
 | Supply | 3.3 V ± 10 %, −40 to 125 °C | row 1.1, same | — |
-| `f_s`, `OSR` | `f_s = 4.096 MHz`, `OSR = 128` (16 kS/s, 8 kHz); stretch `OSR = 256` | rows 2.2–2.3: decimation ratio 128, the README's `OSR`, `f_out = 32 kS/s`, `f_B = 8 kHz`, `N = 256`; deferred ratio 256 at 4 kHz and 16 kS/s | The README cell contradicts itself: `f_s/128` is 32 kS/s, and 16 kS/s with an 8 kHz band leaves no transition band, which made rows 3.3–3.5 jointly infeasible ([DR-0003](decision-records/0003-output-rate-and-decimator-selection.md)). The README text is not edited by this issue; its "16 kS/s Nyquist output rate" is corrected when the README is next touched |
+| `f_s`, `OSR` | `f_s = 4.096 MHz`, `OSR = 128` (32 kS/s, 8 kHz); stretch `OSR = 256` | rows 2.2–2.3: decimation ratio 128, the README's `OSR`, `f_out = 32 kS/s`, `f_B = 8 kHz`, `N = 256`; deferred ratio 256 at 4 kHz and 16 kS/s | The README's `OSR` is the decimation ratio, not `N`. The draft cell gave 16 kS/s, which contradicted its own `f_s/128` = 32 kS/s; 16 kS/s with an 8 kHz band also leaves no transition band, which made rows 3.3–3.5 jointly infeasible ([DR-0003](decision-records/0003-output-rate-and-decimator-selection.md)). The README now gives 32 kS/s (issue #100) |
 | SNDR / ENOB | ≥ 74 dB (≥ 12.0 bits) at 1 kHz, −3 dBFS, 8 kHz; stretch ≥ 84 dB | row 2.4, same nominal target, with 84 dB stretch deferred | 84 dB at −3 dBFS permits 3.991e-9 V² total; estimated first OTA thermal noise at 125 °C alone is 5.457e-9 V² (DR-0001 §3) |
 | Dynamic range | ≥ 78 dB; stretch ≥ 86 dB | row 2.5, same nominal target with the definition made explicit and 86 dB stretch deferred | 86 dB permits 5.024e-9 V² total, also below the first OTA estimate (DR-0001 §3) |
 | Input range | `V_REFP − V_REFN = 2.0 V`, `VCM = 1.65 V`, ±1.60 V differential (−2 dBFS) | row 2.7, same | `±1.60 V` is `0.8·V_REF = −1.94 dBFS`; "−2 dBFS" is kept as the row's label |
@@ -218,7 +218,7 @@ differences, each deliberate:
 | Area | ≤ 0.40 mm²; stretch ≤ 0.25 mm² | row 2.10, same | — |
 | — | no SFDR row | row 2.6 adds ≥ 80 dB; stretch ≥ 90 dB | a converter table without SFDR cannot be compared with public parts |
 | — | no swing row | row 2.9 adds the `70 %` integrator swing bound | the `CLAUDE.md` rule, stated as a testable row |
-| — | "digital `sinc³` decimation filter" | §3 specifies ratio 128: CIC4 `R = 32` plus a 53-tap FIR ÷ 4 | The upstream uses CIC4 plus an FIR. [DR-0002](decision-records/0002-decimator-architecture.md) records the rejected 16 kS/s candidates; [DR-0003](decision-records/0003-output-rate-and-decimator-selection.md) records the selection |
+| — | digital decimation filter, CIC4 ÷32 then a 53-tap FIR ÷4 | §3, same: ratio 128, CIC4 `R = 32` plus a 53-tap FIR ÷ 4 | The draft said `sinc³`; the README now names the selected chain (issue #100). The upstream uses CIC4 plus an FIR. [DR-0002](decision-records/0002-decimator-architecture.md) records the rejected 16 kS/s candidates; [DR-0003](decision-records/0003-output-rate-and-decimator-selection.md) records the selection |
 
 ## 6. Sources
 
